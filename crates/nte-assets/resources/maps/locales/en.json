@@ -106,11 +106,17 @@
     "1073": {
       "name": "Character·Chiz"
     },
+    "1074": {
+      "name": "Character·Exe"
+    },
     "1075": {
       "name": "Character·Iroi"
     },
     "1076": {
       "name": "Character·Shinku"
+    },
+    "1090": {
+      "name": "Character·Elyms"
     },
     "DiceNormal": {
       "name": "Item·Fabricated Dice"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "Glider·Super Specter"
     },
+    "Fashion_Glide_1074": {
+      "name": "Glider·Hand of Y"
+    },
     "Fashion_Glide_1075": {
       "name": "Glider·Sheepcopter"
     },
     "Fashion_Glide_1076": {
       "name": "Glider·Overcast Canopy"
+    },
+    "Fashion_Glide_1090": {
+      "name": "Glider·Joy Buoy"
     },
     "Fashion_character_1004_01": {
       "name": "Outfit·Gilded Rhapsody"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "Outfit·Surfing Among Stars"
     },
+    "Fashion_character_1074_01": {
+      "name": "Outfit·Blue Snow"
+    },
     "Fashion_character_1076_01": {
       "name": "Outfit·Student of Terrasea"
+    },
+    "Fashion_character_1090_02": {
+      "name": "Outfit·Drifting Petals"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "Mod Parts·Golden Breeze - Livery"
@@ -203,7 +221,7 @@
       "name": "Mod Parts·Autumn Haze - Livery"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "Mod Parts·Turbo Linko Set"
+      "name": "Mod Parts·Starbeat Rush - Livery"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "Mod Parts·Hound Blitz - Livery"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "Mod Parts·Ghost Ride"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "Mod Parts·executer - Livery"
+    },
     "Fashion_vehicle_1075_V006": {
       "name": "Mod Parts·Three's Company - Livery"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Mod Parts·Hidden Dragon - Livery"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "Mod Parts·+Friend & Rescue+ - Livery"
     },
     "fork_Arachne": {
       "name": "Arc·Eternal Waltz"
@@ -279,6 +303,12 @@
     },
     "fork_dustbin": {
       "name": "Arc·Dangerous Game"
+    },
+    "fork_elyms": {
+      "name": "Arc·Echoes on Hold"
+    },
+    "fork_exe": {
+      "name": "Arc·Dotted Horizon"
     },
     "fork_jiaojuan": {
       "name": "Arc·Shiny Days"
@@ -358,6 +388,11 @@
       "group_label": "Arc Research",
       "title": "Spellbound Special"
     },
+    "ForkLottery_Exe": {
+      "name": "Miracle Box",
+      "group_label": "Arc Research",
+      "title": "Encryption Special"
+    },
     "ForkLottery_HeiYu": {
       "name": "Miracle Box",
       "group_label": "Arc Research",
@@ -387,6 +422,11 @@
       "name": "Miracle Box",
       "group_label": "Arc Research",
       "title": "Bright Moon Special"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "Miracle Box",
+      "group_label": "Arc Research",
+      "title": "Echo Special"
     },
     "ForkLottery_Yiluoyi": {
       "name": "Miracle Box",
@@ -433,6 +473,12 @@
     "Lottery_MingYin": {
       "title": "Dazzling Star"
     },
+    "Lottery_YeErMu": {
+      "title": "Android Dreams"
+    },
+    "Lottery_Exe": {
+      "title": "Offline Equations"
+    },
     "ForkLottery_Nanali": {
       "title": "Tiger Special"
     },
@@ -462,6 +508,12 @@
     },
     "ForkLottery_MingYin": {
       "title": "Celestial Special"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "Echo Special"
+    },
+    "ForkLottery_Exe": {
+      "title": "Encryption Special"
     }
   }
 }

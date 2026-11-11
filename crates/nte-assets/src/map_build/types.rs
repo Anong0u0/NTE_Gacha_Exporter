@@ -38,6 +38,7 @@ const VEHICLE_MODULE_TABLES: &[(&str, &str)] = &[(
 const POOL_TABLES: &[(&str, &str)] = &[("fork_pool", "DataTable/Fork/DT_ForkLotteryPoolData.json")];
 const GACHA_ILLUSTRATE_TABLE: &str = "DataTable/Gacha/GachaIllustrate.json";
 const BUSINESS_CARD_TABLE: &str = "DataTable/PlayerInfo/DT_BusinessCardConfig.json";
+const LIKEABILITY_ROLE_TABLE: &str = "DataTable/LikeabilitySystem/DT_LikeabilityRoleData.json";
 const DROP_GROUP_TABLE: &str = "DataTable/Drop/Client/ClientDropGroupDataTable.json";
 const DROP_SEQUENCE_TABLE: &str = "DataTable/Drop/DropSequenceDataTable.json";
 const MONOPOLY_TITLE_NAMESPACE: &str = "ST_Ui";

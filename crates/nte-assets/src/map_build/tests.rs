@@ -76,6 +76,7 @@ mod tests {
         );
         assert!(!nanali_refs.contains_key("portrait"));
         assert!(!nanali_refs.contains_key("material"));
+        assert!(map["items"]["1052"]["asset_refs"].get("banner").is_none());
         assert_eq!(
             map["banners"]["Lottery_Nanali"]["asset_refs"]["image"],
             "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_08_s.YH_UI_bg_card_show_strip_08_s"
@@ -522,7 +523,7 @@ mod tests {
                     "ItemIcon": {"AssetPathName": "/Game/Portrait"},
                     "ItemIconSmall": {"AssetPathName": "/Game/SmallIcon"},
                     "ItemIconBig": {"AssetPathName": "/Game/Portrait"},
-                    "ElementData": {"ShowTime": schedule(1, 1, 1, 0, 0, true)}
+                    "ElementData": {"ShowTime": schedule(1, 1, 1, 0, 0, true), "LikeabilityID": "1029"}
                 },
                 "1052": character_row(
                     "char_1052",
@@ -579,6 +580,7 @@ mod tests {
         write_json(
             root.join("DataTable/Inventory/DT_ItemConfig.json"),
             json!({"Rows": {
+                "Universal_BusinessCard_1029": {"ToolDatas": [{"ItemID": "1029"}]},
                 "1010_LotteryShow_nanali": lottery_show_row("1010_LotteryShow_nanali", "Nanali（1.8700%）"),
                 "1052_LotteryShow_xun": lottery_show_row("1052_LotteryShow_xun", "Xun（1.8700%）"),
                 "1004_LotteryShow_lacrimosa": lottery_show_row("1004_LotteryShow_lacrimosa", "Lacrimosa（1.8700%）"),
@@ -667,12 +669,39 @@ mod tests {
         write_json(
             root.join("DataTable/PlayerInfo/DT_BusinessCardConfig.json"),
             json!({"Rows": {
-                "1010": {
-                    "UnlockDescription": {"Key": "likeability_card_1010"},
+                // Card identity comes from the bond award chain, not row IDs or
+                // UnlockDescription keys (1.5.4 switched to BusinessCard_<id>_ly).
+                "1029": {
+                    "UnlockDescription": {"Key": "BusinessCard_1029_ly"},
                     "IconSource": {
                         "AssetPathName": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_08_s.YH_UI_bg_card_show_strip_08_s"
                     }
+                },
+                "1052": {
+                    "UnlockDescription": {"Key": "likeability_card_1052"},
+                    "IconSource": {"AssetPathName": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Unawarded_s.Unawarded_s"}
                 }
+            }}),
+        );
+        write_json(
+            root.join("DataTable/LikeabilitySystem/DT_LikeabilityRoleData.json"),
+            json!({"Rows": {
+                "1029": {"LevelInfo": [
+                    {"AwardID": "drop_Likeability_1029_lv1"},
+                    {"AwardID": "drop_Likeability_1029_lv10"}
+                ]}
+            }}),
+        );
+        write_json(
+            root.join("DataTable/Drop/Client/ClientDropGroupDataTable.json"),
+            json!({"Rows": {
+                "drop_Likeability_1029_lv10_0": {"SequenceId": "droplist_Likeability_1029_lv10_0"}
+            }}),
+        );
+        write_json(
+            root.join("DataTable/Drop/DropSequenceDataTable.json"),
+            json!({"Rows": {
+                "droplist_Likeability_1029_lv10_0": {"ItemID": "Universal_BusinessCard_1029"}
             }}),
         );
         write_json(

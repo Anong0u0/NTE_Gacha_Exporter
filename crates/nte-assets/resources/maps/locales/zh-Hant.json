@@ -106,11 +106,17 @@
     "1073": {
       "name": "角色·小吱"
     },
+    "1074": {
+      "name": "角色·Exe"
+    },
     "1075": {
       "name": "角色·伊洛伊"
     },
     "1076": {
       "name": "角色·真紅"
+    },
+    "1090": {
+      "name": "角色·曳爾沐"
     },
     "DiceNormal": {
       "name": "道具·捏造骰子"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "滑翔翼·超級惡靈！"
     },
+    "Fashion_Glide_1074": {
+      "name": "滑翔翼·Y之手"
+    },
     "Fashion_Glide_1075": {
       "name": "滑翔翼·小羊直升機"
     },
     "Fashion_Glide_1076": {
       "name": "滑翔翼·蔽日之影"
+    },
+    "Fashion_Glide_1090": {
+      "name": "滑翔翼·出遊浮標"
     },
     "Fashion_character_1004_01": {
       "name": "時裝·鎏金交響詩"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "時裝·星間漫遊"
     },
+    "Fashion_character_1074_01": {
+      "name": "時裝·藍雪"
+    },
     "Fashion_character_1076_01": {
       "name": "時裝·地海高校生"
+    },
+    "Fashion_character_1090_02": {
+      "name": "時裝·花海追想"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "改裝件·金風迎客來-塗裝"
@@ -203,7 +221,7 @@
       "name": "改裝件·秋色殘影-塗裝"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "改裝件·高速運轉的靈可-套裝"
+      "name": "改裝件·音速流星-塗裝"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "改裝件·獵犬奔襲-塗裝"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "改裝件·兜個鬼風"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "改裝件·executer-塗裝"
+    },
     "Fashion_vehicle_1075_V006": {
       "name": "改裝件·我們仨-塗裝"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "改裝件·赤炎龍影-塗裝"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "改裝件·+友情急救中心+-塗裝"
     },
     "fork_Arachne": {
       "name": "弧盤·永恆圓舞曲"
@@ -279,6 +303,12 @@
     },
     "fork_dustbin": {
       "name": "弧盤·危險遊戲"
+    },
+    "fork_elyms": {
+      "name": "弧盤·靜候彩鈴"
+    },
+    "fork_exe": {
+      "name": "弧盤·虛線彼方"
     },
     "fork_jiaojuan": {
       "name": "弧盤·閃耀的每一天"
@@ -358,6 +388,11 @@
       "group_label": "弧盤研募",
       "title": "攝心特刊"
     },
+    "ForkLottery_Exe": {
+      "name": "奇蹟盒盒",
+      "group_label": "弧盤研募",
+      "title": "密鑰特刊"
+    },
     "ForkLottery_HeiYu": {
       "name": "奇蹟盒盒",
       "group_label": "弧盤研募",
@@ -387,6 +422,11 @@
       "name": "奇蹟盒盒",
       "group_label": "弧盤研募",
       "title": "名月特刊"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "奇蹟盒盒",
+      "group_label": "弧盤研募",
+      "title": "回音特刊"
     },
     "ForkLottery_Yiluoyi": {
       "name": "奇蹟盒盒",
@@ -433,6 +473,12 @@
     "Lottery_MingYin": {
       "title": "燦爛的星"
     },
+    "Lottery_YeErMu": {
+      "title": "電子人之夢"
+    },
+    "Lottery_Exe": {
+      "title": "離線的算式"
+    },
     "ForkLottery_Nanali": {
       "title": "猛虎特刊"
     },
@@ -462,6 +508,12 @@
     },
     "ForkLottery_MingYin": {
       "title": "日月星特刊"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "回音特刊"
+    },
+    "ForkLottery_Exe": {
+      "title": "密鑰特刊"
     }
   }
 }

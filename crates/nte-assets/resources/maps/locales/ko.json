@@ -106,11 +106,17 @@
     "1073": {
       "name": "캐릭터·치즈"
     },
+    "1074": {
+      "name": "캐릭터·Exe"
+    },
     "1075": {
       "name": "캐릭터·일로이"
     },
     "1076": {
       "name": "캐릭터·신쿠"
+    },
+    "1090": {
+      "name": "캐릭터·엘림"
     },
     "DiceNormal": {
       "name": "아이템·기만의 주사위"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "글라이더·슈퍼 악령 납시오!"
     },
+    "Fashion_Glide_1074": {
+      "name": "글라이더·Y의 손"
+    },
     "Fashion_Glide_1075": {
       "name": "글라이더·양 헬리콥터"
     },
     "Fashion_Glide_1076": {
       "name": "글라이더·해를 삼킨 그림자"
+    },
+    "Fashion_Glide_1090": {
+      "name": "글라이더·나들이 앵커"
     },
     "Fashion_character_1004_01": {
       "name": "코스튬·금빛 교향시"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "코스튬·우주 여행"
     },
+    "Fashion_character_1074_01": {
+      "name": "코스튬·푸른 눈"
+    },
     "Fashion_character_1076_01": {
       "name": "코스튬·테라시 여고생"
+    },
+    "Fashion_character_1090_02": {
+      "name": "코스튬·꽃밭의 추억"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "튜닝 부품·가을바람의 환대-리버리"
@@ -203,7 +221,7 @@
       "name": "튜닝 부품·가을의 여운-리버리"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "튜닝 부품·빙글빙글 링코-세트"
+      "name": "튜닝 부품·음속 유성-리버리"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "튜닝 부품·사냥개의 습격-리버리"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "튜닝 부품·고스트 라이딩"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "튜닝 부품·executer-리버리"
+    },
     "Fashion_vehicle_1075_V006": {
       "name": "튜닝 부품·우리 셋-리버리"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "튜닝 부품·붉은 용의 그림자 - 리버리"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "튜닝 부품·+우정 구급센터+-리버리"
     },
     "fork_Arachne": {
       "name": "아크·영원한 왈츠"
@@ -279,6 +303,12 @@
     },
     "fork_dustbin": {
       "name": "아크·위험한 게임"
+    },
+    "fork_elyms": {
+      "name": "아크·연결음이 흐르는 동안"
+    },
+    "fork_exe": {
+      "name": "아크·점선 너머"
     },
     "fork_jiaojuan": {
       "name": "아크·빛나는 나날"
@@ -358,6 +388,11 @@
       "group_label": "아크 연구 모집",
       "title": "미혹 특간"
     },
+    "ForkLottery_Exe": {
+      "name": "기적 상자",
+      "group_label": "아크 연구 모집",
+      "title": "암호키 특간"
+    },
     "ForkLottery_HeiYu": {
       "name": "기적 상자",
       "group_label": "아크 연구 모집",
@@ -387,6 +422,11 @@
       "name": "기적 상자",
       "group_label": "아크 연구 모집",
       "title": "밝은 달 특간"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "기적 상자",
+      "group_label": "아크 연구 모집",
+      "title": "에코 특간"
     },
     "ForkLottery_Yiluoyi": {
       "name": "기적 상자",
@@ -433,6 +473,12 @@
     "Lottery_MingYin": {
       "title": "찬란한 별"
     },
+    "Lottery_YeErMu": {
+      "title": "디지털 드림"
+    },
+    "Lottery_Exe": {
+      "title": "오프라인 알고리즘"
+    },
     "ForkLottery_Nanali": {
       "title": "타이거 특간"
     },
@@ -462,6 +508,12 @@
     },
     "ForkLottery_MingYin": {
       "title": "해달별 특간"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "에코 특간"
+    },
+    "ForkLottery_Exe": {
+      "title": "암호키 특간"
     }
   }
 }

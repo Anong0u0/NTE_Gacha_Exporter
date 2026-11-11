@@ -106,11 +106,17 @@
     "1073": {
       "name": "Charakter·Chiz"
     },
+    "1074": {
+      "name": "Charakter·Exe"
+    },
     "1075": {
       "name": "Charakter·Iroi"
     },
     "1076": {
       "name": "Charakter·Shinku"
+    },
+    "1090": {
+      "name": "Charakter·Elyms"
     },
     "DiceNormal": {
       "name": "Gegenstand·Zinkwürfel"
@@ -143,7 +149,7 @@
       "name": "Gleiter·Orchideenbrise"
     },
     "Fashion_Glide_1057": {
-      "name": "Gleiter·Ein Tag auf Abwegen"
+      "name": "Gleiter·Tag auf Abwegen"
     },
     "Fashion_Glide_1071": {
       "name": "Gleiter·Himmelsreiter"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "Gleiter·Supergeist"
     },
+    "Fashion_Glide_1074": {
+      "name": "Gleiter·Hand des Y"
+    },
     "Fashion_Glide_1075": {
       "name": "Gleiter·Schafikopter"
     },
     "Fashion_Glide_1076": {
       "name": "Gleiter·Wolken-Baldachin"
+    },
+    "Fashion_Glide_1090": {
+      "name": "Gleiter·Spaßboje"
     },
     "Fashion_character_1004_01": {
       "name": "Outfit·Vergoldete Rhapsodie"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "Outfit·Surfen zwischen den Sternen"
     },
+    "Fashion_character_1074_01": {
+      "name": "Outfit·Blauer Schnee"
+    },
     "Fashion_character_1076_01": {
       "name": "Outfit·Terrasea-Schüler"
+    },
+    "Fashion_character_1090_02": {
+      "name": "Outfit·Treibende Blütenblätter"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "Mod-Teile·Goldene Brise - Lackierung"
@@ -203,7 +221,7 @@
       "name": "Mod-Teile·Herbstnebel - Lackierung"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "Mod-Teile·Turbo-Linko-Set"
+      "name": "Mod-Teile·Sternenrhythmus-Rausch – Lackierung"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "Mod-Teile·Hundeblitz – Lackierung"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "Mod-Teile·Fahrt mit Geistern"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "Mod-Teile·executer – Lackierung"
+    },
     "Fashion_vehicle_1075_V006": {
-      "name": "Mod-Teile·Unser Trio – Lackierung"
+      "name": "Mod-Teile·Three's Company – Lackierung"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Mod-Teile·Versteckter Drache – Lackierung"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "Mod-Teile·+Freund und Helfer+ – Lackierung"
     },
     "fork_Arachne": {
       "name": "Arkus·Ewiger Walzer"
@@ -272,13 +296,19 @@
       "name": "Arkus·Marschieren jenseits der Zeit"
     },
     "fork_appliance": {
-      "name": "Arkus·Echte Musik"
+      "name": "Arkus·„Echte Musik”"
     },
     "fork_bopu": {
       "name": "Arkus·Kosmosrausch, wilde Träumerei"
     },
     "fork_dustbin": {
       "name": "Arkus·Gefährliches Spiel"
+    },
+    "fork_elyms": {
+      "name": "Arkus·Echos in der Warteschleife"
+    },
+    "fork_exe": {
+      "name": "Arkus·Gepunkteter Horizont"
     },
     "fork_jiaojuan": {
       "name": "Arkus·Strahlende Tage"
@@ -296,7 +326,7 @@
       "name": "Arkus·Nachdenkliche Katze"
     },
     "fork_mofeikesi": {
-      "name": "Arkus·Das Abenteuer des braven Hundes"
+      "name": "Arkus·Das Abenteuer des braven Jungen"
     },
     "fork_nonos": {
       "name": "Arkus·Erste Schritte zum Erfolg"
@@ -351,12 +381,17 @@
     "ForkLottery_AnHunQu": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
-      "title": "Nacht-Spezialausgabe"
+      "title": "Nocturne-Spezialausgabe"
     },
     "ForkLottery_Canhong": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
       "title": "Verzauberung-Spezialausgabe"
+    },
+    "ForkLottery_Exe": {
+      "name": "Sensationskiste",
+      "group_label": "Arkus-Forschung",
+      "title": "Verschlüsselungs-Spezialausgabe"
     },
     "ForkLottery_HeiYu": {
       "name": "Sensationskiste",
@@ -386,17 +421,22 @@
     "ForkLottery_Xun": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
-      "title": "Leuchtmond-Spezialausgabe"
+      "title": "Hellmond-Spezialausgabe"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "Sensationskiste",
+      "group_label": "Arkus-Forschung",
+      "title": "Echo-Spezialausgabe"
     },
     "ForkLottery_Yiluoyi": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
-      "title": "Traumtor-Spezial"
+      "title": "Traumtor-Spezialausgabe"
     },
     "ForkLottery_Zhenhong": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
-      "title": "Entschlossenheits-Spezial"
+      "title": "Entschlossenheits-Spezialausgabe"
     }
   },
   "banner_sources": {
@@ -433,23 +473,29 @@
     "Lottery_MingYin": {
       "title": "Gleißender Stern"
     },
+    "Lottery_YeErMu": {
+      "title": "Androidenträume"
+    },
+    "Lottery_Exe": {
+      "title": "Offline-Gleichungen"
+    },
     "ForkLottery_Nanali": {
       "title": "Tiger-Spezialausgabe"
     },
     "ForkLottery_Xun": {
-      "title": "Leuchtmond-Spezialausgabe"
+      "title": "Hellmond-Spezialausgabe"
     },
     "ForkLottery_AnHunQu": {
-      "title": "Nacht-Spezialausgabe"
+      "title": "Nocturne-Spezialausgabe"
     },
     "ForkLottery_Kaesi": {
       "title": "Jagd-Spezialausgabe"
     },
     "ForkLottery_Zhenhong": {
-      "title": "Entschlossenheits-Spezial"
+      "title": "Entschlossenheits-Spezialausgabe"
     },
     "ForkLottery_Yiluoyi": {
-      "title": "Traumtor-Spezial"
+      "title": "Traumtor-Spezialausgabe"
     },
     "ForkLottery_Canhong": {
       "title": "Verzauberung-Spezialausgabe"
@@ -462,6 +508,12 @@
     },
     "ForkLottery_MingYin": {
       "title": "Himmels-Spezialausgabe"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "Echo-Spezialausgabe"
+    },
+    "ForkLottery_Exe": {
+      "title": "Verschlüsselungs-Spezialausgabe"
     }
   }
 }

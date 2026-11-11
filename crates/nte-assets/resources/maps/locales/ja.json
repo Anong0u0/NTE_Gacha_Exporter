@@ -106,11 +106,17 @@
     "1073": {
       "name": "キャラ·ちぃちゃん"
     },
+    "1074": {
+      "name": "キャラ·Exe"
+    },
     "1075": {
       "name": "キャラ·イロヒ"
     },
     "1076": {
       "name": "キャラ·真紅"
+    },
+    "1090": {
+      "name": "キャラ·イェルム"
     },
     "DiceNormal": {
       "name": "アイテム·虚質サイコロ"
@@ -143,7 +149,7 @@
       "name": "グライダー·幽蘭"
     },
     "Fashion_Glide_1057": {
-      "name": "グライダー·迷いの日"
+      "name": "グライダー·迷妄の日"
     },
     "Fashion_Glide_1071": {
       "name": "グライダー·ダークチェイサー"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "グライダー·スーパー悪霊！"
     },
+    "Fashion_Glide_1074": {
+      "name": "グライダー·Yの手"
+    },
     "Fashion_Glide_1075": {
       "name": "グライダー·子羊ヘリ"
     },
     "Fashion_Glide_1076": {
       "name": "グライダー·ダークフレア"
+    },
+    "Fashion_Glide_1090": {
+      "name": "グライダー·おでかけブイ"
     },
     "Fashion_character_1004_01": {
       "name": "コスチューム·デビルズ・ビート"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "コスチューム·アストロ・ダイバー"
     },
+    "Fashion_character_1074_01": {
+      "name": "コスチューム·蒼雪"
+    },
     "Fashion_character_1076_01": {
       "name": "コスチューム·放課後セーラー"
+    },
+    "Fashion_character_1090_02": {
+      "name": "コスチューム·花の海の追想"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "改造パーツ·金風の招客"
@@ -203,7 +221,7 @@
       "name": "改造パーツ·秋色の残影"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "改造パーツ·ぐるぐるリンコセット"
+      "name": "改造パーツ·乗り物スキン「ソニックスター」"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "改造パーツ·ハウンドラッシュ"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "改造パーツ·悪霊同乗中"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "改造パーツ·executer"
+    },
     "Fashion_vehicle_1075_V006": {
       "name": "改造パーツ·トリプル・メイツ"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "改造パーツ·ドラグーン"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "改造パーツ·+フレンドレスキュー+"
     },
     "fork_Arachne": {
       "name": "弧盤·永遠のワルツ"
@@ -263,7 +287,7 @@
       "name": "弧盤·「私たち」"
     },
     "fork_Rose": {
-      "name": "弧盤·「ラスト・ローズ」"
+      "name": "弧盤·「最後のバラ」"
     },
     "fork_TigerTally": {
       "name": "弧盤·プリペア"
@@ -279,6 +303,12 @@
     },
     "fork_dustbin": {
       "name": "弧盤·危険なゲーム"
+    },
+    "fork_elyms": {
+      "name": "弧盤·あなたを待ってる"
+    },
+    "fork_exe": {
+      "name": "弧盤·虚線の彼方"
     },
     "fork_jiaojuan": {
       "name": "弧盤·輝かしい日々"
@@ -358,6 +388,11 @@
       "group_label": "弧盤研究プロジェクト",
       "title": "蠱惑特別号"
     },
+    "ForkLottery_Exe": {
+      "name": "奇跡ボックス",
+      "group_label": "弧盤研究プロジェクト",
+      "title": "暗号特別号"
+    },
     "ForkLottery_HeiYu": {
       "name": "奇跡ボックス",
       "group_label": "弧盤研究プロジェクト",
@@ -387,6 +422,11 @@
       "name": "奇跡ボックス",
       "group_label": "弧盤研究プロジェクト",
       "title": "名月特別号"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "奇跡ボックス",
+      "group_label": "弧盤研究プロジェクト",
+      "title": "反響特別号"
     },
     "ForkLottery_Yiluoyi": {
       "name": "奇跡ボックス",
@@ -433,6 +473,12 @@
     "Lottery_MingYin": {
       "title": "一番星"
     },
+    "Lottery_YeErMu": {
+      "title": "電脳の夢"
+    },
+    "Lottery_Exe": {
+      "title": "圏外の数式"
+    },
     "ForkLottery_Nanali": {
       "title": "猛虎特別号"
     },
@@ -462,6 +508,12 @@
     },
     "ForkLottery_MingYin": {
       "title": "日月星特別号"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "反響特別号"
+    },
+    "ForkLottery_Exe": {
+      "title": "暗号特別号"
     }
   }
 }

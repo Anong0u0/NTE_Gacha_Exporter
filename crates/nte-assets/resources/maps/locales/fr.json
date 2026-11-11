@@ -106,11 +106,17 @@
     "1073": {
       "name": "Personnage·Chiz"
     },
+    "1074": {
+      "name": "Personnage·Exe"
+    },
     "1075": {
       "name": "Personnage·Iroi"
     },
     "1076": {
       "name": "Personnage·Shinku"
+    },
+    "1090": {
+      "name": "Personnage·Elyms"
     },
     "DiceNormal": {
       "name": "Objet·Dé confectionné"
@@ -143,7 +149,7 @@
       "name": "Deltaplanes·Brise d’orchidée"
     },
     "Fashion_Glide_1057": {
-      "name": "Deltaplanes·Journée à la dérive"
+      "name": "Deltaplanes·Jour à la dérive"
     },
     "Fashion_Glide_1071": {
       "name": "Deltaplanes·Cavalier céleste"
@@ -151,11 +157,17 @@
     "Fashion_Glide_1072": {
       "name": "Deltaplanes·Super spectre"
     },
+    "Fashion_Glide_1074": {
+      "name": "Deltaplanes·Main de Y"
+    },
     "Fashion_Glide_1075": {
       "name": "Deltaplanes·Moutoncoptère"
     },
     "Fashion_Glide_1076": {
       "name": "Deltaplanes·Voilure nuageuse"
+    },
+    "Fashion_Glide_1090": {
+      "name": "Deltaplanes·Bouée de joie"
     },
     "Fashion_character_1004_01": {
       "name": "Tenue·Rhapsodie dorée"
@@ -181,8 +193,14 @@
     "Fashion_character_1072_01": {
       "name": "Tenue·Surfer parmi les étoiles"
     },
+    "Fashion_character_1074_01": {
+      "name": "Tenue·Neige bleue"
+    },
     "Fashion_character_1076_01": {
       "name": "Tenue·Étudiante de Terra-mare"
+    },
+    "Fashion_character_1090_02": {
+      "name": "Tenue·Pétales au vent"
     },
     "Fashion_vehicleSkin_1052_V016": {
       "name": "Pièces de rechange·Brise dorée - Peinture"
@@ -203,7 +221,7 @@
       "name": "Pièces de rechange·Brume d’automne - Peinture"
     },
     "Fashion_vehicle_1057_V013": {
-      "name": "Pièces de rechange·Kit Turbo Linko"
+      "name": "Pièces de rechange·Rythme stellaire - peinture"
     },
     "Fashion_vehicle_1071_V010": {
       "name": "Pièces de rechange·Ruée du molosse - Peinture"
@@ -211,11 +229,17 @@
     "Fashion_vehicle_1072_V013": {
       "name": "Pièces de rechange·Virée fantôme"
     },
+    "Fashion_vehicle_1074_V060b": {
+      "name": "Pièces de rechange·executer - Peinture"
+    },
     "Fashion_vehicle_1075_V006": {
       "name": "Pièces de rechange·À trois, c’est mieux - Peinture"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Pièces de rechange·Dragon caché - Peinture"
+    },
+    "Fashion_vehicle_1090_V060a": {
+      "name": "Pièces de rechange·+Amitié et secours+ - Peinture"
     },
     "fork_Arachne": {
       "name": "Arc·Valse éternelle"
@@ -227,7 +251,7 @@
       "name": "Arc·Le bon, le mauvais, l’amertume"
     },
     "fork_BlackBook": {
-      "name": "Arc·Fantaisie juvénile"
+      "name": "Arc·Fantasy juvénile"
     },
     "fork_Butterfly": {
       "name": "Arc·Échappatoire au réel"
@@ -272,13 +296,19 @@
       "name": "Arc·Marche au-delà du temps"
     },
     "fork_appliance": {
-      "name": "Arc·Vraie musique"
+      "name": "Arc·« Vraie musique »"
     },
     "fork_bopu": {
       "name": "Arc·Confusion du cosmos, Rêverie sauvage"
     },
     "fork_dustbin": {
       "name": "Arc·Jeu dangereux"
+    },
+    "fork_elyms": {
+      "name": "Arc·Échos en attente"
+    },
+    "fork_exe": {
+      "name": "Arc·Horizon en pointillés"
     },
     "fork_jiaojuan": {
       "name": "Arc·Journées ensoleillées"
@@ -302,7 +332,7 @@
       "name": "Arc·La première étape du succès"
     },
     "fork_oulaquantao": {
-      "name": "Arc·Oraora !"
+      "name": "Arc·Oraora !"
     },
     "fork_prism": {
       "name": "Arc·Face cachée de la Lune"
@@ -356,7 +386,12 @@
     "ForkLottery_Canhong": {
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
-      "title": "Spécial envoûtement"
+      "title": "Spécial Envoûtement"
+    },
+    "ForkLottery_Exe": {
+      "name": "Boîte miraculeuse",
+      "group_label": "Recherche d’arc",
+      "title": "Spécial Chiffrement"
     },
     "ForkLottery_HeiYu": {
       "name": "Boîte miraculeuse",
@@ -371,7 +406,7 @@
     "ForkLottery_LingKe": {
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
-      "title": "Spécial symphonie"
+      "title": "Spécial Symphonie"
     },
     "ForkLottery_MingYin": {
       "name": "Boîte miraculeuse",
@@ -387,6 +422,11 @@
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
       "title": "Spécial Clair de lune"
+    },
+    "ForkLottery_YeErMu": {
+      "name": "Boîte miraculeuse",
+      "group_label": "Recherche d’arc",
+      "title": "Spécial Écho"
     },
     "ForkLottery_Yiluoyi": {
       "name": "Boîte miraculeuse",
@@ -433,6 +473,12 @@
     "Lottery_MingYin": {
       "title": "Étoile éblouissante"
     },
+    "Lottery_YeErMu": {
+      "title": "Rêves d’androïdes"
+    },
+    "Lottery_Exe": {
+      "title": "Équations hors ligne"
+    },
     "ForkLottery_Nanali": {
       "title": "Spécial Tigresse"
     },
@@ -452,16 +498,22 @@
       "title": "Spécial Porte des rêves"
     },
     "ForkLottery_Canhong": {
-      "title": "Spécial envoûtement"
+      "title": "Spécial Envoûtement"
     },
     "ForkLottery_LingKe": {
-      "title": "Spécial symphonie"
+      "title": "Spécial Symphonie"
     },
     "ForkLottery_HeiYu": {
       "title": "Spécial Plume du nid"
     },
     "ForkLottery_MingYin": {
       "title": "Spécial Céleste"
+    },
+    "ForkLottery_YeErMu": {
+      "title": "Spécial Écho"
+    },
+    "ForkLottery_Exe": {
+      "title": "Spécial Chiffrement"
     }
   }
 }

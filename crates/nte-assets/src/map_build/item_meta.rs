@@ -18,26 +18,67 @@ fn same_asset_ref(refs: &JsonObject, left: &str, right: &str) -> bool {
         .is_some_and(|(left, right)| left == right)
 }
 
+/// Character business card: the card unlocked by an item awarded through the
+/// character's bond (likeability) levels. Character -> LikeabilityID -> level
+/// AwardID -> drop group -> drop sequence item -> tool data ItemID naming a
+/// business card row -> IconSource. Characters whose awards name no card or more
+/// than one card get none.
 fn business_card_refs(assets_root: &Path) -> Result<BTreeMap<String, String>, GuiError> {
-    let path = assets_root.join(BUSINESS_CARD_TABLE);
-    if !path.exists() {
-        return Ok(BTreeMap::new());
-    }
+    let cards = rows_from_table(&assets_root.join(BUSINESS_CARD_TABLE))?;
+    let roles = rows_from_table(&assets_root.join(LIKEABILITY_ROLE_TABLE))?;
+    let characters = rows_from_table(&assets_root.join(CHARACTER_TABLE))?;
+    let items = rows_from_table(&assets_root.join(INVENTORY_TABLE))?;
+    let drop_groups = rows_from_table(&assets_root.join(DROP_GROUP_TABLE))?;
+    let sequences = rows_from_table(&assets_root.join(DROP_SEQUENCE_TABLE))?;
+    let card_icon = |item_id: &str| -> Vec<String> {
+        items
+            .get(item_id)
+            .and_then(|item| item.get("ToolDatas"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|tool| tool.get("ItemID").and_then(value_to_text))
+            .filter_map(|card_id| cards.get(&card_id))
+            .filter_map(|card| asset_path(card.get("IconSource")))
+            .collect()
+    };
     let mut refs = BTreeMap::new();
-    for row in rows_from_datatable(&path)?.values() {
-        let Some(row) = row.as_object() else {
+    for (character_id, character) in &characters {
+        let Some(role) = character
+            .get("ElementData")
+            .and_then(|element| element.get("LikeabilityID"))
+            .and_then(value_to_text)
+            .and_then(|likeability_id| roles.get(&likeability_id))
+        else {
             continue;
         };
-        let Some(key) = text_ref_key(row.get("UnlockDescription")) else {
-            continue;
-        };
-        let Some(character_id) = key.strip_prefix("likeability_card_") else {
-            continue;
-        };
-        let Some(icon) = asset_path(row.get("IconSource")) else {
-            continue;
-        };
-        refs.insert(character_id.to_string(), icon);
+        let mut icons = BTreeSet::new();
+        let award_ids = role
+            .get("LevelInfo")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|level| level.get("AwardID").and_then(value_to_text));
+        for award_id in award_ids {
+            for (group_id, group) in &drop_groups {
+                if !matches_numbered_row(group_id, &award_id) {
+                    continue;
+                }
+                let Some(sequence_id) = group.get("SequenceId").and_then(value_to_text) else {
+                    continue;
+                };
+                for (sequence_row_id, sequence) in &sequences {
+                    if matches_numbered_row(sequence_row_id, &sequence_id) {
+                        if let Some(item_id) = sequence.get("ItemID").and_then(value_to_text) {
+                            icons.extend(card_icon(&item_id));
+                        }
+                    }
+                }
+            }
+        }
+        if icons.len() == 1 {
+            refs.insert(character_id.clone(), icons.into_iter().next().expect("one icon"));
+        }
     }
     Ok(refs)
 }
