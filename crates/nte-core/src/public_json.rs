@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub const PUBLIC_JSON_SCHEMA: &str = "nte-gacha-export";
-pub const PUBLIC_JSON_SCHEMA_VERSION: &str = "2.1";
+pub const PUBLIC_JSON_SCHEMA_VERSION: &str = "2.2";
 
 pub fn is_valid_lottery_id(value: &str) -> bool {
     value.strip_prefix("Lottery_").is_some_and(|tail| {
@@ -43,7 +43,7 @@ pub fn parse_public_document(
         .ok_or_else(|| {
             GuiError::InvalidDocument("info.schema_version must be a string".to_string())
         })?;
-    if !matches!(schema_version, "2.0" | PUBLIC_JSON_SCHEMA_VERSION) {
+    if !matches!(schema_version, "2.0" | "2.1" | PUBLIC_JSON_SCHEMA_VERSION) {
         return Err(GuiError::InvalidDocument(format!(
             "unsupported schema_version: {schema_version}"
         )));
@@ -85,22 +85,23 @@ fn parse_record(
         )));
     }
     let time = optional_text(value, "time");
-    let lottery_id = if schema_version == "2.0" {
-        map.resolve_legacy_lottery_id(
+    let lottery_id = match (schema_version, pool_kind) {
+        ("2.0", _) => map.resolve_legacy_lottery_id(
             &pool_id,
             time.as_deref(),
             optional_text(value, "banner_id").as_deref(),
-        )?
-    } else if expected_record_type == "monopoly" {
-        let lottery_id = required_text(value, "lottery_id")?;
-        if !is_valid_lottery_id(&lottery_id) {
-            return Err(GuiError::InvalidDocument(format!(
-                "invalid lottery_id: {lottery_id}"
-            )));
+        )?,
+        (_, PoolKind::ForkLottery) => None,
+        ("2.2", PoolKind::MonopolyLimited) if value.get("lottery_id") == Some(&Value::Null) => None,
+        _ => {
+            let lottery_id = required_text(value, "lottery_id")?;
+            if !is_valid_lottery_id(&lottery_id) {
+                return Err(GuiError::InvalidDocument(format!(
+                    "invalid lottery_id: {lottery_id}"
+                )));
+            }
+            Some(lottery_id)
         }
-        Some(lottery_id)
-    } else {
-        None
     };
     let item_id = required_text(value, "item_id")?;
     let count = optional_i64(value, "count");

@@ -11,7 +11,7 @@ use crate::classify_pool_id;
 use crate::compare_display_newest_first;
 use crate::display_records;
 use crate::public_json::{PUBLIC_JSON_SCHEMA, PUBLIC_JSON_SCHEMA_VERSION};
-use crate::{DisplayRecord, GuiError, InternalRecord, is_valid_lottery_id};
+use crate::{DisplayRecord, GuiError, InternalRecord, PoolKind, is_valid_lottery_id};
 
 const CSV_FIELDS: [&str; 22] = [
     "time",
@@ -50,10 +50,10 @@ pub fn export_public_json(
         .iter()
         .filter(|record| {
             record.record_type == "monopoly"
-                && record
-                    .lottery_id
-                    .as_deref()
-                    .is_none_or(|lottery_id| !is_valid_lottery_id(lottery_id))
+                && match record.lottery_id.as_deref() {
+                    Some(id) => !is_valid_lottery_id(id),
+                    None => record.pool_kind != PoolKind::MonopolyLimited,
+                }
         })
         .map(|record| record.record_id.clone())
         .collect::<Vec<_>>();
@@ -122,10 +122,8 @@ fn public_record(display: &DisplayRecord) -> Value {
         object.insert("time".to_string(), json!(time));
     }
     object.insert("pool_id".to_string(), json!(display.pool_id));
-    if display.record_type == "monopoly"
-        && let Some(lottery_id) = display.lottery_id.as_ref()
-    {
-        object.insert("lottery_id".to_string(), json!(lottery_id));
+    if display.record_type == "monopoly" {
+        object.insert("lottery_id".to_string(), json!(display.lottery_id));
     }
     object.insert("pool_name".to_string(), json!(display.pool_label));
     if display.banner_source.resolution_issue.is_none()

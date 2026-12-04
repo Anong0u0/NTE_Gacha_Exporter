@@ -70,6 +70,19 @@
       },
       "threshold": 12.0
     },
+    "boardDetailsCloseIcon": {
+      "file": "templates/board_details_close_icon.png",
+      "rect": {
+        "x": 1550,
+        "y": 171,
+        "width": 50,
+        "height": 50
+      },
+      "searchPadding": {
+        "x": 40,
+        "y": 30
+      }
+    },
     "homeForkEntryIcon": {
       "file": "templates/home_fork_entry_icon.png",
       "rect": {
@@ -148,7 +161,7 @@
       "point": null,
       "pointSequence": [],
       "template": "homeBoardFileIcon",
-      "targetTemplate": "recordTabSelectedCap",
+      "targetTemplate": "boardDetailsCloseIcon",
       "pageRect": null,
       "nextButton": null,
       "pool": null,

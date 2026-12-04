@@ -60,7 +60,7 @@ Public JSON only contains export info and `nte.list` records:
 {
   "info": {
     "schema": "nte-gacha-export",
-    "schema_version": "2.1",
+    "schema_version": "2.2",
     "locale": "en"
   },
   "nte": {

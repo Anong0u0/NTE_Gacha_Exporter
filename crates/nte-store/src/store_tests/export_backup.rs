@@ -27,10 +27,7 @@ fn export_public_json_and_csv_from_store() {
     let exported_json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(json_path).unwrap()).unwrap();
     let first = &exported_json["nte"]["list"][0];
-    assert_eq!(
-        exported_json["info"]["schema_version"],
-        nte_core::PUBLIC_JSON_SCHEMA_VERSION
-    );
+    assert_eq!(exported_json["info"]["schema_version"], "2.2");
     assert_eq!(first["record_id"], expected_id);
     assert_eq!(first["source_order"], 0);
     assert_eq!(first["lottery_id"], "Lottery_Nanali");
@@ -111,6 +108,7 @@ fn export_synthetic_banner_omits_public_banner_id_and_blanks_csv_name() {
         serde_json::from_str(&std::fs::read_to_string(json_path).unwrap()).unwrap();
     let first = exported_json["nte"]["list"][0].as_object().unwrap();
     assert!(!first.contains_key("banner_id"));
+    assert!(!first.contains_key("lottery_id"));
 
     let csv = std::fs::read_to_string(csv_path).unwrap();
     let row = csv.lines().nth(1).unwrap().split(',').collect::<Vec<_>>();
@@ -120,41 +118,42 @@ fn export_synthetic_banner_omits_public_banner_id_and_blanks_csv_name() {
 }
 
 #[test]
-fn export_v21_rejects_monopoly_records_missing_lottery_id() {
+fn unresolved_limited_pull_round_trips_through_public_json() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
-    std::fs::write(
-        tmp.path().join("data/profiles/default/records.json"),
-        serde_json::to_vec_pretty(&json!({
-            "schema_version": 2,
-            "records": [{
-                "record_id": "unresolved-id",
-                "source_order": 0,
-                "record_type": "monopoly",
-                "pool_id": "CardPool_Character",
-                "item_id": "fork_dustbin"
-            }]
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let legacy = public_document(vec![record(
+        "unresolved",
+        "CardPool_Character",
+        "fork_dustbin",
+        "2026-07-28 12:46:01",
+    )]);
+    store
+        .import_public_document("default", &legacy, "json", None)
+        .unwrap();
     let path = tmp.path().join("exports/unresolved.json");
-
-    let error = store
+    store
         .export_public_json("default", "zh-Hant", &path)
-        .unwrap_err();
+        .unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let pull = &document["nte"]["list"][0];
+    assert_eq!(document["info"]["schema_version"], "2.2");
+    assert_eq!(pull.get("lottery_id"), Some(&serde_json::Value::Null));
+    assert!(pull.get("banner_id").is_none());
 
-    assert!(
-        error
-            .to_string()
-            .contains("monopoly records missing or invalid lottery_id")
+    store.create_profile("restored").unwrap();
+    store
+        .import_public_document("restored", &text, "json", None)
+        .unwrap();
+    let filter = RecordFilter::default();
+    assert_eq!(
+        store.list_records("restored", "zh-Hant", &filter).unwrap(),
+        store.list_records("default", "zh-Hant", &filter).unwrap()
     );
-    assert!(error.to_string().contains("unresolved-id"));
-    assert!(!path.exists());
 }
 
 #[test]
-fn export_v21_rejects_invalid_monopoly_lottery_id() {
+fn export_rejects_invalid_monopoly_lottery_id() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
     std::fs::write(
@@ -189,7 +188,7 @@ fn export_v21_rejects_invalid_monopoly_lottery_id() {
 }
 
 #[test]
-fn export_v21_preserves_unknown_and_mismatched_monopoly_lottery_ids() {
+fn export_preserves_unknown_and_mismatched_monopoly_lottery_ids() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
     std::fs::write(

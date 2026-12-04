@@ -85,10 +85,10 @@ pub fn build_capture_document(rows: &[ParsedRow], locale: &str) -> Result<Value,
         .iter()
         .filter(|row| {
             row.row.record_type.as_str() == "monopoly"
-                && row
-                    .lottery_id
-                    .as_deref()
-                    .is_none_or(|lottery_id| !is_valid_lottery_id(lottery_id))
+                && match row.lottery_id.as_deref() {
+                    Some(id) => !is_valid_lottery_id(id),
+                    None => row.row.pool_id.as_deref() != Some("CardPool_Character"),
+                }
         })
         .map(|row| row.source_index.to_string())
         .collect::<Vec<_>>();
@@ -162,7 +162,7 @@ fn public_record(row: &CanonicalRow<'_>, record_id: String, source_order: u64) -
     insert_opt_string(&mut object, "time", row_public_time(row.row));
     insert_opt_string(&mut object, "pool_id", row.row.pool_id.clone());
     if row.row.record_type.as_str() == "monopoly" {
-        insert_opt_string(&mut object, "lottery_id", row.lottery_id.clone());
+        object.insert("lottery_id".to_string(), json!(row.lottery_id));
     }
     insert_opt_string(&mut object, "banner_id", row.banner_id.clone());
     insert_string(&mut object, "item_id", row.item_id.clone());
@@ -396,16 +396,15 @@ mod tests {
     }
 
     #[test]
-    fn capture_document_rejects_missing_id_after_ambiguous_legacy_fallback() {
+    fn capture_document_preserves_unresolved_limited_pull() {
         let row = monopoly_protocol_parsed_row(Some(1), None);
+        let document = build_capture_document(&[row], "zh-Hant").unwrap();
+        let record = &document["nte"]["list"][0];
+        assert_eq!(record.get("lottery_id"), Some(&Value::Null));
 
-        let error = build_capture_document(&[row], "zh-Hant").unwrap_err();
-
-        assert!(
-            error
-                .to_string()
-                .contains("monopoly rows missing or invalid lottery_id after legacy fallback: 0")
-        );
+        let map = load_map("zh-Hant").unwrap();
+        let imported = nte_core::parse_public_document(&document.to_string(), &map).unwrap();
+        assert_eq!(imported[0].lottery_id, None);
     }
 
     #[test]

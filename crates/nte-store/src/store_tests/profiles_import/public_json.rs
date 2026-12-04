@@ -30,7 +30,7 @@ fn public_json_accepts_exact_supported_versions() {
             .is_ok()
     );
 
-    for version in ["1.7", "2.2", "3.0", "4.0", "5.0", "6.0"] {
+    for version in ["1.7", "2.3", "3.0", "4.0", "5.0", "6.0"] {
         let document = serde_json::json!({
             "info": {
                 "schema": nte_core::PUBLIC_JSON_SCHEMA,
@@ -48,12 +48,10 @@ fn public_json_accepts_exact_supported_versions() {
             }
         })
         .to_string();
-        assert!(
-            store
-                .import_public_document("default", &document, "json", None)
-                .is_err(),
-            "{version} should be rejected"
-        );
+        let error = store
+            .import_public_document("default", &document, "json", None)
+            .unwrap_err();
+        assert!(error.to_string().contains("unsupported schema_version"));
     }
 
     let list = store
@@ -127,15 +125,14 @@ fn public_json_v21_requires_valid_monopoly_lottery_id() {
         None,
         Some(1),
     );
-    let missing_error = store
-        .import_public_document(
-            "default",
-            &public_document_v21(vec![missing]),
-            "json",
-            None,
-        )
-        .unwrap_err();
-    assert!(missing_error.to_string().contains("record missing string field: lottery_id"));
+    let mut explicit_null = missing.clone();
+    explicit_null["lottery_id"] = json!(null);
+    for row in [missing, explicit_null] {
+        let error = store
+            .import_public_document("default", &public_document_v21(vec![row]), "json", None)
+            .unwrap_err();
+        assert!(error.to_string().contains("record missing string field: lottery_id"));
+    }
 
     let invalid = record_with_lottery_id(
         "invalid",

@@ -8,7 +8,7 @@ pub(super) fn public_document(mut records: Vec<serde_json::Value>) -> String {
 }
 
 pub(super) fn public_document_v21(mut records: Vec<serde_json::Value>) -> String {
-    public_document_with_version(&mut records, nte_core::PUBLIC_JSON_SCHEMA_VERSION)
+    public_document_with_version(&mut records, "2.1")
 }
 
 fn public_document_with_version(records: &mut [serde_json::Value], version: &str) -> String {

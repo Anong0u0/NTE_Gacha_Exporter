@@ -205,6 +205,9 @@ fn validate_profile(profile: &AutomationProfile) -> AutomationResult<()> {
 
 pub(crate) fn template_bytes(file: &str) -> Option<&'static [u8]> {
     match file {
+        "templates/board_details_close_icon.png" => Some(include_bytes!(
+            "../assets/templates/board_details_close_icon.png"
+        )),
         "templates/home_board_file_icon.png" => Some(include_bytes!(
             "../assets/templates/home_board_file_icon.png"
         )),
@@ -489,6 +492,22 @@ mod tests {
                 .to_string()
                 .contains(".targetTemplate references missing id missingTarget")
         );
+    }
+
+    #[test]
+    fn board_record_tab_is_clicked_before_verifying_its_selection() {
+        let profile = load_profile().unwrap();
+        let [details, tab, verify, ..] = profile.workflow.as_slice() else {
+            panic!("expected board navigation steps");
+        };
+        assert_eq!(details.template.as_deref(), Some("homeBoardFileIcon"));
+        assert_eq!(
+            details.target_template.as_deref(),
+            Some("boardDetailsCloseIcon")
+        );
+        assert_eq!(tab.point.as_deref(), Some("boardRecordTab"));
+        assert_eq!(verify.action, "verifyTemplate");
+        assert_eq!(verify.template.as_deref(), Some("recordTabSelectedCap"));
     }
 
     #[test]
