@@ -71,42 +71,43 @@ fn validate_existing_data_preserved(root: &Path) -> Result<(), GuiError> {
     Ok(())
 }
 
-fn backup_current_release(root: &Path, rollback: &Path) -> Result<(), GuiError> {
-    for name in [ROOT_LAUNCHER, ROOT_CLI, APP_DIR, LEGACY_SIDECAR_DIR] {
+fn replace_release(root: &Path, payload: &Path, rollback: &Path) -> Result<(), GuiError> {
+    let mut moves = Vec::new();
+    for name in [ROOT_LAUNCHER, ROOT_CLI, LEGACY_SIDECAR_DIR] {
         let source = root.join(name);
-        if source.exists() {
-            fs::rename(source, rollback.join(name))?;
+        if source.try_exists()? {
+            moves.push((source, rollback.join(name)));
         }
     }
-    Ok(())
-}
 
-fn install_payload(root: &Path, payload: &Path) -> Result<(), GuiError> {
-    for name in [ROOT_LAUNCHER, ROOT_CLI, APP_DIR] {
-        fs::rename(payload.join(name), root.join(name))?;
-    }
-    Ok(())
-}
-
-fn restore_rollback(root: &Path, rollback: &Path) -> Result<(), GuiError> {
-    for name in [ROOT_LAUNCHER, ROOT_CLI, APP_DIR, LEGACY_SIDECAR_DIR] {
-        let target = root.join(name);
-        if target.exists() {
-            remove_path(&target)?;
-        }
-        let source = rollback.join(name);
-        if source.exists() {
-            fs::rename(source, target)?;
+    // Windows can block renaming app/ while an entry is open, even if the entry
+    // itself permits renaming. Keep the directory and swap its immediate children.
+    let app = root.join(APP_DIR);
+    let backup = rollback.join(APP_DIR);
+    let staged = payload.join(APP_DIR);
+    fs::create_dir_all(&app)?;
+    fs::create_dir_all(&backup)?;
+    for (from, to) in [(&app, &backup), (&staged, &app)] {
+        validate_update_artifact_dir(from)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            moves.push((entry.path(), to.join(entry.file_name())));
         }
     }
-    Ok(())
-}
+    for name in [ROOT_CLI, ROOT_LAUNCHER] {
+        moves.push((payload.join(name), root.join(name)));
+    }
 
-fn remove_path(path: &Path) -> Result<(), GuiError> {
-    if path.is_dir() {
-        fs::remove_dir_all(path)?;
-    } else {
-        fs::remove_file(path)?;
+    // Undo only completed moves, returning new files to staging before restoring old ones.
+    for (done, (source, target)) in moves.iter().enumerate() {
+        if let Err(mut error) = fs::rename(source, target) {
+            for (original, moved) in moves[..done].iter().rev() {
+                if let Err(undo_error) = fs::rename(moved, original) {
+                    error = undo_error;
+                }
+            }
+            return Err(error.into());
+        }
     }
     Ok(())
 }

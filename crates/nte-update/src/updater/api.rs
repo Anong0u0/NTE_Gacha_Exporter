@@ -121,20 +121,9 @@ pub fn apply_staged_update(root: impl AsRef<Path>, version: &str) -> Result<(), 
         current_release_label(root),
         now_unique_stamp()
     ));
-    fs::create_dir_all(&rollback)?;
-
-    let apply_result =
-        backup_current_release(root, &rollback).and_then(|()| install_payload(root, &payload));
-    match apply_result {
-        Ok(()) => {
-            let _ = cleanup_update_artifacts(root);
-            Ok(())
-        }
-        Err(error) => {
-            let _ = restore_rollback(root, &rollback);
-            Err(error)
-        }
-    }
+    replace_release(root, &payload, &rollback)?;
+    let _ = cleanup_update_artifacts(root);
+    Ok(())
 }
 
 pub fn cleanup_update_artifacts_after_success(root: impl AsRef<Path>) -> Result<(), GuiError> {

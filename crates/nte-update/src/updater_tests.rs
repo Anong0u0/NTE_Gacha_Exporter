@@ -365,6 +365,59 @@ fn apply_staged_update_replaces_release_and_preserves_data() {
     assert!(!root.join("update/rollback/0.0.9-old").exists());
 }
 
+#[cfg(windows)]
+#[test]
+fn locked_release_file_preserves_both_the_install_and_the_staged_update() {
+    use std::fs;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("install");
+    create_current_install(&root, "0.1.0");
+    let archive = tmp.path().join("package.zip");
+    write_portable_zip(&archive, "", "0.2.0");
+    let package = package_for_archive(&archive, "0.2.0");
+    stage_update_archive(&root, &package, &archive).unwrap();
+    let payload = root.join("update/staging/0.2.0/payload");
+    let desktop = "app/nte-gacha-exporter-desktop.exe";
+    let launcher = "nte-gacha-exporter.exe";
+
+    for path in [
+        root.join("app/nte-gacha-exporter-updater.exe"),
+        payload.join("nte-gacha-exporter-cli.exe"),
+        payload.join(launcher),
+    ] {
+        let lock = fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .unwrap();
+        assert!(apply_staged_update(&root, "0.2.0").is_err());
+        drop(lock);
+        assert_eq!(fs::read(root.join(launcher)).unwrap(), b"old launcher");
+        assert_eq!(fs::read(root.join(desktop)).unwrap(), b"old app");
+        assert!(root.join("sidecars/legacy-sidecar.exe").is_file());
+        assert!(!root.join("nte-gacha-exporter-cli.exe").exists());
+        assert_eq!(fs::read(payload.join(launcher)).unwrap(), b"launcher");
+        assert_eq!(fs::read(payload.join(desktop)).unwrap(), b"desktop");
+        assert_eq!(
+            fs::read(payload.join("nte-gacha-exporter-cli.exe")).unwrap(),
+            b"cli"
+        );
+    }
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+    let _open_directory = fs::File::options()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(root.join("app"))
+        .unwrap();
+    apply_staged_update(&root, "0.2.0").unwrap();
+    assert_eq!(fs::read(root.join(desktop)).unwrap(), b"desktop");
+}
+
 #[test]
 fn cleanup_update_artifacts_removes_only_update_bucket_children() {
     let tmp = tempfile::tempdir().unwrap();
