@@ -23,10 +23,11 @@ export type RecordRow =
       pool_kind: PoolKind;
       five: number;
       hard_pity: number;
+      ten_pull_size: number;
       four: number | null;
     };
 
-export type ManualRecord = {
+type ManualRecord = {
   id: string;
   pool_kind: PoolKind;
   occurrence_id: string | null;
@@ -39,7 +40,7 @@ export type ManualRecord = {
   batch?: string | null;
 };
 
-export type ManualRecordInput = Omit<ManualRecord, "id"> & { id: string | null };
+type ManualRecordInput = Omit<ManualRecord, "id"> & { id: string | null };
 
 type CurrentPity = { five: number; four: number | null };
 
@@ -65,7 +66,13 @@ export type UserCatalog = {
   pools: {
     pool_kind: PoolKind;
     hard_pity: number;
+    ten_pull_size: number;
     game_from: string | null;
+    five_star_items: string[];
+    four_star_items: string[];
+    three_star_items: string[];
+    other_items: string[];
+    accepts_roll_points: boolean;
     standard_five: string[];
   }[];
   occurrences: {
@@ -98,6 +105,7 @@ export type UserProblem = {
 export type PityView = { value: number; state: PityState };
 
 export type UserPreview = {
+  suggested_occurrence_id?: string;
   problems: UserProblem[];
   ready: boolean;
   pool_kind: PoolKind;
@@ -126,6 +134,7 @@ export type TableImportRequest = ImportSource & {
 };
 
 export type TableImportPreview = {
+  total_pulls: UserPreview["total_pulls"] | null;
   rows: {
     line: number;
     item_text: string;

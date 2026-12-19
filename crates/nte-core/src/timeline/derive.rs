@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, HashMap};
 
+use crate::rules::TEN_PULL_SIZE;
 use crate::{
     BannerResolveInput, CurrentPity, GuiError, MapData, NoDetailRow, PityBadge, PityState,
-    PoolKind, RateUpResult, RecordDerived, ResolvedBannerSource, rate_up_result,
-    rule_for_resolved_banner, update_guarantee_state_for,
+    PoolKind, RateUpResult, RecordDerived, ResolvedBannerOccurrence, ResolvedBannerSource,
+    rate_up_result, rule_for_resolved_banner, update_guarantee_state_for,
 };
 
 use super::display::display_record;
 use super::entries::{Entries, Entry};
-use super::plan::{PoolPlan, Step};
+use super::plan::{PoolPlan, Step, gap_id};
 use super::{AutoFour, PoolState, Timeline, TimelineGap, pool_hard_pity};
 
 pub(super) fn derive_timeline(
@@ -21,13 +22,14 @@ pub(super) fn derive_timeline(
     for (kind, plan) in &plans {
         counters.gift.insert(*kind, plan.sure.then_some(0));
     }
-    let mut ordered = Vec::new();
+    let occurrences = entries.resolve_occurrences(map)?;
+    let mut ordered = Vec::with_capacity(entries.entries.len());
     for (kind, plan) in &plans {
         for (position, step) in plan.steps.iter().enumerate() {
             let key = plan.steps[position..]
                 .iter()
                 .find_map(|step| match step {
-                    Step::Entry(index) => Some(entries.entries[*index].key.as_str()),
+                    Step::Entry { index, .. } => Some(entries.entries[*index].key.as_str()),
                     Step::Gap { .. } => None,
                 })
                 .unwrap_or_default();
@@ -37,14 +39,23 @@ pub(super) fn derive_timeline(
     ordered.sort_by(|left, right| left.0.cmp(right.0));
 
     let plans = plans.into_iter().collect::<HashMap<_, _>>();
-    let mut timeline = Timeline::default();
+    let mut timeline = Timeline {
+        records: Vec::with_capacity(entries.entries.len()),
+        ..Timeline::default()
+    };
     let mut pending = Vec::new();
     for (_, kind, step) in ordered {
         match step {
-            Step::Entry(index) => {
+            Step::Entry { index, pity_before } => {
                 let entry = &entries.entries[index];
                 let hit = plans[&kind].hits.get(&index).copied();
-                let (derived, source) = counters.record(entry, map, hit.map(|hit| hit.state))?;
+                let (derived, source) = counters.record(
+                    entry,
+                    &occurrences[index],
+                    map,
+                    pity_before,
+                    hit.map(|hit| hit.state),
+                )?;
                 let position = timeline.records.len();
                 if let Some(hit) = hit {
                     timeline.hits.insert(entry.record.record_id.clone(), hit);
@@ -54,6 +65,7 @@ pub(super) fn derive_timeline(
                     map,
                     derived,
                     source,
+                    occurrences[index].clone(),
                     position as u64,
                 )?);
                 timeline
@@ -64,17 +76,18 @@ pub(super) fn derive_timeline(
                     }));
             }
             Step::Gap { pulls, hit } => {
+                let occurrence = hit.map(|index| &occurrences[index]);
                 let hit = hit.map(|index| &entries.entries[index]);
                 let source = hit.map(|hit| banner_source(hit, map));
-                let from = counters.gap(kind, pulls, hit, source.as_ref());
-                if let (Some(hit), Some(source)) = (hit, source) {
+                let from = counters.gap(kind, pulls, occurrence, source.as_ref());
+                if let (Some(hit), Some(source), Some(occurrence)) = (hit, source, occurrence) {
                     pending.push(NoDetailRow {
-                        id: format!("gap:{}", hit.record.record_id),
+                        id: gap_id(hit),
                         pool_kind: kind,
                         pulls,
                         pull_no_from: from,
                         pull_no_to: from + pulls - 1,
-                        banner_occurrence: hit.occurrence.clone(),
+                        banner_occurrence: occurrence.clone(),
                         banner_source: source,
                         time: hit.record.time.clone(),
                     });
@@ -103,7 +116,6 @@ pub(super) fn derive_timeline(
                 set,
                 total_pulls: plan.total,
                 no_detail_pulls: plan.total - plan.counted,
-                has_game: entries.game_from.contains_key(&kind),
                 auto,
             },
         );
@@ -124,7 +136,6 @@ struct Counters {
     pool: HashMap<PoolKind, u64>,
     source: HashMap<String, u64>,
     occurrence: HashMap<String, u64>,
-    pity_5: HashMap<PoolKind, u64>,
     gift: HashMap<PoolKind, Option<u64>>,
     fork_4: u64,
     fork_up: u64,
@@ -136,7 +147,7 @@ impl Counters {
         &mut self,
         kind: PoolKind,
         pulls: u64,
-        hit: Option<&Entry<'_>>,
+        occurrence: Option<&ResolvedBannerOccurrence>,
         source: Option<&ResolvedBannerSource>,
     ) -> u64 {
         self.global += pulls;
@@ -146,10 +157,11 @@ impl Counters {
         if let Some(source_id) = source.and_then(|source| source.source_id.clone()) {
             *self.source.entry(source_id).or_default() += pulls;
         }
-        if let Some(occurrence_id) = hit.and_then(|hit| hit.occurrence.occurrence_id.clone()) {
+        if let Some(occurrence_id) =
+            occurrence.and_then(|occurrence| occurrence.occurrence_id.clone())
+        {
             *self.occurrence.entry(occurrence_id).or_default() += pulls;
         }
-        *self.pity_5.entry(kind).or_default() += pulls;
         if kind == PoolKind::ForkLottery {
             self.fork_up += pulls;
             self.fork_4 = 0;
@@ -162,14 +174,15 @@ impl Counters {
     fn record(
         &mut self,
         entry: &Entry<'_>,
+        banner_occurrence: &ResolvedBannerOccurrence,
         map: &MapData,
+        pity_5_before: u64,
         hit_state: Option<PityState>,
     ) -> Result<(RecordDerived, ResolvedBannerSource), GuiError> {
         let record = &entry.record;
         let pool_kind = entry.pool_kind;
         let fork = pool_kind == PoolKind::ForkLottery;
         let banner_source = banner_source(entry, map);
-        let banner_occurrence = &entry.occurrence;
         let rule = rule_for_resolved_banner(map, record, &banner_source)?;
         let counts = entry.counts;
         let rarity = map.item_rarity(&record.item_id);
@@ -194,7 +207,6 @@ impl Counters {
                 (None, None, None, None)
             };
 
-        let pity_5_before = self.pity_5.get(&pool_kind).copied().unwrap_or_default();
         let rate_up = rarity
             .filter(|rarity| counts && matches!(rarity, 4 | 5))
             .map_or(RateUpResult::Unknown, |rarity| {
@@ -225,19 +237,7 @@ impl Counters {
             _ => None,
         });
 
-        let pity_5_after = if counts {
-            self.pity_5.insert(
-                pool_kind,
-                if hit_rarity == Some(5) {
-                    0
-                } else {
-                    pity_5_before + 1
-                },
-            );
-            pity_5_before + 1
-        } else {
-            pity_5_before
-        };
+        let pity_5_after = pity_5_before + u64::from(counts);
         let pity_badge = pity_badge_for(PityBadgeContext {
             counts_as_pull: counts,
             pool_kind,
@@ -305,8 +305,8 @@ impl Counters {
             let before = *gift;
             *gift = before.map(|value| value + 1);
             return (
-                before.map(|value| (value % 10) as u8 + 1),
-                before.map(|value| ((value + 1) % 10) as u8),
+                before.map(|value| (value % TEN_PULL_SIZE) as u8 + 1),
+                before.map(|value| ((value + 1) % TEN_PULL_SIZE) as u8),
             );
         }
         if !entry.counts {
@@ -316,12 +316,12 @@ impl Counters {
             self.fork_4 = 0;
             return (None, None);
         }
-        let before = (self.fork_4 + 1).min(10) as u8;
+        let before = (self.fork_4 + 1).min(TEN_PULL_SIZE) as u8;
         if matches!(hit_rarity, Some(4 | 5)) {
             self.fork_4 = 0;
             (Some(before), Some(0))
         } else {
-            self.fork_4 = (self.fork_4 + 1).min(9);
+            self.fork_4 = (self.fork_4 + 1).min(TEN_PULL_SIZE - 1);
             (Some(before), Some(self.fork_4 as u8))
         }
     }
@@ -362,7 +362,7 @@ fn pity_badge_for(context: PityBadgeContext) -> Option<PityBadge> {
     if matches!(context.hit_rarity, Some(4 | 5))
         && context
             .fork_4_pity_before
-            .is_some_and(|before| before + 1 >= 10)
+            .is_some_and(|before| before + 1 >= TEN_PULL_SIZE)
     {
         return Some(PityBadge::ForkFourStarGuarantee);
     }

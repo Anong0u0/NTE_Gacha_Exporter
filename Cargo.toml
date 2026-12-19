@@ -8,6 +8,7 @@ members = [
     "crates/nte-core",
     "crates/nte-store",
     "crates/nte-update",
+    "tools/browser-backend",
     "tools/xtask",
 ]
 exclude = ["tools/agent-smoke"]

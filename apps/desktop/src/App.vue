@@ -28,7 +28,7 @@ provideAppContext(app);
     <UpdateDialog />
     <CaptureRecoveryDialog />
     <DiagnosticDialog />
-    <ManualDialog />
+    <ManualDialog v-if="app.activeProfile" />
     <AppToast />
   </div>
 </template>

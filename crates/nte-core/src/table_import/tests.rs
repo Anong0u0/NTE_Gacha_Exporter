@@ -14,11 +14,11 @@ const GAME_UNTIL: &str = "2026-10-16 20:27:15";
 const FIXES: [(u64, &str); 2] = [(52, "1020"), (62, "fork_Kite")];
 const FIVE_LIST: &str = "道具\t抽數\n明音凜\t69\n卡厄斯\t70\n安魂曲\t64\n浔\t71\nNanally\t38";
 
-fn context(records: Vec<TableImportExisting>) -> TableImportContext {
+fn context(records: Vec<TableImportExisting>) -> TableImportContext<'static> {
     let maps = ["zh-Hant", "zh-CN", "en", "ja"]
-        .map(|locale| load_map(locale).expect("map should load"))
+        .map(|locale| crate::bundled_map(locale).expect("map should load"))
         .to_vec();
-    let occurrences = user_occurrences(&maps[0])
+    let occurrences = user_occurrences(maps[0])
         .into_iter()
         .filter_map(|o| {
             Some(TableImportOccurrence {
@@ -43,7 +43,7 @@ fn context(records: Vec<TableImportExisting>) -> TableImportContext {
     }
 }
 
-fn empty_context() -> TableImportContext {
+fn empty_context() -> TableImportContext<'static> {
     let mut ctx = context(Vec::new());
     ctx.pools.clear();
     ctx
@@ -110,7 +110,7 @@ fn preview(
             .map(|(line, id)| (*line, id.to_string()))
             .collect(),
     };
-    preview_table_import(&request, ctx).expect("preview should succeed")
+    parse_table_import(&request, ctx).expect("preview should succeed")
 }
 
 fn counts(preview: &TableImportPreview) -> [u64; 6] {
@@ -559,7 +559,7 @@ fn request_and_preview_use_frontend_json_shape() {
     .expect("request should parse");
     assert_eq!(request.fixes.get(&2).map(String::as_str), Some("1020"));
     let json = serde_json::to_value(
-        preview_table_import(&request, &empty_context()).expect("preview should succeed"),
+        parse_table_import(&request, &empty_context()).expect("preview should succeed"),
     )
     .expect("preview should serialize");
     assert_eq!(json["rows"][0]["status"], "check");

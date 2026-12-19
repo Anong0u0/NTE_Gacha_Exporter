@@ -1,0 +1,18 @@
+[
+  ["Lottery_Nanali@2025-04", "Lottery_Nanali", "2025-04-23", "2025-05-13"],
+  ["Lottery_Xun@2025-05", "Lottery_Xun", "2025-05-07", "2025-06-03"],
+  ["Lottery_AnHunQu@2025-05", "Lottery_AnHunQu", "2025-05-28", "2025-06-24"],
+  ["Lottery_Kaesi@2025-06", "Lottery_Kaesi", "2025-06-18", "2025-07-08"],
+  ["Lottery_Sigrid@2025-09", "Lottery_Sigrid", "2025-09-03", "2025-09-30"],
+  ["Lottery_AnHunQu@2025-10", "Lottery_AnHunQu", "2025-10-01", "2025-10-28"],
+  ["limited_mock@2025-12", "Lottery_Mock", "2025-12-03", "2025-12-30"],
+  ["limited_mock@2026-01", "Lottery_Sigrid", "2026-01-01", "2026-01-28"],
+  ["Lottery_HeiYu@2026-02", "Lottery_HeiYu", "2026-02-04", "2026-03-03"],
+  ["Lottery_MingYin@2026-03", "Lottery_MingYin", "2026-03-04", "2026-03-31"],
+  ["ForkLottery_Nanali@2025-04", "ForkLottery_Nanali", "2025-04-23", "2025-05-13"],
+  ["ForkLottery_AnHunQu@2025-05", "ForkLottery_AnHunQu", "2025-05-28", "2025-06-24"],
+  ["ForkLottery_Kaesi@2025-06", "ForkLottery_Kaesi", "2025-06-18", "2025-07-08"],
+  ["ForkLottery_AnHunQu@2025-10", "ForkLottery_AnHunQu", "2025-10-01", "2025-10-28"],
+  ["ForkLottery_AnHunQu@2026-01", "ForkLottery_AnHunQu", "2026-01-01", "2026-01-28"],
+  ["ForkLottery_MingYin@2026-03", "ForkLottery_MingYin", "2026-03-04", "2026-03-31"]
+]

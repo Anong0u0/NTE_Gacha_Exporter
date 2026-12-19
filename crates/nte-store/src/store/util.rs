@@ -45,7 +45,7 @@ fn is_reserved_windows_name(name: &str) -> bool {
 }
 
 fn validate_locale(locale: &str) -> Result<(), GuiError> {
-    load_map(locale).map(|_| ())
+    bundled_map(locale).map(|_| ())
 }
 
 fn validate_ui_locale(locale: &str) -> Result<String, GuiError> {
@@ -134,22 +134,22 @@ fn migrate_legacy_records(
 
 fn merge_record_sets(
     merged: &mut Vec<InternalRecord>,
-    incoming: impl IntoIterator<Item = InternalRecord>,
+    incoming: &[InternalRecord],
 ) -> Result<(u64, u64), GuiError> {
-    let mut incoming = incoming.into_iter().collect::<Vec<_>>();
-    incoming.sort_by(compare_records_chronological);
-    let mut existing_indices = BTreeMap::<String, Vec<usize>>::new();
+    let mut incoming = incoming.iter().collect::<Vec<_>>();
+    incoming.sort_by(|a, b| compare_records_chronological(a, b));
+    let mut existing_indices = HashMap::<String, Vec<usize>>::with_capacity(merged.len());
     for (index, record) in merged.iter().enumerate() {
         existing_indices
             .entry(record_semantic_key(record))
             .or_default()
             .push(index);
     }
-    let mut incoming_counts = BTreeMap::<String, u64>::new();
+    let mut incoming_counts = HashMap::<String, u64>::with_capacity(incoming.len());
     let mut inserted = 0_u64;
     let mut skipped = 0_u64;
-    for mut record in incoming {
-        let key = record_semantic_key(&record);
+    for record in incoming {
+        let key = record_semantic_key(record);
         let occurrence = incoming_counts.entry(key.clone()).or_default();
         if let Some(existing_index) = existing_indices
             .get(&key)
@@ -169,6 +169,7 @@ fn merge_record_sets(
             }
             skipped += 1;
         } else {
+            let mut record = record.clone();
             record.record_id = stable_record_id_from_key(&key, *occurrence);
             merged.push(record);
             inserted += 1;
@@ -182,25 +183,9 @@ fn allows_unmapped_pool_id(pool_id: &str) -> bool {
     pool_id == "CardPool_Character" || pool_id.starts_with("ForkLottery_")
 }
 
-fn canonicalize_records_against_map(records: &mut [InternalRecord], map: &MapData) {
-    for record in records.iter_mut() {
-        record.item_id = map.canonical_item_id(&record.item_id).to_string();
-        record.secondary_item_id = record
-            .secondary_item_id
-            .as_deref()
-            .map(|item_id| map.canonical_item_id(item_id).to_string());
-    }
-    assign_stable_record_ids(records);
-}
-
 fn normalize_records(records: &mut [InternalRecord]) {
     for record in records.iter_mut() {
-        if record
-            .roll_points
-            .is_some_and(|value| matches!(value, 0 | 4_294_967_295))
-        {
-            record.roll_points = None;
-        }
+        record.roll_points = nte_core::split_roll_points(record.roll_points).0;
     }
 }
 
@@ -342,7 +327,7 @@ fn remove_profile_dir_known_files_strict(path: PathBuf) -> Result<(), GuiError> 
 
 impl JsonStore {
     fn migrate_record_files(&self) -> Result<(), GuiError> {
-        let map = load_map(&self.read_settings()?.locale)?;
+        let map = bundled_map(&self.read_settings()?.locale)?;
         let mut migrations = Vec::new();
         for profile in self.list_profiles()? {
             let path = self.records_path(&profile.name);
@@ -353,10 +338,7 @@ impl JsonStore {
             if disk.schema_version == RECORDS_SCHEMA_VERSION {
                 continue;
             }
-            migrations.push((
-                profile.name,
-                migrate_disk_records(disk, &map)?.records,
-            ));
+            migrations.push((profile.name, migrate_disk_records(disk, map)?.records));
         }
         if migrations.is_empty() {
             return Ok(());

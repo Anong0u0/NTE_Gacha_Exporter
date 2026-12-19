@@ -86,7 +86,7 @@ watch(
       <span class="five-wall-thumb"><Hourglass :size="22" /></span>
       <span class="tl-name">
         <b>{{ app.t("manual.currentPity") }}</b>
-        <small>{{ app.t(fork ? "manual.field.fourPity" : "manual.field.gift") }} {{ entry.pityRow?.four ?? "-" }}/10</small>
+        <small>{{ app.t(fork ? "manual.field.fourPity" : "manual.field.gift") }} {{ entry.pityRow?.four ?? "-" }}/{{ store.pool(form.pool)?.ten_pull_size }}</small>
       </span>
       <span v-if="pity" class="derived-chip st-ok">{{ chips.me }}</span>
       <button

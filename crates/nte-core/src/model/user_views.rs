@@ -13,7 +13,13 @@ pub struct UserCatalogPool {
     pub pool_kind: PoolKind,
     pub hard_pity: u64,
     pub game_from: Option<String>,
+    pub ten_pull_size: u64,
+    pub accepts_roll_points: bool,
+    pub five_star_items: Vec<String>,
     pub standard_five: Vec<String>,
+    pub four_star_items: Vec<String>,
+    pub three_star_items: Vec<String>,
+    pub other_items: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -117,6 +123,8 @@ pub struct PreviewNumber {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UserPreview {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_occurrence_id: Option<String>,
     pub problems: Vec<UserProblem>,
     pub ready: bool,
     pub pool_kind: PoolKind,

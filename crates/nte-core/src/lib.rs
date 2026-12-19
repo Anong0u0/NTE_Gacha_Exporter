@@ -21,19 +21,20 @@ pub use derived::derive_records;
 pub use export::{export_csv, export_public_json};
 pub use i18n::{available_ui_locales, is_ui_locale};
 pub use identity::{
-    RecordIdentityInput, assign_stable_record_ids, record_semantic_key,
-    record_semantic_key_from_parts, stable_record_id_from_key,
+    RecordIdentityInput, canonicalize_records, record_semantic_key, record_semantic_key_from_parts,
+    stable_record_id_from_key,
 };
 pub use import_source::{ImportFormat, ImportSource, decode_text, import_format};
 pub use maps::{
     BannerResolveInput, MapBannerOccurrence, MapBannerSource, MapData, MapGachaRule, MapItem,
-    MapPool, available_locales, load_map,
+    MapPool, available_locales, bundled_map, load_map,
 };
 pub use model::{
     ASSETS_PACK_SCHEMA, ASSETS_PACK_SCHEMA_VERSION, AssetsPackAsset, AssetsPackManifest,
-    BackupReport, BannerOccurrenceResolution, BannerResolutionIssue, BannerSummary, CurrentPity,
-    CurrentPityRow, DashboardOverview, DashboardSelection, DashboardSelectionDetail, DisplayRecord,
-    FiveStarRecord, FiveStarResult, ForkResultMark, GachaRuleView, GuiError, ImportReport,
+    BackupReport, BannerOccurrenceResolution, BannerPullSplit, BannerResolutionIssue,
+    BannerSummary, CurrentPity, CurrentPityRow, DashboardOverview, DashboardSelection,
+    DashboardSelectionDetail, DisplayRecord, FiveStarRecord, FiveStarResult, FiveStarWall,
+    FiveStarWallGroup, FiveStarWallMode, ForkResultMark, GachaRuleView, GuiError, ImportReport,
     InternalRecord, ItemKind, ItemRank, ManualRecord, ManualRecordInput, MapLocaleList,
     NoDetailRow, OriginalRecord, PityBadge, PityState, PityView, PoolKind, PoolKindDetail,
     PoolKindSummary, PreviewEffect, PreviewNumber, PreviewRole, PreviewTimelineRow, Profile,
@@ -53,18 +54,17 @@ pub use public_json::{
     parse_public_document, public_record_id_from_material,
 };
 pub use rules::{
-    DerivedHit, GachaRule, PoolKindDerivedStats, RuleResolution, classify_pool_id,
+    DerivedHit, GachaRule, NonPullRoll, PoolKindDerivedStats, RuleResolution, classify_pool_id,
     derive_pool_kind_hits, fallback_rule_for, fallback_rule_resolution, rate_up_result, rule_for,
-    rule_for_record, rule_for_resolved_banner, update_guarantee_state_for,
+    rule_for_record, rule_for_resolved_banner, split_roll_points, update_guarantee_state_for,
 };
 pub use table_import::{
-    TableImportContext, TableImportCounts, TableImportExisting, TableImportFive, TableImportNote,
-    TableImportOccurrence, TableImportPool, TableImportPreview, TableImportRequest, TableImportRow,
-    TableImportStatus, preview_table_import,
+    TableImportCounts, TableImportNote, TableImportPreview, TableImportRequest, TableImportRow,
+    TableImportStatus,
 };
 pub use timeline::{ProfileData, display_records};
 pub use user::{
     UserApplied, UserMergeCounts, apply_user_change, carry_user_pulls, merge_imported_user_data,
-    normalize_item_name, replace_manual_in_game_range, restore_user_data, table_import_context,
+    normalize_item_name, preview_table_import, replace_manual_in_game_range, restore_user_data,
     user_catalog, user_preview,
 };

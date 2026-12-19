@@ -10,7 +10,7 @@ const app = useAppContext();
 const calendar = ref<HTMLInputElement | null>(null);
 const form = computed(() => props.entry.form);
 const catalog = computed(() => props.store.catalog.value!);
-const hard = computed(() => props.store.pool(form.value.pool)?.hard_pity ?? 90);
+const pool = computed(() => props.store.pool(form.value.pool)!);
 const fork = computed(() => form.value.pool === "fork_lottery");
 const invalid = (field: string) => props.entry.problem?.field === field;
 
@@ -61,14 +61,14 @@ function pickDate() {
         <label for="manual-five">{{ app.t("manual.field.five") }}</label>
         <div class="manual-number">
           <input id="manual-five" :value="form.five" :placeholder="autoPlaceholder('five')" inputmode="numeric" maxlength="2" autocomplete="off" aria-describedby="manual-help" :aria-invalid="invalid('five')" @input="setDigits('five', $event)" />
-          <span>/ {{ hard }}</span>
+          <span>/ {{ pool.hard_pity }}</span>
         </div>
       </div>
       <div class="manual-field">
         <label for="manual-four">{{ app.t(fork ? "manual.field.fourPity" : "manual.field.gift") }}</label>
         <div class="manual-number">
           <input id="manual-four" :value="form.four" :placeholder="autoPlaceholder('four')" inputmode="numeric" maxlength="1" autocomplete="off" aria-describedby="manual-help" :aria-invalid="invalid('four')" @input="setDigits('four', $event)" />
-          <span>/ 10</span>
+          <span>/ {{ pool.ten_pull_size }}</span>
         </div>
       </div>
     </template>
@@ -116,8 +116,8 @@ function pickDate() {
           <input
             id="manual-points"
             :value="form.points"
-            :placeholder="fork ? '-' : ''"
-            :disabled="fork || form.mode === 'game'"
+            :placeholder="pool.accepts_roll_points ? '' : '-'"
+            :disabled="!pool.accepts_roll_points || form.mode === 'game'"
             inputmode="numeric"
             maxlength="2"
             autocomplete="off"

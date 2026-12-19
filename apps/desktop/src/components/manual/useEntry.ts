@@ -5,7 +5,7 @@ import { closeManualDialog, openManualDialog, type ManualDialogTarget } from "..
 import { focusRecord as showRecord } from "../../app/recordFocus";
 import { showToast } from "../../app/toast";
 import { pityView } from "../../app/viewHelpers";
-import { apiTime, inPeriod, normalizeName, parseTime, shortName, withYear } from "./manualText";
+import { apiTime, normalizeName, parseTime, shortName, withYear } from "./manualText";
 import type { CatalogOccurrence, ManualStore } from "./manualStore";
 
 type EntryMode = "add" | "manual" | "game" | "pity";
@@ -28,6 +28,7 @@ export type EntryForm = {
   bad: boolean;
   count: number | null;
   detail: boolean;
+  batch?: string | null;
   origin: { item: string; time: string | null; name: string; edited: boolean; pullsSet: boolean; pullsShown: string } | null;
   last: { id: string; added: boolean } | null;
 };
@@ -38,7 +39,7 @@ type Hit = { id: string; item: string; occ: string | null; view: PityView; game:
 
 const blank = (pool: PoolKind): EntryForm => ({
   mode: "add", row: false, pool, editId: null, item: null, occ: null, when: "", carried: "", pulls: "", points: "", five: "", four: "",
-  q: "", year: "", bad: false, count: null, detail: false, origin: null, last: null,
+  q: "", year: "", bad: false, count: null, detail: false, batch: null, origin: null, last: null,
 });
 
 function focusField(id: string, select = false) {
@@ -72,8 +73,6 @@ export function useEntry(app: AppState, store: ManualStore) {
     }
     const time = parsed.value ? apiTime(parsed.value) : null;
     const pulls = five.value && form.pulls ? +form.pulls : null;
-    const occ = store.occurrence(form.occ);
-    const kept = occ && parsed.value && inPeriod(occ.active_from, occ.active_until, parsed.value.slice(0, 10)) ? form.occ : null;
     if (form.mode === "game" && form.origin) {
       const origin = form.origin;
       return {
@@ -84,8 +83,8 @@ export function useEntry(app: AppState, store: ManualStore) {
     return {
       kind: "put_manual",
       record: {
-        id: form.mode === "manual" ? form.editId : null, pool_kind: form.pool, occurrence_id: five.value ? form.occ : kept, item_id: form.item ?? "",
-        time, pulls, roll_points: form.points ? +form.points : null, count: form.count, detail: form.detail,
+        id: form.mode === "manual" ? form.editId : null, pool_kind: form.pool, occurrence_id: form.occ, item_id: form.item ?? "",
+        time, pulls, roll_points: form.points ? +form.points : null, count: form.count, detail: form.detail, batch: form.batch,
       },
     };
   }
@@ -102,7 +101,24 @@ export function useEntry(app: AppState, store: ManualStore) {
     const sent = (sequence += 1);
     try {
       const result = await fetchPreview(request.value);
-      if (sent !== sequence) return;
+      if (sent !== sequence || key !== requestKey.value) return;
+      if (result.problems.some((item) => item.field === "time" && item.code === "occurrence")) {
+        if (form.when === form.carried) {
+          form.when = "";
+          return;
+        }
+        if (!five.value) {
+          form.occ = null;
+          return;
+        }
+        const other = store.occurrence(result.suggested_occurrence_id);
+        if (other) {
+          form.occ = other.occurrence_id;
+          form.year = other.active_from!.slice(0, 4);
+          showSelected();
+          return;
+        }
+      }
       preview.value = result;
       previewKey.value = key;
       if (!result.problems.some((problem) => problem.code !== "required")) shown.value = result;
@@ -165,12 +181,12 @@ export function useEntry(app: AppState, store: ManualStore) {
     if (form.pool !== "monopoly_standard" && info.standard_five.length) {
       out.push({ key: "5", title: app.t("manual.section.fiveStandard"), cards: info.standard_five.map((item) => card(item)) });
     }
-    const kinds = form.pool === "fork_lottery" ? ["fork"] : ["character", "fork"];
-    const byRarity = (rarity: number) => catalog.items.filter((item) => item.rarity === rarity && kinds.includes(item.item_kind)).map((item) => card(item.item_id));
-    out.push({ key: "4", title: "4★", cards: byRarity(4) }, { key: "3", title: "3★", cards: byRarity(3) });
-    if (form.pool !== "fork_lottery") {
-      const others = catalog.items.filter((item) => !["character", "fork", "unknown"].includes(item.item_kind));
-      out.push({ key: "0", title: app.t("manual.other"), cards: others.map((item) => card(item.item_id, null, true)) });
+    out.push(
+      { key: "4", title: "4★", cards: info.four_star_items.map((item) => card(item)) },
+      { key: "3", title: "3★", cards: info.three_star_items.map((item) => card(item)) },
+    );
+    if (info.other_items.length) {
+      out.push({ key: "0", title: app.t("manual.other"), cards: info.other_items.map((item) => card(item, null, true)) });
     }
     return out;
   });
@@ -203,19 +219,6 @@ export function useEntry(app: AppState, store: ManualStore) {
     void nextTick(() => document.querySelector(".manual-dialog .item-grid [aria-pressed='true']")?.scrollIntoView({ block }));
   }
 
-  function swap() {
-    const day = parsed.value?.slice(0, 10);
-    const occ = store.occurrence(form.occ);
-    if (!day || !occ || inPeriod(occ.active_from, occ.active_until, day)) return;
-    const other = store.catalog.value?.occurrences.find((o) =>
-      o.pool_kind === form.pool && o.rate_up_5.includes(form.item ?? "") && inPeriod(o.active_from, o.active_until, day));
-    if (!other) return;
-    form.occ = other.occurrence_id;
-    form.year = other.active_from!.slice(0, 4);
-    showSelected();
-  }
-  watch(parsed, swap);
-
   function firstField() {
     if (form.mode === "pity") return focusField("manual-five", true);
     focusField(five.value ? "manual-pulls" : "manual-when", five.value);
@@ -233,8 +236,6 @@ export function useEntry(app: AppState, store: ManualStore) {
     if (!form.row && form.mode !== "add") reset(false);
     Object.assign(form, { item: c.item, occ });
     if (!five.value) form.pulls = "";
-    if (c.occ && form.when === form.carried && !inPeriod(c.occ.active_from, c.occ.active_until, form.when.slice(0, 10))) form.when = "";
-    swap();
     firstField();
   }
 
@@ -304,7 +305,7 @@ export function useEntry(app: AppState, store: ManualStore) {
       Object.assign(form, blank(manual.pool_kind), {
         mode: "manual", row: true, editId: manual.id, item: manual.item_id, occ: manual.occurrence_id, when: manual.time ?? "",
         pulls: manual.pulls == null ? "" : String(manual.pulls), points: manual.roll_points == null ? "" : String(manual.roll_points),
-        count: manual.count, detail: manual.detail, year: occ?.active_from?.slice(0, 4) ?? "",
+        count: manual.count, detail: manual.detail, batch: manual.batch, year: occ?.active_from?.slice(0, 4) ?? "",
       });
       showSelected("center");
       return firstField();
@@ -349,7 +350,7 @@ export function useEntry(app: AppState, store: ManualStore) {
 
   return reactive({
     form, parsed, current, preview, ready, dim, problem, timeRequired, focusRecord, pityRow, five, half, badges, visible, years, year, saving,
-    selected, pick, setPool, clear, start, startPity, save, close, swap, itemName,
+    selected, pick, setPool, clear, start, startPity, save, close, itemName,
   });
 }
 

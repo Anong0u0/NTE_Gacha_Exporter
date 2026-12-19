@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
-use crate::{InternalRecord, public_record_id_from_material};
+use crate::{InternalRecord, MapData, public_record_id_from_material};
 
 #[derive(Debug, Clone, Copy)]
 pub struct RecordIdentityInput<'a> {
@@ -44,9 +44,16 @@ pub fn stable_record_id_from_key(base_key: &str, occurrence: u64) -> String {
     ])
 }
 
-pub fn assign_stable_record_ids(records: &mut [InternalRecord]) {
-    let mut seen: BTreeMap<String, u64> = BTreeMap::new();
+pub fn canonicalize_records(records: &mut [InternalRecord], map: &MapData) {
+    let mut seen = HashMap::<String, u64>::with_capacity(records.len());
     for record in records {
+        let ids = std::iter::once(&mut record.item_id).chain(&mut record.secondary_item_id);
+        for id in ids {
+            let canonical = map.canonical_item_id(id);
+            if canonical != id {
+                *id = canonical.to_owned();
+            }
+        }
         let key = record_semantic_key(record);
         let occurrence = seen.entry(key.clone()).or_default();
         record.record_id = stable_record_id_from_key(&key, *occurrence);
@@ -117,7 +124,7 @@ mod tests {
             record("b", "2026-06-10 08:11:12", "fork_dustbin"),
         ];
 
-        assign_stable_record_ids(&mut records);
+        canonicalize_records(&mut records, crate::bundled_map("en").unwrap());
 
         assert_ne!(records[0].record_id, records[1].record_id);
         assert_eq!(records[0].record_id, record_semantic_key(&records[0]));

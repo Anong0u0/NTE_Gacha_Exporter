@@ -19,11 +19,6 @@ import { bannerTitle, formatQuantityName, pityLabel } from "./viewHelpers";
 
 type RankingRarity = (typeof rankingRarities)[number];
 type RankingRaritySelection = Record<RankingRarity, boolean>;
-type FiveStarWallGroupDraft = {
-  boundary: number;
-  displayDistance: number;
-  hits: FiveStarRecord[];
-};
 export type FiveStarWallDisplayGroup = {
   key: string;
   hits: FiveStarRecord[];
@@ -34,7 +29,6 @@ export type FiveStarWallDisplayGroup = {
   currentBannerPulls: number | null;
   otherBannerPulls: number | null;
 };
-const pityRank: Record<PityState, number> = { exact: 0, at_least: 1, unknown: 2 };
 type Translator = (
   key: I18nKey,
   params?: Record<string, string | number | boolean | null | undefined>,
@@ -116,22 +110,33 @@ export function createDashboardUi(deps: DashboardUiDeps) {
   const rankingDialogTitle = computed(() => `${selectedDetailTitle.value} · ${deps.t("dashboard.itemRanking")}`);
   const selectedRarityShares = computed(() => dashboardRaritySlices(deps.detail.value, deps.t));
   const latestFiveStarWallMode = computed(() => latestFiveStarWallModeForPool(deps.selectedPoolKind.value));
-  const latestFiveStarDistanceMode = computed(() => latestFiveStarDistanceModeForPool(deps.selectedPoolKind.value));
   const showLatestFiveStarWallModeToggle = computed(() => true);
-  const showLatestFiveStarDistanceModeToggle = computed(() => deps.selectedPoolKind.value === "fork_lottery");
-  const visibleLatestFiveStarHits = computed(() => visibleFiveStarHits(deps.detail.value));
-  const displayedLatestFiveStarGroups = computed(() => latestFiveStarGroups(visibleLatestFiveStarHits.value));
+  const showLatestFiveStarDistanceModeToggle = computed(() => deps.detail.value?.five_star_wall[latestFiveStarWallMode.value].cost != null);
+  const latestFiveStarDistanceMode = computed(() =>
+    showLatestFiveStarDistanceModeToggle.value ? deps.latestFiveStarDistanceModes.value[deps.selectedPoolKind.value] : "actual",
+  );
+  const displayedLatestFiveStarGroups = computed<FiveStarWallDisplayGroup[]>(() => {
+    const detail = deps.detail.value;
+    if (!detail) return [];
+    const mode = latestFiveStarDistanceMode.value;
+    const groups = detail.five_star_wall[latestFiveStarWallMode.value][mode] ?? [];
+    return groups.map((group) => {
+      const hits = group.hits.map((index) => detail.five_star_wall_history[index]);
+      const ids = hits.map((hit) => hit.record.record_id);
+      return {
+        key: ids.join(":"),
+        hits,
+        recordIds: ids.join(" "),
+        displayDistance: group.distance,
+        distanceMode: mode,
+        pityState: group.state,
+        currentBannerPulls: group.split?.current ?? null,
+        otherBannerPulls: group.split?.other ?? null,
+      };
+    });
+  });
   const fiveWallExpanded = computed(() => Boolean(fiveWallExpandedByPoolKind.value[deps.selectedPoolKind.value]));
   const latestFiveStarEmptyText = computed(() => deps.t("dashboard.fiveStarRecordsEmpty"));
-
-  function visibleFiveStarHits(scopeDetail?: DashboardSelectionDetail | null): FiveStarRecord[] {
-    if (!scopeDetail) return [];
-    const wallHistory = scopeDetail.five_star_wall_history ?? scopeDetail.five_star_history;
-    if (latestFiveStarWallModeForPool(scopeDetail.summary.pool_kind) === "focused") {
-      return wallHistory.filter((hit) => hit.focused_distance != null);
-    }
-    return wallHistory;
-  }
 
   function latestFiveStarForPool(summary?: { pool_kind?: PoolKind; latest_5star?: DisplayRecord | null; latest_5star_any?: DisplayRecord | null } | null) {
     if (!summary) return null;
@@ -145,11 +150,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
 
   function latestFiveStarWallModeForPool(poolKind?: PoolKind | null): FiveStarWallMode {
     return poolKind ? (deps.latestFiveStarWallModes.value[poolKind] ?? "all") : "all";
-  }
-
-  function latestFiveStarDistanceModeForPool(poolKind?: PoolKind | null): FiveStarDistanceMode {
-    if (poolKind !== "fork_lottery") return "actual";
-    return deps.latestFiveStarDistanceModes.value.fork_lottery ?? "actual";
   }
 
   function toggleLatestFiveStarWallMode() {
@@ -169,11 +169,11 @@ export function createDashboardUi(deps: DashboardUiDeps) {
   }
 
   function toggleLatestFiveStarDistanceMode() {
-    if (deps.selectedPoolKind.value !== "fork_lottery") return;
+    if (!showLatestFiveStarDistanceModeToggle.value) return;
     const mode = latestFiveStarDistanceMode.value === "actual" ? "cost" : "actual";
     deps.latestFiveStarDistanceModes.value = {
       ...deps.latestFiveStarDistanceModes.value,
-      fork_lottery: mode,
+      [deps.selectedPoolKind.value]: mode,
     };
     deps.saveRecordViewPrefs();
   }
@@ -191,10 +191,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
 
   function summaryProgressLabel(summary?: { pool_kind?: PoolKind } | null) {
     return summary?.pool_kind === "fork_lottery" ? deps.t("dashboard.fourStarGuarantee") : deps.t("dashboard.giftProgress");
-  }
-
-  function pullCurrency(totalPulls?: number | null) {
-    return ((totalPulls ?? 0) * 160).toLocaleString();
   }
 
   function formatPityRatio(current?: number | null, max?: number | null) {
@@ -238,113 +234,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     return fiveWallPityTone({ value: group.displayDistance, state: group.pityState }, poolKind);
   }
 
-  function latestFiveStarGroups(hits: FiveStarRecord[]): FiveStarWallDisplayGroup[] {
-    const distanceMode = latestFiveStarDistanceModeForPool(deps.selectedPoolKind.value);
-    if (distanceMode !== "cost") {
-      return hits.map((hit) => buildFiveWallGroup([hit], actualFiveWallDistance(hit), "actual"));
-    }
-
-    const chronologicalHits = [...hits].sort(compareFiveWallHitsChronological);
-    const groups: FiveStarWallGroupDraft[] = [];
-    let fallbackPull = 0;
-
-    for (const hit of chronologicalHits) {
-      const actualDistance = actualFiveWallDistance(hit);
-      const explicitPull = fiveWallCostPull(hit);
-      const effectivePull = explicitPull ?? fallbackPull + actualDistance;
-      fallbackPull = effectivePull;
-
-      const boundary = costBoundary(effectivePull);
-      const previousBoundary = costBoundary(Math.max(0, effectivePull - actualDistance));
-      const displayDistance = Math.max(0, boundary - previousBoundary);
-      const group = groups.at(-1);
-
-      if (group?.boundary === boundary) {
-        group.hits.push(hit);
-        group.displayDistance += displayDistance;
-      } else {
-        groups.push({ boundary, displayDistance, hits: [hit] });
-      }
-    }
-
-    return groups
-      .reverse()
-      .map((group) => buildFiveWallGroup([...group.hits].reverse(), group.displayDistance, "cost"));
-  }
-
-  function actualFiveWallDistance(hit: FiveStarRecord) {
-    if (latestFiveStarWallModeForPool(hit.record.pool_kind) === "focused") return hit.focused_distance ?? hit.five_star_distance;
-    return hit.five_star_distance;
-  }
-
-  function fiveWallPityState(hit: FiveStarRecord) {
-    if (latestFiveStarWallModeForPool(hit.record.pool_kind) === "focused") return hit.focused_state ?? hit.pity_state;
-    return hit.pity_state;
-  }
-
-  function fiveWallCostPull(hit: FiveStarRecord) {
-    const pullNo = hit.record.derived.pull_no_in_pool_kind;
-    return typeof pullNo === "number" && Number.isFinite(pullNo) && pullNo > 0 ? pullNo : null;
-  }
-
-  function compareFiveWallHitsChronological(left: FiveStarRecord, right: FiveStarRecord) {
-    const leftPull = fiveWallCostPull(left);
-    const rightPull = fiveWallCostPull(right);
-    if (leftPull != null && rightPull != null && leftPull !== rightPull) return leftPull - rightPull;
-    return compareRecordTime(left.record.time, right.record.time) || left.record.source_order - right.record.source_order || left.record.record_id.localeCompare(right.record.record_id);
-  }
-
-  function costBoundary(pull: number) {
-    return pull > 0 ? Math.ceil(pull / 10) * 10 : 0;
-  }
-
-  function buildFiveWallGroup(hits: FiveStarRecord[], displayDistance: number, distanceMode: FiveStarDistanceMode): FiveStarWallDisplayGroup {
-    const breakdown = fiveWallBannerBreakdown(hits, displayDistance, distanceMode);
-    return {
-      key: hits.map((hit) => hit.record.record_id).join(":"),
-      hits,
-      displayDistance,
-      distanceMode,
-      pityState: hits.map(fiveWallPityState).reduce((worst, state) => (pityRank[state] > pityRank[worst] ? state : worst), "exact"),
-      recordIds: hits.map((hit) => hit.record.record_id).join(" "),
-      currentBannerPulls: breakdown?.currentBannerPulls ?? null,
-      otherBannerPulls: breakdown?.otherBannerPulls ?? null,
-    };
-  }
-
-  function fiveWallBannerBreakdown(hits: FiveStarRecord[], displayDistance: number, distanceMode: FiveStarDistanceMode) {
-    const scope = deps.selectedDashboardScope.value;
-    if (scope.kind !== "banner_occurrence") return null;
-
-    const terminalHit = hits.reduce<FiveStarRecord | null>((latest, hit) => {
-      const pullNo = finitePositiveNumber(hit.record.derived.pull_no_in_pool_kind);
-      const latestPullNo = finitePositiveNumber(latest?.record.derived.pull_no_in_pool_kind);
-      return pullNo != null && (latestPullNo == null || pullNo > latestPullNo) ? hit : latest;
-    }, null);
-    if (
-      !terminalHit
-      || terminalHit.record.derived.banner_occurrence_id !== scope.occurrence_id
-    ) return null;
-
-    const poolPull = finitePositiveNumber(terminalHit.record.derived.pull_no_in_pool_kind);
-    const bannerPull = finitePositiveNumber(
-      terminalHit.record.derived.pull_no_in_banner_occurrence,
-    );
-    if (poolPull == null || bannerPull == null || bannerPull > poolPull) return null;
-
-    const pullsBeforeBanner = poolPull - bannerPull;
-    const intervalEnd = distanceMode === "cost" ? costBoundary(poolPull) : poolPull;
-    const bannerBoundary = distanceMode === "cost" ? costBoundary(pullsBeforeBanner) : pullsBeforeBanner;
-    const intervalStart = intervalEnd - displayDistance;
-    const otherBannerPulls = Math.min(displayDistance, Math.max(0, bannerBoundary - intervalStart));
-    if (otherBannerPulls <= 0) return null;
-
-    return {
-      currentBannerPulls: displayDistance - otherBannerPulls,
-      otherBannerPulls,
-    };
-  }
-
   function fiveWallGroupItemLabel(group: FiveStarWallDisplayGroup) {
     return group.hits.map((hit) => formatQuantityName(hit.record.item_name, hit.record.count)).join(", ");
   }
@@ -374,7 +263,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
       latestFiveStarDistanceMode,
       showLatestFiveStarWallModeToggle,
       showLatestFiveStarDistanceModeToggle,
-      visibleLatestFiveStarHits,
       displayedLatestFiveStarGroups,
       fiveWallExpanded,
       latestFiveStarEmptyText,
@@ -395,7 +283,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
       fiveWallGroupItemLabel,
       fiveWallDistanceLabel,
       summaryProgressLabel,
-      pullCurrency,
       formatPityRatio,
       recordRarityClass,
       openRankingDialog,
@@ -403,7 +290,6 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     },
     internal: {
       latestFiveStarWallModeForPool,
-      latestFiveStarDistanceModeForPool,
     },
   };
 }
@@ -414,14 +300,4 @@ function defaultRankingRaritySelection(): RankingRaritySelection {
 
 function isRankingRarity(value?: number | null): value is RankingRarity {
   return value === 3 || value === 4 || value === 5;
-}
-
-function compareRecordTime(left?: string | null, right?: string | null) {
-  if (left != null && right == null) return -1;
-  if (left == null && right != null) return 1;
-  return String(left ?? "").localeCompare(String(right ?? ""));
-}
-
-function finitePositiveNumber(value?: number | null) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }

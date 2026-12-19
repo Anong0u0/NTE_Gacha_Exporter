@@ -5,25 +5,20 @@ mod plan;
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::rules::TEN_PULL_SIZE;
 use crate::{
     CurrentPity, CurrentPityRow, DisplayRecord, GuiError, InternalRecord, MapData, NoDetailRow,
     PoolKind, UserData, fallback_rule_for,
 };
 
-pub(crate) use entries::{UserOccurrence, game_from, user_occurrences};
-pub(crate) use plan::HitPlan;
+pub(crate) use entries::{Entries, UserOccurrence, build_entries, game_from, user_occurrences};
+pub(crate) use plan::{HitPlan, PitySnapshot};
 
 pub(crate) const POOL_KINDS: [PoolKind; 3] = [
     PoolKind::MonopolyLimited,
     PoolKind::MonopolyStandard,
     PoolKind::ForkLottery,
 ];
-/// Rolls that are not pulls: the collect-points gift and sleep land.
-pub(crate) const NON_PULL_ROLLS: [(&str, i64); 2] = [
-    ("BPUI_LotteryResult_jidianzengli", 0),
-    ("BPUI_LotteryResult_chenmiandi", 4_294_967_295),
-];
-const GIFT_LABEL_ID: &str = NON_PULL_ROLLS[0].0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ProfileData<'a> {
@@ -54,9 +49,9 @@ impl AutoFour {
         if self.monopoly {
             return self
                 .gift
-                .map(|gift| (gift + if self.open { 0 } else { more }) % 10);
+                .map(|gift| (gift + if self.open { 0 } else { more }) % TEN_PULL_SIZE);
         }
-        (more == 0 && self.last_detail).then_some(self.fork_four.min(9))
+        (more == 0 && self.last_detail).then_some(self.fork_four.min(TEN_PULL_SIZE - 1))
     }
 }
 
@@ -70,7 +65,6 @@ pub(crate) struct PoolState {
     pub set: Option<CurrentPity>,
     pub total_pulls: u64,
     pub no_detail_pulls: u64,
-    pub has_game: bool,
     auto: AutoFour,
 }
 
@@ -85,6 +79,7 @@ impl PoolState {
             pool_kind: self.pool_kind,
             five: self.five,
             hard_pity: self.hard_pity,
+            ten_pull_size: TEN_PULL_SIZE,
             four: self.four,
         }
     }
@@ -110,15 +105,12 @@ impl Timeline {
 
 pub(crate) fn build_timeline(data: ProfileData<'_>, map: &MapData) -> Result<Timeline, GuiError> {
     let occurrences = user_occurrences(map);
-    let entries = entries::build_entries(data, map, &occurrences)?;
+    let entries = build_entries(data, map, &occurrences)?;
     let plans = POOL_KINDS
         .into_iter()
         .map(|kind| {
             let current = data.user.current_pity.get(&kind).copied();
-            (
-                kind,
-                plan::plan_pool(&entries.entries, &entries.orders[&kind], current),
-            )
+            (kind, entries.plan(kind, current))
         })
         .collect();
     derive::derive_timeline(&entries, plans, &data.user.current_pity, map)
@@ -145,7 +137,9 @@ fn counts_as_pull(record: &InternalRecord) -> bool {
 }
 
 pub(crate) fn is_non_pull_label(roll_label_id: Option<&str>) -> bool {
-    roll_label_id.is_some_and(|label_id| NON_PULL_ROLLS.iter().any(|(id, _)| *id == label_id))
+    roll_label_id
+        .and_then(crate::NonPullRoll::from_label_id)
+        .is_some()
 }
 
 pub(crate) fn hit_rarity_for_pity(map: &MapData, item_id: &str, pool_kind: PoolKind) -> Option<u8> {

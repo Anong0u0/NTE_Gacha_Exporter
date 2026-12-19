@@ -78,7 +78,7 @@ export type ResolvedBannerOccurrence = {
   active_until?: string | null;
 };
 
-export type GachaRuleView = {
+type GachaRuleView = {
   resolution_issue?: RuleResolutionIssue | null;
   reason?: string | null;
   rule_id?: string | null;
@@ -91,7 +91,7 @@ export type GachaRuleView = {
   carry_scope?: string | null;
 };
 
-export type RecordDerived = {
+type RecordDerived = {
   record_id: string;
   banner_source_id?: string | null;
   banner_occurrence_id?: string | null;

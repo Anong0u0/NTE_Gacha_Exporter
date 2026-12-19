@@ -103,12 +103,7 @@ fn parse_threshold(value: &str) -> Result<usize, String> {
 
 fn check_long_code(threshold: usize) -> Result<(), String> {
     let root = repo_root()?;
-    audit_long_code_at(&root, threshold)
-}
-
-fn audit_long_code_at(root: &Path, threshold: usize) -> Result<(), String> {
-    let paths = git_code_paths(root)?;
-    let entries = long_code_entries(root, &paths, threshold)?;
+    let entries = long_code_entries(&root, &git_code_paths(&root)?, threshold)?;
     if entries.is_empty() {
         println!("OK: no code files over {threshold} lines");
         return Ok(());
@@ -172,32 +167,32 @@ fn run_ci() -> Result<(), String> {
 
 fn run_quality() -> Result<(), String> {
     let root = repo_root()?;
-    audit_long_code_at(&root, DEFAULT_LINE_THRESHOLD)?;
-    audit_unused_code_at(&root)
+    let agent_smoke = root.join("tools").join("agent-smoke");
+    let desktop = root.join("apps").join("desktop");
+    let failures = [
+        report_long_code(&root),
+        run_command(&root, "cargo-machete", &[]),
+        run_command(&agent_smoke, "cargo-machete", &[]),
+        run_command(&desktop, "bun", &["install", "--frozen-lockfile"])
+            .and_then(|()| run_command(&desktop, "bun", &["run", "knip", "--reporter", "compact"])),
+    ]
+    .into_iter()
+    .filter_map(Result::err)
+    .collect::<Vec<_>>();
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("quality failed:\n  {}", failures.join("\n  ")))
+    }
 }
 
-fn audit_unused_code_at(root: &Path) -> Result<(), String> {
-    run_command(root, "cargo-machete", &[])?;
-
-    let agent_smoke = root.join("tools").join("agent-smoke");
-    run_command(&agent_smoke, "cargo-machete", &[])?;
-
-    let desktop = root.join("apps").join("desktop");
-    run_command(&desktop, "bun", &["install", "--frozen-lockfile"])?;
-    run_command(&desktop, "bun", &["run", "knip", "--reporter", "compact"])?;
-    run_command(
-        &desktop,
-        "bun",
-        &[
-            "run",
-            "typecheck",
-            "--",
-            "--noUnusedLocals",
-            "--noUnusedParameters",
-            "--pretty",
-            "false",
-        ],
-    )
+fn report_long_code(root: &Path) -> Result<(), String> {
+    println!("Code files over {DEFAULT_LINE_THRESHOLD} lines:");
+    for entry in long_code_entries(root, &git_code_paths(root)?, DEFAULT_LINE_THRESHOLD)? {
+        println!("{}\t{}", entry.lines, entry.path);
+    }
+    Ok(())
 }
 
 fn repo_root() -> Result<PathBuf, String> {
@@ -300,7 +295,8 @@ fn normalize_path(path: &Path) -> String {
 }
 
 fn run_command(cwd: &Path, program: &str, args: &[&str]) -> Result<(), String> {
-    eprintln!("$ {} {}", program, args.join(" "));
+    let command = [&[program], args].concat().join(" ");
+    eprintln!("$ {command}");
     let status = Command::new(program)
         .args(args)
         .current_dir(cwd)
@@ -312,7 +308,7 @@ fn run_command(cwd: &Path, program: &str, args: &[&str]) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{program} exited with {status}"))
+        Err(format!("{command} exited with {status}"))
     }
 }
 

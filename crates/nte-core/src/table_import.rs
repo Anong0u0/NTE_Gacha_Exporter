@@ -13,8 +13,8 @@ use lexicon::{Field, Lexicon};
 
 use crate::user::{Limits, now_micros};
 use crate::{
-    GuiError, ManualRecordInput, MapData, OriginalRecord, PoolKind, RecordEdit, UserChange,
-    UserProblem,
+    GuiError, ManualRecordInput, MapData, OriginalRecord, PoolKind, PreviewNumber, RecordEdit,
+    UserChange, UserProblem,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -29,6 +29,7 @@ pub struct TableImportRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TableImportPreview {
+    pub total_pulls: Option<PreviewNumber>,
     pub rows: Vec<TableImportRow>,
     pub counts: TableImportCounts,
     pub suggested_shift_hours: Option<i64>,
@@ -79,8 +80,8 @@ pub struct TableImportCounts {
 }
 
 #[derive(Debug, Clone)]
-pub struct TableImportContext {
-    pub maps: Vec<MapData>,
+pub struct TableImportContext<'a> {
+    pub maps: Vec<&'a MapData>,
     pub occurrences: Vec<TableImportOccurrence>,
     pub pools: Vec<TableImportPool>,
     pub today: String,
@@ -122,7 +123,7 @@ pub struct TableImportFive {
     pub exact: bool,
 }
 
-pub fn preview_table_import(
+pub(crate) fn parse_table_import(
     request: &TableImportRequest,
     ctx: &TableImportContext,
 ) -> Result<TableImportPreview, GuiError> {
@@ -133,7 +134,8 @@ pub fn preview_table_import(
         odd_as_new: request.odd_as_new,
         fixes: &request.fixes,
     };
-    let mut rows = matching::evaluate(&table, &lexicon, ctx, &options);
+    let checks = Limits::new(ctx.maps[0], &ctx.today);
+    let mut rows = matching::evaluate(&table, &lexicon, ctx, &options, &checks);
     let suggested_shift_hours = if options.shift_hours == 0 && !options.odd_as_new {
         matching::shift_of(&rows, ctx)
     } else {
@@ -142,13 +144,15 @@ pub fn preview_table_import(
             odd_as_new: false,
             fixes: options.fixes,
         };
-        matching::shift_of(&matching::evaluate(&table, &lexicon, ctx, &plain), ctx)
+        matching::shift_of(
+            &matching::evaluate(&table, &lexicon, ctx, &plain, &checks),
+            ctx,
+        )
     };
     let detail = rows
         .iter()
         .filter_map(|row| row.item_id.as_deref())
         .any(|item_id| lexicon.rarity(item_id) == Some(3));
-    let checks = Limits::new(&ctx.maps[0], &ctx.today);
     for row in rows
         .iter_mut()
         .filter(|row| row.status == TableImportStatus::New)
@@ -191,6 +195,7 @@ pub fn preview_table_import(
         })
         .collect();
     Ok(TableImportPreview {
+        total_pulls: None,
         rows,
         counts,
         suggested_shift_hours,

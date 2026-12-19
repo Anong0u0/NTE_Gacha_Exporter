@@ -93,10 +93,10 @@ const summaryMetricCards = computed<SummaryMetricCard[]>(() => {
     {
       key: "four-progress",
       title: app.summaryProgressLabel(summary),
-      value: app.formatTenPullProgressSummary(summary?.current_ten_pull_progress),
+      value: summary?.current_ten_pull_progress == null ? "-" : app.formatPityRatio(summary.current_ten_pull_progress, summary.ten_pull_size),
       icon: Zap,
       tone: "rarity-4",
-      progressWidth: summaryProgressWidth(summary?.current_ten_pull_progress, 10),
+      progressWidth: summaryProgressWidth(summary?.current_ten_pull_progress, summary?.ten_pull_size),
       className: "summary-metric-card--four-progress",
     },
     {
@@ -109,7 +109,7 @@ const summaryMetricCards = computed<SummaryMetricCard[]>(() => {
     {
       key: "currency",
       title: app.t("dashboard.convertedCurrency"),
-      value: app.pullCurrency(summary?.total_pulls),
+      value: (summary?.pull_currency ?? 0).toLocaleString(),
       icon: Gem,
       tone: "currency",
       className: "summary-metric-card--currency",
@@ -368,7 +368,7 @@ watch(
               </span>
               <span class="pool-pity-line rarity-4">
                 <span>4★</span>
-                <strong>{{ app.formatPityRatio(pool.current_ten_pull_progress, 10) }}</strong>
+                <strong>{{ app.formatPityRatio(pool.current_ten_pull_progress, pool.ten_pull_size) }}</strong>
               </span>
             </span>
             <span class="pool-latest">{{ app.t("dashboard.latest5") }} · {{ app.latestFiveStarNameForPool(pool) }}</span>
@@ -441,7 +441,7 @@ watch(
               <button
                 type="button"
                 class="ghost"
-                :disabled="!app.visibleLatestFiveStarHits.length || app.isWorkflowBusy"
+                :disabled="!app.displayedLatestFiveStarGroups.length || app.isWorkflowBusy"
                 @click="app.showDashboardFiveStarRecords"
               >
                 <ListFilter :size="16" />
@@ -549,7 +549,7 @@ watch(
             </div>
           </div>
           <div v-if="app.detailLoading" class="empty-row">{{ app.t("common.loading") }}</div>
-          <div v-else-if="!app.visibleLatestFiveStarHits.length" class="empty-row">{{ app.latestFiveStarEmptyText }}</div>
+          <div v-else-if="!app.displayedLatestFiveStarGroups.length" class="empty-row">{{ app.latestFiveStarEmptyText }}</div>
         </section>
 
         <section class="panel selected-detail-panel" data-agent-id="dashboard-selected-detail">

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::MapData;
 use crate::RuleResolutionIssue;
+use crate::rules::{CURRENCY_PER_PULL, TEN_PULL_SIZE};
 use crate::timeline::{PoolState, Timeline, TimelineGap, build_timeline, current_row_id};
 use crate::{
     BannerSummary, DashboardOverview, DashboardSelection, DashboardSelectionDetail,
@@ -21,7 +22,7 @@ pub fn dashboard_overview(
     data: ProfileData<'_>,
     map: &MapData,
 ) -> Result<DashboardOverview, GuiError> {
-    Ok(AnalysisSnapshot::new(data, map)?.dashboard_overview(profile, last_run))
+    Ok(AnalysisSnapshot::new(data, map)?.dashboard_overview(profile, last_run, None))
 }
 
 pub fn pool_kind_detail(
@@ -74,9 +75,12 @@ impl<'a> AnalysisSnapshot<'a> {
         selection: &DashboardSelection,
         record_filter: &RecordFilter,
     ) -> ProfileAnalysisView {
+        let selected_detail = self.dashboard_selection_detail(selection);
+        let pool_summary = matches!(selection, DashboardSelection::PoolKind { .. })
+            .then_some(&selected_detail.summary);
         ProfileAnalysisView {
-            overview: self.dashboard_overview(profile, last_run),
-            selected_detail: self.dashboard_selection_detail(selection),
+            overview: self.dashboard_overview(profile, last_run, pool_summary),
+            selected_detail,
             record_filter_options: record_filter_options_from_display_records(
                 &self.timeline.records,
                 self.map,
@@ -89,6 +93,7 @@ impl<'a> AnalysisSnapshot<'a> {
         &self,
         profile: Profile,
         last_run: Option<ImportReport>,
+        selected: Option<&PoolKindSummary>,
     ) -> DashboardOverview {
         let records = &self.timeline.records;
         DashboardOverview {
@@ -97,7 +102,23 @@ impl<'a> AnalysisSnapshot<'a> {
             total_records: records.len() as u64,
             pool_kinds: crate::timeline::POOL_KINDS
                 .into_iter()
-                .map(|kind| self.pool_kind_detail(kind).summary)
+                .map(|kind| {
+                    if let Some(summary) = selected.filter(|summary| summary.pool_kind == kind) {
+                        return summary.clone();
+                    }
+                    let pool_records = records
+                        .iter()
+                        .filter(|record| record.pool_kind == kind)
+                        .collect::<Vec<_>>();
+                    pool_summary(
+                        &self.timeline,
+                        kind,
+                        self.map.pool_kind_label(kind),
+                        None,
+                        &pool_records,
+                        self.timeline.pool(kind).no_detail_pulls,
+                    )
+                })
                 .collect(),
             banner_occurrences: banner_summaries(records, &self.timeline.gaps),
             time_stats: time_stats(records),
@@ -154,6 +175,7 @@ impl From<DashboardSelectionDetail> for PoolKindDetail {
             summary: value.summary,
             five_star_history: value.five_star_history,
             five_star_wall_history: value.five_star_wall_history,
+            five_star_wall: value.five_star_wall,
         }
     }
 }
@@ -179,7 +201,6 @@ fn selection_detail(
             })
         })
         .collect::<Vec<_>>();
-    let pool = occurrence_id.is_none().then(|| timeline.pool(pool_kind));
     let no_detail_pulls = occurrence_id.map_or_else(
         || timeline.pool(pool_kind).no_detail_pulls,
         |id| no_detail_pulls_in(&timeline.gaps, id),
@@ -203,30 +224,66 @@ fn selection_detail(
         .filter(|record| is_five_star_wall_record(record, pool_kind))
         .map(|record| five_star_record(record, five_star_distances.get(&record.record_id).copied()))
         .collect::<Vec<_>>();
-    let pity_distances = five_star_history
+    let five_star_wall =
+        wall::five_star_wall(&five_star_wall_history, pool_kind, occurrence_id.is_some());
+    DashboardSelectionDetail {
+        summary: pool_summary(
+            timeline,
+            pool_kind,
+            label,
+            occurrence_id,
+            &pool_records,
+            no_detail_pulls,
+        ),
+        five_star_wall,
+        five_star_history,
+        five_star_wall_history,
+        rarity_distribution: rarity_distribution_from_display_refs(pool_records.iter().copied()),
+        hit_rarity_distribution: hit_rarity_distribution_from_display_refs(
+            pool_records.iter().copied(),
+        ),
+        pull_rarity_distribution: pull_rarity_distribution_from_display_refs(
+            pool_records.iter().copied(),
+            pool_kind,
+            no_detail_pulls,
+        ),
+        item_ranking: item_ranking_from_display_refs(pool_records.iter().copied(), map),
+    }
+}
+
+fn pool_summary(
+    timeline: &Timeline,
+    pool_kind: PoolKind,
+    label: String,
+    occurrence_id: Option<&str>,
+    pool_records: &[&DisplayRecord],
+    no_detail_pulls: u64,
+) -> PoolKindSummary {
+    let pool = occurrence_id.is_none().then(|| timeline.pool(pool_kind));
+    let total_pulls = count_pulls(pool_records) + no_detail_pulls;
+    let pity_distances = pool_records
         .iter()
-        .filter(|record| record.pity_state == PityState::Exact)
-        .map(|record| record.pity_distance)
+        .filter_map(|record| hit_pity_distance(record, 5))
         .collect::<Vec<_>>();
-    let hit_count = five_star_history.len() as u64;
-    let five_star_item_count = count_items_by_rarity(&pool_records, 5);
-    let four_star_count = count_hits(&pool_records, 4);
+    let hit_count = count_hits(pool_records, 5);
+    let five_star_item_count = count_items_by_rarity(pool_records, 5);
+    let four_star_count = count_hits(pool_records, 4);
     let average_5star_pity = average_u64(&pity_distances);
     let average_4star_pity =
         average_4star_pity_from_display_refs(pool_records.iter().copied(), occurrence_id);
     let min_5star_pity = pity_distances.iter().min().copied();
     let max_5star_pity = pity_distances.iter().max().copied();
 
-    let up_count = count_item_rate_up(&pool_records, 5, RateUpResult::Up);
-    let off_rate_count = count_item_rate_up(&pool_records, 5, RateUpResult::OffRate);
+    let up_count = count_item_rate_up(pool_records, 5, RateUpResult::Up);
+    let off_rate_count = count_item_rate_up(pool_records, 5, RateUpResult::OffRate);
     let not_applicable_rate_up_count =
-        count_item_rate_up(&pool_records, 5, RateUpResult::NotApplicable);
-    let unknown_rate_up_count = count_item_rate_up(&pool_records, 5, RateUpResult::Unknown);
-    let rate_up_4_count = count_hit_rate_up(&pool_records, 4, RateUpResult::Up);
-    let off_rate_4_count = count_hit_rate_up(&pool_records, 4, RateUpResult::OffRate);
+        count_item_rate_up(pool_records, 5, RateUpResult::NotApplicable);
+    let unknown_rate_up_count = count_item_rate_up(pool_records, 5, RateUpResult::Unknown);
+    let rate_up_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::Up);
+    let off_rate_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::OffRate);
     let not_applicable_rate_up_4_count =
-        count_hit_rate_up(&pool_records, 4, RateUpResult::NotApplicable);
-    let unknown_rate_up_4_count = count_hit_rate_up(&pool_records, 4, RateUpResult::Unknown);
+        count_hit_rate_up(pool_records, 4, RateUpResult::NotApplicable);
+    let unknown_rate_up_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::Unknown);
     let summary_rule = pool_records
         .first()
         .map(|record| record.derived.rule.clone())
@@ -250,72 +307,72 @@ fn selection_detail(
     let observed_up_rate =
         (rate_up_sample_count > 0).then(|| up_count as f64 / rate_up_sample_count as f64);
     let fork_win_stats = fork_win_stats(pool_records.iter().copied());
-    let latest_5star = five_star_history.last().map(|hit| hit.record.clone());
-    let latest_5star_any = five_star_wall_history
-        .first()
-        .map(|hit| hit.record.clone());
-    let latest = latest_countable_record(&pool_records, occurrence_id);
+    let latest_5star = pool_records
+        .iter()
+        .copied()
+        .filter(|record| record.derived.hit_rarity == Some(5))
+        .max_by_key(|record| scoped_pull_no(record, occurrence_id))
+        .cloned();
+    let latest_5star_any = pool_records
+        .iter()
+        .rev()
+        .copied()
+        .find(|record| is_five_star_wall_record(record, pool_kind))
+        .cloned();
+    let latest = latest_countable_record(pool_records, occurrence_id);
     let resource = resource_counters(pool_records.iter().copied());
     let roll_point_costs = roll_point_costs_to_5star(pool_records.iter().copied(), occurrence_id);
 
-    DashboardSelectionDetail {
-        summary: PoolKindSummary {
-            pool_kind,
-            label,
-            total_pulls: count_pulls(&pool_records) + no_detail_pulls,
-            roll_points_total: resource.total,
-            known_roll_point_records: resource.known,
-            missing_roll_point_records: resource.missing + no_detail_pulls,
-            hit_count,
-            five_star_item_count,
-            current_pity: pool.map_or_else(
-                || latest.map(current_5star_pity_after_record).unwrap_or_default(),
-                |pool| pool.five,
-            ),
-            current_ten_pull_progress: pool.map_or_else(
-                || latest.and_then(|record| record.derived.ten_pull_progress_after),
-                |pool| pool.four.map(|four| four as u8),
-            ),
-            current_guarantee: latest
-                .and_then(|record| record.derived.guarantee_5_after)
-                .unwrap_or(false),
-            hard_pity,
-            average_5star_pity,
-            average_4star_pity,
-            min_5star_pity,
-            max_5star_pity,
-            early_hit_count,
-            up_count,
-            off_rate_count,
-            not_applicable_rate_up_count,
-            unknown_rate_up_count,
-            observed_up_rate,
-            fork_win_count: fork_win_stats.win_count,
-            fork_loss_count: fork_win_stats.loss_count,
-            fork_forced_up_count: fork_win_stats.forced_up_count,
-            fork_observed_25_75_win_rate: fork_win_stats.observed_win_rate(),
-            latest_5star,
-            latest_5star_any,
-            four_star_count,
-            rate_up_4_count,
-            off_rate_4_count,
-            not_applicable_rate_up_4_count,
-            unknown_rate_up_4_count,
-            average_roll_points_to_5star: average_i64(&roll_point_costs),
-            roll_point_cost_samples_5star: roll_point_costs.len() as u64,
-        },
-        five_star_history,
-        five_star_wall_history,
-        rarity_distribution: rarity_distribution_from_display_refs(pool_records.iter().copied()),
-        hit_rarity_distribution: hit_rarity_distribution_from_display_refs(
-            pool_records.iter().copied(),
+    PoolKindSummary {
+        pool_kind,
+        label,
+        total_pulls,
+        pull_currency: total_pulls * CURRENCY_PER_PULL,
+        ten_pull_size: TEN_PULL_SIZE,
+        roll_points_total: resource.total,
+        known_roll_point_records: resource.known,
+        missing_roll_point_records: resource.missing + no_detail_pulls,
+        hit_count,
+        five_star_item_count,
+        current_pity: pool.map_or_else(
+            || {
+                latest
+                    .map(current_5star_pity_after_record)
+                    .unwrap_or_default()
+            },
+            |pool| pool.five,
         ),
-        pull_rarity_distribution: pull_rarity_distribution_from_display_refs(
-            pool_records.iter().copied(),
-            pool_kind,
-            no_detail_pulls,
+        current_ten_pull_progress: pool.map_or_else(
+            || latest.and_then(|record| record.derived.ten_pull_progress_after),
+            |pool| pool.four.map(|four| four as u8),
         ),
-        item_ranking: item_ranking_from_display_refs(pool_records.iter().copied(), map),
+        current_guarantee: latest
+            .and_then(|record| record.derived.guarantee_5_after)
+            .unwrap_or(false),
+        hard_pity,
+        average_5star_pity,
+        average_4star_pity,
+        min_5star_pity,
+        max_5star_pity,
+        early_hit_count,
+        up_count,
+        off_rate_count,
+        not_applicable_rate_up_count,
+        unknown_rate_up_count,
+        observed_up_rate,
+        fork_win_count: fork_win_stats.win_count,
+        fork_loss_count: fork_win_stats.loss_count,
+        fork_forced_up_count: fork_win_stats.forced_up_count,
+        fork_observed_25_75_win_rate: fork_win_stats.observed_win_rate(),
+        latest_5star,
+        latest_5star_any,
+        four_star_count,
+        rate_up_4_count,
+        off_rate_4_count,
+        not_applicable_rate_up_4_count,
+        unknown_rate_up_4_count,
+        average_roll_points_to_5star: average_i64(&roll_point_costs),
+        roll_point_cost_samples_5star: roll_point_costs.len() as u64,
     }
 }
 

@@ -16,6 +16,7 @@ export type AppApi = {
   setActiveProfile(profileName: string): Promise<Settings>;
   renameProfile(oldName: string, newName: string): Promise<Profile>;
   deleteProfile(profileName: string): Promise<Settings>;
+  pickImportSource(title: string, extensions: string[]): Promise<ImportSource | null>;
   importData(profileName: string, source: ImportSource, locale?: string): Promise<ImportReport | null>;
   profileAnalysisView(profileName: string, selection: DashboardSelection, recordFilter: RecordFilter, locale?: string): Promise<ProfileAnalysisView>;
   dashboardOverview(profileName: string, locale?: string): Promise<DashboardOverview>;

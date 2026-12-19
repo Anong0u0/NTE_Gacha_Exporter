@@ -1,15 +1,44 @@
-use crate::timeline::{POOL_KINDS, build_timeline, is_non_pull_label, user_occurrences};
+use super::change::Session;
+use super::preview::affected_pools;
+use crate::table_import::{
+    TableImportContext, TableImportExisting, TableImportFive, TableImportOccurrence,
+    TableImportPool, parse_table_import,
+};
+use crate::timeline::{POOL_KINDS, Timeline, build_timeline, is_non_pull_label, user_occurrences};
 use crate::{
-    GuiError, MapData, PityState, PoolKind, ProfileData, RecordOrigin, TableImportContext,
-    TableImportExisting, TableImportFive, TableImportOccurrence, TableImportPool,
-    available_locales, classify_pool_id, load_map,
+    GuiError, MapData, PityState, PoolKind, PreviewNumber, ProfileData, RecordOrigin,
+    TableImportPreview, TableImportRequest, available_locales, bundled_map, classify_pool_id,
 };
 
-pub fn table_import_context(
+pub fn preview_table_import(
     data: ProfileData<'_>,
     map: &MapData,
-) -> Result<TableImportContext, GuiError> {
-    let timeline = build_timeline(data, map)?;
+    request: &TableImportRequest,
+) -> Result<TableImportPreview, GuiError> {
+    let before = build_timeline(data, map)?;
+    let context = table_import_context(data, map, &before)?;
+    let mut preview = parse_table_import(request, &context)?;
+    if preview.counts.new > 0 {
+        let mut session = Session::new(data, map);
+        let pools = affected_pools(&session, &preview.changes)?;
+        session.apply(&preview.changes)?;
+        let after = session.entries()?;
+        preview.total_pulls = Some(PreviewNumber {
+            before: pools
+                .iter()
+                .map(|&kind| before.pool(kind).total_pulls)
+                .sum(),
+            after: after.total_pulls(&pools, &session.user.current_pity),
+        });
+    }
+    Ok(preview)
+}
+
+fn table_import_context<'a>(
+    data: ProfileData<'_>,
+    map: &'a MapData,
+    timeline: &Timeline,
+) -> Result<TableImportContext<'a>, GuiError> {
     let pools = POOL_KINDS
         .into_iter()
         .map(|pool_kind| {
@@ -44,11 +73,15 @@ pub fn table_import_context(
             }
         })
         .collect();
+    let mut maps = vec![map];
+    for locale in available_locales() {
+        let other = bundled_map(&locale)?;
+        if !std::ptr::eq(map, other) {
+            maps.push(other);
+        }
+    }
     Ok(TableImportContext {
-        maps: available_locales()
-            .iter()
-            .map(|locale| load_map(locale))
-            .collect::<Result<_, _>>()?,
+        maps,
         occurrences: user_occurrences(map)
             .into_iter()
             .filter(|occurrence| occurrence.pool_kind != PoolKind::MonopolyStandard)

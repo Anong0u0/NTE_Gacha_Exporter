@@ -1,12 +1,11 @@
 use std::fs;
 
-use nte_capture::{build_capture_document, parse_raw_capture};
+use nte_capture::import_document;
 use nte_core::{
-    BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, ImportFormat,
-    ImportReport, ImportSource, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView,
-    RecordFilter, RecordFilterOptions, RecordList, RestoreReport, Settings, SettingsPatch,
-    TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog, UserChange, UserPreview,
-    decode_text, import_format,
+    BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, ImportReport,
+    ImportSource, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView, RecordFilter,
+    RecordFilterOptions, RecordList, RestoreReport, Settings, SettingsPatch, TableImportPreview,
+    TableImportRequest, UserApplyResult, UserCatalog, UserChange, UserPreview, decode_text,
 };
 use nte_store::load_locale_or_settings;
 use tauri::State;
@@ -80,19 +79,9 @@ pub(crate) fn import_data(
         Some(path) => read_text(path)?,
         None => source.text,
     };
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let (document, source_kind) = match import_format(text) {
-        None => return Ok(None),
-        Some(ImportFormat::PublicJson) => (text.to_string(), "public_json"),
-        Some(ImportFormat::RawJsonl) => {
-            let locale = with_store(&state, |store| load_locale_or_settings(store, locale))?;
-            let rows = parse_raw_capture(text.as_bytes()).map_err(api_error)?;
-            let document = build_capture_document(&rows.rows, &locale).map_err(api_error)?;
-            (
-                serde_json::to_string(&document).map_err(api_error)?,
-                "raw_jsonl",
-            )
-        }
+    let locale = with_store(&state, |store| load_locale_or_settings(store, locale))?;
+    let Some((document, source_kind)) = import_document(&text, &locale).map_err(api_error)? else {
+        return Ok(None);
     };
     with_store(&state, |store| {
         store.import_public_document(

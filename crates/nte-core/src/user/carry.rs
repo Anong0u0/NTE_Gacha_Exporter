@@ -1,4 +1,5 @@
 use super::change::Session;
+use crate::rules::TEN_PULL_SIZE;
 use crate::timeline::{build_timeline, pool_hard_pity};
 use crate::{
     CurrentPity, GuiError, ManualRecord, MapData, PoolKind, ProfileData, RecordOrigin, UserChange,
@@ -81,10 +82,10 @@ pub fn carry_user_pulls(
             five += 1;
             four = four.map(|four| match (pool_kind, pull.hit_rarity) {
                 (PoolKind::ForkLottery, Some(4 | 5)) => 0,
-                (PoolKind::ForkLottery, _) => (four + 1).min(9),
+                (PoolKind::ForkLottery, _) => (four + 1).min(TEN_PULL_SIZE - 1),
                 _ => pull
                     .ten_pull_progress_after
-                    .map_or((four + 1) % 10, u64::from),
+                    .map_or((four + 1) % TEN_PULL_SIZE, u64::from),
             });
             if pull.hit_rarity == Some(5) {
                 let pulls = five.min(hard_pity);

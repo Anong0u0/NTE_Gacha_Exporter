@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,6 +11,24 @@ use nte_core::{
     stable_record_id_from_key,
 };
 use nte_core::{MapData, load_map};
+
+pub fn import_document<'a>(
+    text: &'a str,
+    locale: &str,
+) -> anyhow::Result<Option<(Cow<'a, str>, &'static str)>> {
+    use nte_core::{ImportFormat, import_format};
+
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    Ok(match import_format(text) {
+        None => None,
+        Some(ImportFormat::PublicJson) => Some((Cow::Borrowed(text), "public_json")),
+        Some(ImportFormat::RawJsonl) => {
+            let rows = crate::parse_raw_capture(text.as_bytes())?;
+            let document = build_capture_document(&rows.rows, locale)?;
+            Some((Cow::Owned(serde_json::to_string(&document)?), "raw_jsonl"))
+        }
+    })
+}
 
 #[derive(Debug, Clone)]
 pub struct CapturePublicRecord {

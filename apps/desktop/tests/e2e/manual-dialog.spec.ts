@@ -9,7 +9,7 @@ const submit = (page: Page) => page.locator('[data-agent-id="manual-submit"]');
 const toast = (page: Page) => page.locator('[data-agent-id="app-toast"]');
 
 function userData(page: Page) {
-  return page.evaluate((path) => import(path).then((mock) => mock.mockUserData()), "/src/api/mock/user.ts") as Promise<UserData>;
+  return page.evaluate((path) => import(path).then(async ({ api }) => (await api.userCatalog("default")).user), "/src/api/index.ts") as Promise<UserData>;
 }
 
 async function openAdd(page: Page) {
@@ -73,9 +73,8 @@ test("adds a 5★ with pulls and a 5★ with only a date", async ({ page }) => {
   await expect(page.locator("#manual-when")).toHaveValue("2025-04-30");
   await card(page, "Lottery_Xun@2025-05").click();
   await expect(page.locator("#manual-when")).toHaveValue("");
-  expect(await shown()).toEqual([{ id: "m1", poolKind: "monopoly_limited" }, { id: "m2", poolKind: "monopoly_limited" }]);
-
   const manual = (await userData(page)).manual;
+  expect(await shown()).toEqual(manual.map(({ id }) => ({ id, poolKind: "monopoly_limited" })));
   expect(manual.map(({ occurrence_id, pulls, time }) => ({ occurrence_id, pulls, time }))).toEqual([
     { occurrence_id: "Lottery_AnHunQu@2025-05", pulls: 64, time: null },
     { occurrence_id: "Lottery_Nanali@2025-04", pulls: null, time: "2025-04-30" },
@@ -282,8 +281,9 @@ test("imports pasted rows after fixing typos", async ({ page }) => {
   await page.locator('[data-agent-id="manual-import-join"]').click();
   await expect(toast(page)).toContainText("已加入 4 筆");
   await expect(dialog(page)).toBeHidden();
-  expect(await shown()).toEqual([{ id: "m4", poolKind: "monopoly_limited" }]);
-  const added = (await userData(page)).manual.map((record) => [record.item_id, record.roll_points]);
+  const manual = (await userData(page)).manual;
+  expect(await shown()).toEqual([{ id: manual.at(-1)!.id, poolKind: "monopoly_limited" }]);
+  const added = manual.map((record) => [record.item_id, record.roll_points]);
   expect(added).toEqual(
     expect.arrayContaining([["1020", 4], ["fork_Kite", 1], ["fork_dustbin", 0], ["1019", 5]]),
   );
@@ -335,6 +335,20 @@ test("import leaves out future times and hidden rows, names Slumberland, and hol
   await page.locator('[data-agent-id="manual-import-join"]').click();
   await expect(toast(page)).toContainText("已加入 1 筆");
   expect((await userData(page)).manual.at(-1)).toMatchObject({ item_id: "1004", occurrence_id: null, pulls: 64 });
+});
+
+test("imports a UTF-16 table selected from the browser", async ({ page }) => {
+  await openDialog(page, { mode: "import" });
+  const choose = page.waitForEvent("filechooser");
+  await page.locator('[data-agent-id="manual-import-file"]').click();
+  await (await choose).setFiles({
+    name: "records.tsv", mimeType: "text/tab-separated-values",
+    buffer: Buffer.from("\uFEFF獲得時間\t卡池類型\t道具名稱\n2026-01-05 19:02:00\t限定棋盤\t角色·薄荷", "utf16le"),
+  });
+  await expect(rows(page).filter({ hasText: "薄荷" })).toHaveAttribute("data-status", "new");
+  await page.locator('[data-agent-id="manual-import-join"]').click();
+  await expect(toast(page)).toContainText("已加入 1 筆");
+  expect((await userData(page)).manual.at(-1)).toMatchObject({ item_id: "1019", time: "2026-01-05 19:02:00" });
 });
 
 test("pasted Public JSON is imported at once instead of read as a table", async ({ page }) => {

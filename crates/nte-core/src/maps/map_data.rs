@@ -79,11 +79,8 @@ impl MapData {
     }
 
     pub fn banner_source_label(&self, input: BannerResolveInput<'_>) -> String {
-        let resolved = self.resolve_banner_source(input);
-        if resolved.resolution_issue.is_none() {
-            if let Some(title) = resolved.title {
-                return title;
-            }
+        if let Ok(source) = self.banner_source(input) {
+            return source.title.clone();
         }
         let Some(pool) = self.pools.get(input.pool_id) else {
             return input.pool_id.to_string();
@@ -135,10 +132,9 @@ impl MapData {
         rarity: Option<u8>,
     ) -> bool {
         let canonical = self.canonical_item_id(item_id);
-        let resolved = self.resolve_banner_source(input);
-        if resolved.resolution_issue.is_some() {
+        let Ok(resolved) = self.banner_source(input) else {
             return self.is_pickup_item(input.pool_id, item_id);
-        }
+        };
         match rarity {
             Some(5) => resolved
                 .rate_up_5
@@ -153,50 +149,52 @@ impl MapData {
     }
 
     pub fn resolve_banner_source(&self, input: BannerResolveInput<'_>) -> ResolvedBannerSource {
+        match self.banner_source(input) {
+            Ok(source) => resolved_source(source),
+            Err((issue, reason)) => synthetic_source(input, issue, reason),
+        }
+    }
+
+    fn banner_source(
+        &self,
+        input: BannerResolveInput<'_>,
+    ) -> Result<&MapBannerSource, (BannerResolutionIssue, String)> {
         if !self.pools.contains_key(input.pool_id) {
-            return synthetic_source(
-                input,
+            return Err((
                 BannerResolutionIssue::UnknownPool,
                 format!("pool is not in localization map: {}", input.pool_id),
-            );
+            ));
         }
         if input.pool_id.starts_with("ForkLottery_") {
-            return self.banner_sources.get(input.pool_id).map_or_else(
-                || {
-                    synthetic_source(
-                        input,
-                        BannerResolutionIssue::UnknownPool,
-                        format!("fork banner is not in localization map: {}", input.pool_id),
-                    )
-                },
-                resolved_source,
-            );
+            return self.banner_sources.get(input.pool_id).ok_or_else(|| {
+                (
+                    BannerResolutionIssue::UnknownPool,
+                    format!("fork banner is not in localization map: {}", input.pool_id),
+                )
+            });
         }
         let Some(lottery_id) = input.lottery_id else {
-            return synthetic_source(
-                input,
+            return Err((
                 BannerResolutionIssue::MissingLotteryId,
-                "monopoly record is missing lottery_id",
-            );
+                "monopoly record is missing lottery_id".to_string(),
+            ));
         };
         let Some(source) = self.banner_sources.get(lottery_id) else {
-            return synthetic_source(
-                input,
+            return Err((
                 BannerResolutionIssue::UnknownLotteryId,
                 format!("lottery_id is not in localization map: {lottery_id}"),
-            );
+            ));
         };
         if source.pool_id != input.pool_id {
-            return synthetic_source(
-                input,
+            return Err((
                 BannerResolutionIssue::LotteryPoolMismatch,
                 format!(
                     "lottery_id pool mismatch: {lottery_id} belongs to {}",
                     source.pool_id
                 ),
-            );
+            ));
         }
-        resolved_source(source)
+        Ok(source)
     }
 }
 

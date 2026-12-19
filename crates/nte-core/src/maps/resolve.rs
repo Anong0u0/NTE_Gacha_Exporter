@@ -1,9 +1,9 @@
-fn normalize_game_time(value: Option<&str>) -> Option<String> {
+fn normalize_game_time(value: Option<&str>) -> Option<(String, chrono::NaiveDateTime)> {
     let raw = value?.trim();
     if raw.len() < 19 || raw.contains('+') || raw.contains('Z') || raw.contains('z') {
         return None;
     }
-    let mut text = raw.get(..19)?.replace('T', " ");
+    let text = raw.get(..19)?.replace('T', " ");
     let bytes = text.as_bytes();
     let valid = bytes.len() == 19
         && bytes[4] == b'-'
@@ -24,13 +24,12 @@ fn normalize_game_time(value: Option<&str>) -> Option<String> {
             return None;
         }
     }
-    text.truncate(19);
-    chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S").ok()?;
-    Some(text)
+    let parsed = chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S").ok()?;
+    Some((text, parsed))
 }
 
 fn legacy_limited_source_id_by_time(map: &MapData, time: Option<&str>) -> Option<String> {
-    let time = normalize_game_time(time)?;
+    let (time, _) = normalize_game_time(time)?;
     let mut matches = map
         .banner_occurrences
         .iter()

@@ -5,16 +5,16 @@ use crate::model::{
 const OBSERVED_OCCURRENCE_GAP_DAYS: i64 = 42;
 
 impl MapData {
-    pub fn resolve_banner_occurrences(
+    pub fn resolve_banner_occurrences<'a>(
         &self,
-        records: &[InternalRecord],
+        records: impl IntoIterator<Item = &'a InternalRecord>,
     ) -> BTreeMap<String, ResolvedBannerOccurrence> {
         let mut resolved = BTreeMap::new();
         let mut unmatched: BTreeMap<String, Vec<(&InternalRecord, chrono::NaiveDateTime, String)>> =
             BTreeMap::new();
 
         for record in records {
-            let banner_source = self.resolve_banner_source(BannerResolveInput {
+            let banner_source = self.banner_source(BannerResolveInput {
                 pool_id: &record.pool_id,
                 lottery_id: record.lottery_id.as_deref(),
             });
@@ -25,11 +25,7 @@ impl MapData {
                 );
                 continue;
             };
-            if banner_source.resolution_issue == Some(BannerResolutionIssue::LotteryPoolMismatch) {
-                let detail = banner_source
-                    .reason
-                    .as_deref()
-                    .unwrap_or("lottery ID does not belong to record pool");
+            if let Err((BannerResolutionIssue::LotteryPoolMismatch, detail)) = banner_source {
                 resolved.insert(
                     record.record_id.clone(),
                     unresolved_occurrence(
@@ -42,18 +38,14 @@ impl MapData {
                 );
                 continue;
             }
-            let Some(normalized_time) = normalize_game_time(record.time.as_deref()) else {
+            let Some((normalized_time, parsed_time)) = normalize_game_time(record.time.as_deref())
+            else {
                 resolved.insert(
                     record.record_id.clone(),
                     unresolved_occurrence(Some(source_id), "record has no valid time"),
                 );
                 continue;
             };
-            let parsed_time = chrono::NaiveDateTime::parse_from_str(
-                &normalized_time,
-                "%Y-%m-%d %H:%M:%S",
-            )
-            .expect("normalized game time must parse");
             if let Some(occurrence) = self
                 .banner_occurrences
                 .iter()

@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::TableImportContext;
 use crate::rules::pool_kind_from_str;
-use crate::timeline::{NON_PULL_ROLLS, POOL_KINDS, hit_rarity_for_pity};
+use crate::timeline::{POOL_KINDS, hit_rarity_for_pity};
 use crate::user::{normalize_full_item_name, normalize_item_name};
-use crate::{MapData, PoolKind};
+use crate::{MapData, NonPullRoll, PoolKind};
 
 const MAX_SUGGESTIONS: usize = 3;
 
@@ -73,25 +73,6 @@ const KIND_ALIASES: &[(&str, PoolKind)] = &[
     ("武器池", PoolKind::ForkLottery),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Gift {
-    Points,
-    Sleep,
-}
-
-impl Gift {
-    fn roll(self) -> (&'static str, i64) {
-        NON_PULL_ROLLS[match self {
-            Self::Points => 0,
-            Self::Sleep => 1,
-        }]
-    }
-
-    pub(super) fn roll_points(self) -> i64 {
-        self.roll().1
-    }
-}
-
 pub(super) fn source_key(source_id: &str) -> String {
     let lower = source_id.trim().to_ascii_lowercase();
     match lower.strip_prefix("fork") {
@@ -128,12 +109,12 @@ pub(super) struct Lexicon<'a> {
     banners: HashMap<String, Banner>,
     rate_up: HashMap<String, BTreeSet<&'a str>>,
     limited_up: BTreeSet<&'a str>,
-    gifts: HashMap<String, Gift>,
+    gifts: HashMap<String, NonPullRoll>,
 }
 
 impl<'a> Lexicon<'a> {
     pub(super) fn new(ctx: &'a TableImportContext) -> Self {
-        let map = &ctx.maps[0];
+        let map = ctx.maps[0];
         let mut lexicon = Self {
             map,
             names: HashMap::new(),
@@ -218,8 +199,8 @@ impl<'a> Lexicon<'a> {
                     banner.sources.insert(source_key(source_id));
                 }
             }
-            for gift in [Gift::Points, Gift::Sleep] {
-                if let Some(text) = other.labels.get(gift.roll().0) {
+            for gift in NonPullRoll::ALL {
+                if let Some(text) = other.labels.get(gift.label_id()) {
                     lexicon.gifts.insert(normalize_item_name(text), gift);
                 }
             }
@@ -243,7 +224,7 @@ impl<'a> Lexicon<'a> {
         self.banners.get(&normalize_item_name(text))
     }
 
-    pub(super) fn gift(&self, text: &str) -> Option<Gift> {
+    pub(super) fn gift(&self, text: &str) -> Option<NonPullRoll> {
         self.gifts.get(&normalize_item_name(text)).copied()
     }
 

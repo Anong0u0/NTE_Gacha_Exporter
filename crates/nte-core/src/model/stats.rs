@@ -105,6 +105,8 @@ pub enum SortDirection {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PoolKindSummary {
+    pub pull_currency: u64,
+    pub ten_pull_size: u64,
     pub pool_kind: PoolKind,
     pub label: String,
     pub total_pulls: u64,
@@ -147,6 +149,7 @@ pub struct PoolKindDetail {
     pub summary: PoolKindSummary,
     pub five_star_history: Vec<FiveStarRecord>,
     pub five_star_wall_history: Vec<FiveStarRecord>,
+    pub five_star_wall: FiveStarWall,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -164,10 +167,39 @@ pub struct DashboardSelectionDetail {
     pub summary: PoolKindSummary,
     pub five_star_history: Vec<FiveStarRecord>,
     pub five_star_wall_history: Vec<FiveStarRecord>,
+    pub five_star_wall: FiveStarWall,
     pub rarity_distribution: Vec<RarityBucket>,
     pub hit_rarity_distribution: Vec<RarityBucket>,
     pub pull_rarity_distribution: Vec<PullRarityBucket>,
     pub item_ranking: Vec<ItemRank>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FiveStarWall {
+    pub all: FiveStarWallMode,
+    pub focused: FiveStarWallMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FiveStarWallMode {
+    pub actual: Vec<FiveStarWallGroup>,
+    pub cost: Option<Vec<FiveStarWallGroup>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FiveStarWallGroup {
+    /// Indices into five_star_wall_history, newest first.
+    pub hits: Vec<usize>,
+    pub distance: u64,
+    pub state: PityState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split: Option<BannerPullSplit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BannerPullSplit {
+    pub current: u64,
+    pub other: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

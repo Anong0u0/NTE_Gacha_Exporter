@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -9,26 +9,25 @@ use atomic_write_file::AtomicWriteFile;
 use serde::{Deserialize, Serialize};
 use zip::{ZipArchive, ZipWriter, write::FileOptions};
 
-use nte_core::{compare_records_chronological, parse_public_document};
 use nte_core::{
     BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, GuiError,
-    ImportReport, InternalRecord, ManualRecord, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView,
-    ProfileData, RecordFilter, RecordFilterOptions, RecordList, RestoreReport, Settings,
-    SettingsPatch, TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog,
+    ImportReport, InternalRecord, ManualRecord, PoolKind, PoolKindDetail, Profile,
+    ProfileAnalysisView, ProfileData, RecordFilter, RecordFilterOptions, RecordList, RestoreReport,
+    Settings, SettingsPatch, TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog,
     UserChange, UserData, UserMergeCounts, UserPreview,
 };
+use nte_core::{MapData, bundled_map};
 use nte_core::{
     apply_user_change, carry_user_pulls, merge_imported_user_data, preview_table_import,
-    replace_manual_in_game_range, restore_user_data, table_import_context, user_catalog,
-    user_preview,
+    replace_manual_in_game_range, restore_user_data, user_catalog, user_preview,
 };
-use nte_core::{MapData, load_map};
+use nte_core::{canonicalize_records, record_semantic_key, stable_record_id_from_key};
+use nte_core::{compare_records_chronological, parse_public_document};
 use nte_core::{
     dashboard_overview, dashboard_selection_detail, list_records, pool_kind_detail,
     profile_analysis_view, record_filter_options, record_position,
 };
 use nte_core::{export_csv, export_public_json};
-use nte_core::{assign_stable_record_ids, record_semantic_key, stable_record_id_from_key};
 
 const DEFAULT_PROFILE: &str = "default";
 const DEFAULT_LOCALE: &str = "en";

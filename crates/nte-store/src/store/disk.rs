@@ -69,8 +69,8 @@ fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> 
         if !path.exists() {
             return Ok(Vec::new());
         }
-        let map = load_map(&self.read_settings()?.locale)?;
-        let mut disk = migrate_disk_records(read_json(&path)?, &map)?;
+        let map = bundled_map(&self.read_settings()?.locale)?;
+        let mut disk = migrate_disk_records(read_json(&path)?, map)?;
         normalize_records(&mut disk.records);
         sort_records(&mut disk.records);
         Ok(disk.records)
@@ -83,6 +83,14 @@ fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> 
     ) -> Result<(), GuiError> {
         let mut records = records.to_vec();
         normalize_records(&mut records);
+        self.write_normalized_records(profile_name, records)
+    }
+
+    fn write_normalized_records(
+        &self,
+        profile_name: &str,
+        records: Vec<InternalRecord>,
+    ) -> Result<(), GuiError> {
         write_json(
             &self.records_path(profile_name),
             &DiskRecords {

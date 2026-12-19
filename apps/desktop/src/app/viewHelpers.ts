@@ -163,10 +163,6 @@ export function formatTenPullProgress(record: DisplayRecord) {
   return progress == null ? "-" : String(progress);
 }
 
-export function formatTenPullProgressSummary(progress?: number | null) {
-  return progress == null ? "-" : `${progress}/10`;
-}
-
 export function formatPityBadge(record: DisplayRecord, t: Translator) {
   const badge = record.derived.pity_badge;
   if (!badge) return "";

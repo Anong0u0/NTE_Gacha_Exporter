@@ -1,12 +1,12 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::public_json::{is_roll_point_sentinel, roll_label_id_from_sentinel};
 use crate::{
     BannerOccurrenceResolution, GuiError, InternalRecord, ManualRecord, MapData, PoolKind,
     ResolvedBannerOccurrence, classify_pool_id, compare_records_for_analysis,
 };
 
-use super::{GIFT_LABEL_ID, POOL_KINDS, ProfileData, counts_as_pull, hit_rarity_for_pity};
+use super::{POOL_KINDS, ProfileData, counts_as_pull, hit_rarity_for_pity};
 
 const UNKNOWN_FORK_POOL_ID: &str = "ForkLottery_";
 const NO_TIME_KEY: &str = "\u{10FFFF}";
@@ -64,10 +64,10 @@ pub(crate) fn user_occurrences(map: &MapData) -> Vec<UserOccurrence> {
 }
 
 pub(super) struct Entry<'a> {
-    pub record: InternalRecord,
+    pub record: Cow<'a, InternalRecord>,
     pub pool_kind: PoolKind,
     pub key: String,
-    pub occurrence: ResolvedBannerOccurrence,
+    occurrence: Option<&'a UserOccurrence>,
     pub manual: Option<&'a ManualRecord>,
     pub original: Option<&'a InternalRecord>,
     pub edited: bool,
@@ -79,27 +79,23 @@ pub(super) struct Entry<'a> {
     pub five_pulls: Option<u64>,
 }
 
-pub(super) struct Entries<'a> {
-    pub entries: Vec<Entry<'a>>,
-    pub orders: BTreeMap<PoolKind, Vec<usize>>,
-    pub game_from: BTreeMap<PoolKind, String>,
+pub(crate) struct Entries<'a> {
+    pub(super) entries: Vec<Entry<'a>>,
+    pub(super) orders: BTreeMap<PoolKind, Vec<usize>>,
+    pub(super) game_from: BTreeMap<PoolKind, String>,
 }
 
-pub(super) fn build_entries<'a>(
+pub(crate) fn build_entries<'a>(
     data: ProfileData<'a>,
     map: &MapData,
-    occurrences: &[UserOccurrence],
+    occurrences: &'a [UserOccurrence],
 ) -> Result<Entries<'a>, GuiError> {
     let mut originals = data.records.iter().collect::<Vec<_>>();
     originals.sort_by(|left, right| compare_records_for_analysis(left, right));
-    let effective = originals
-        .iter()
-        .map(|record| effective_record(record, data))
-        .collect::<Vec<_>>();
-    let mut resolved = map.resolve_banner_occurrences(&effective);
     let mut entries = Vec::with_capacity(originals.len() + data.user.manual.len());
     let game_from = game_from(data)?;
-    for (original, record) in originals.into_iter().zip(effective) {
+    for original in originals {
+        let record = effective_record(original, data);
         let pool_kind = classify_pool_id(&record.pool_id)?;
         let id = &record.record_id;
         let hidden = data.user.hidden.contains(id);
@@ -109,9 +105,7 @@ pub(super) fn build_entries<'a>(
                 .time
                 .clone()
                 .unwrap_or_else(|| NO_TIME_KEY.to_string()),
-            occurrence: resolved.remove(id).ok_or_else(|| {
-                GuiError::InvalidDocument(format!("banner occurrence missing: {id}"))
-            })?,
+            occurrence: None,
             manual: None,
             original: Some(original),
             edited: data.user.edits.contains_key(id) || data.user.five_pulls.contains_key(id),
@@ -142,11 +136,10 @@ pub(super) fn build_entries<'a>(
             data.today,
         );
         entries.push(Entry {
-            record,
+            record: Cow::Owned(record),
             pool_kind: manual.pool_kind,
             key,
-            occurrence: occurrence
-                .map_or_else(unresolved_manual_occurrence, UserOccurrence::resolved),
+            occurrence,
             manual: Some(manual),
             original: None,
             edited: false,
@@ -191,21 +184,49 @@ pub(crate) fn game_from(data: ProfileData<'_>) -> Result<BTreeMap<PoolKind, Stri
     Ok(starts)
 }
 
-fn effective_record(record: &InternalRecord, data: ProfileData<'_>) -> InternalRecord {
-    let mut record = record.clone();
-    if let Some(edit) = data.user.edits.get(&record.record_id) {
-        if let Some(item_id) = edit.item_id.as_ref() {
-            record.item_id.clone_from(item_id);
-        }
-        if let Some(time) = edit.time.as_ref() {
-            record.time = Some(time.clone());
-        }
+impl Entries<'_> {
+    pub(super) fn resolve_occurrences(
+        &self,
+        map: &MapData,
+    ) -> Result<Vec<ResolvedBannerOccurrence>, GuiError> {
+        let game = self.entries.iter().filter(|entry| entry.manual.is_none());
+        let mut resolved = map.resolve_banner_occurrences(game.map(|entry| entry.record.as_ref()));
+        self.entries
+            .iter()
+            .map(|entry| {
+                if entry.manual.is_some() {
+                    return Ok(entry
+                        .occurrence
+                        .map_or_else(unresolved_manual_occurrence, UserOccurrence::resolved));
+                }
+                let id = &entry.record.record_id;
+                resolved.remove(id).ok_or_else(|| {
+                    GuiError::InvalidDocument(format!("banner occurrence missing: {id}"))
+                })
+            })
+            .collect()
     }
-    record
+}
+
+fn effective_record<'a>(
+    record: &'a InternalRecord,
+    data: ProfileData<'_>,
+) -> Cow<'a, InternalRecord> {
+    let Some(edit) = data.user.edits.get(&record.record_id) else {
+        return Cow::Borrowed(record);
+    };
+    let mut record = record.clone();
+    if let Some(item_id) = &edit.item_id {
+        record.item_id.clone_from(item_id);
+    }
+    if let Some(time) = &edit.time {
+        record.time = Some(time.clone());
+    }
+    Cow::Owned(record)
 }
 
 fn counts_as_gift(record: &InternalRecord) -> bool {
-    record.roll_label_id.as_deref() == Some(GIFT_LABEL_ID)
+    record.roll_label_id.as_deref() == Some(crate::NonPullRoll::Gift.label_id())
 }
 
 fn pool_order(entries: &[Entry<'_>], kind: PoolKind) -> Vec<usize> {
@@ -284,6 +305,7 @@ fn manual_record(
             None,
         ),
     };
+    let (roll_points, label) = crate::split_roll_points(manual.roll_points);
     InternalRecord {
         record_id: manual.id.clone(),
         source_order: 0,
@@ -293,13 +315,8 @@ fn manual_record(
         lottery_id,
         item_id: map.canonical_item_id(&manual.item_id).to_string(),
         count: manual.count,
-        roll_points: manual
-            .roll_points
-            .filter(|points| !is_roll_point_sentinel(*points)),
-        roll_label_id: manual
-            .roll_points
-            .and_then(roll_label_id_from_sentinel)
-            .map(str::to_string),
+        roll_points,
+        roll_label_id: label.map(str::to_owned),
         secondary_item_id: None,
         secondary_count: None,
     }

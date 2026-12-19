@@ -1,10 +1,9 @@
+use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::timeline::NON_PULL_ROLLS;
 use crate::{
-    GuiError, InternalRecord, MapData, PoolKind, UserData, assign_stable_record_ids,
-    classify_pool_id,
+    GuiError, InternalRecord, MapData, PoolKind, UserData, canonicalize_records, classify_pool_id,
 };
 
 pub const PUBLIC_JSON_SCHEMA: &str = "nte-gacha-export";
@@ -67,13 +66,14 @@ pub fn parse_public_document(
     for record in records {
         result.push(parse_record(record, schema_version, map)?);
     }
-    assign_stable_record_ids(&mut result);
     let user = match document.get("nte").and_then(|nte| nte.get("user")) {
         Some(user) if schema_version == PUBLIC_JSON_SCHEMA_VERSION => {
-            Some(serde_json::from_value(user.clone())?)
+            Some(UserData::deserialize(user)?)
         }
         _ => None,
     };
+    drop(document);
+    canonicalize_records(&mut result, map);
     Ok(PublicDocument {
         records: result,
         user,
@@ -122,8 +122,8 @@ fn parse_record(
     };
     let item_id = required_text(value, "item_id")?;
     let count = optional_i64(value, "count");
-    let roll_points = optional_roll_points(value, "roll_points");
-    let roll_label_id = optional_roll_label_id(value);
+    let (roll_points, label) = crate::split_roll_points(optional_i64(value, "roll_points"));
+    let roll_label_id = optional_text(value, "roll_label_id").or_else(|| label.map(str::to_owned));
     let secondary_item_id = optional_text(value, "secondary_item_id");
     let secondary_count = optional_i64(value, "secondary_count");
     Ok(InternalRecord {
@@ -163,27 +163,4 @@ fn optional_u64(value: &Value, key: &str) -> Option<u64> {
 fn required_u64(value: &Value, key: &str) -> Result<u64, GuiError> {
     optional_u64(value, key)
         .ok_or_else(|| GuiError::InvalidDocument(format!("record missing u64 field: {key}")))
-}
-
-fn optional_roll_points(value: &Value, key: &str) -> Option<i64> {
-    optional_i64(value, key).filter(|value| !is_roll_point_sentinel(*value))
-}
-
-fn optional_roll_label_id(value: &Value) -> Option<String> {
-    optional_text(value, "roll_label_id").or_else(|| {
-        optional_i64(value, "roll_points")
-            .and_then(roll_label_id_from_sentinel)
-            .map(str::to_string)
-    })
-}
-
-pub(crate) fn is_roll_point_sentinel(value: i64) -> bool {
-    roll_label_id_from_sentinel(value).is_some()
-}
-
-pub(crate) fn roll_label_id_from_sentinel(value: i64) -> Option<&'static str> {
-    NON_PULL_ROLLS
-        .iter()
-        .find(|(_, points)| *points == value)
-        .map(|(label_id, _)| *label_id)
 }

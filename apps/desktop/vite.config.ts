@@ -3,15 +3,17 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { browserBackend } from "./vite.browser";
 
 type CargoMetadata = {
+  target_directory: string;
   packages: Array<{
     name: string;
     version: string;
   }>;
 };
 
-function readAppVersion() {
+function readWorkspace() {
   const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const raw = execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
     cwd: projectRoot,
@@ -22,14 +24,16 @@ function readAppVersion() {
   if (!desktopPackage) {
     throw new Error("Cargo metadata missing nte-gacha-exporter-desktop package");
   }
-  return desktopPackage.version;
+  return { projectRoot, target: metadata.target_directory, version: desktopPackage.version };
 }
 
+const { projectRoot, target, version } = readWorkspace();
+
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), browserBackend(projectRoot, target)],
   clearScreen: false,
   define: {
-    __NTE_APP_VERSION__: JSON.stringify(readAppVersion()),
+    __NTE_APP_VERSION__: JSON.stringify(version),
   },
   build: {
     rollupOptions: {

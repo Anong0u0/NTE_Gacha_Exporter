@@ -377,7 +377,7 @@ fn edits_apply_the_new_item_and_time_and_keep_the_original() {
 #[test]
 fn current_pity_counts_the_difference_toward_total_and_collect_points_progress() {
     let mut gift = limited("gift", "1019", "2026-05-02 09:00:00");
-    gift.roll_label_id = Some(GIFT_LABEL_ID.to_string());
+    gift.roll_label_id = Some(crate::NonPullRoll::Gift.label_id().to_string());
     let records = [
         limited("g1", "1010", "2026-05-01 10:00:00"),
         gift,

@@ -10,12 +10,15 @@ pub fn available_locales() -> Vec<String> {
 }
 
 pub fn load_map(locale: &str) -> Result<MapData, GuiError> {
+    bundled_map(locale).cloned()
+}
+
+pub fn bundled_map(locale: &str) -> Result<&'static MapData, GuiError> {
     let maps = MAP_CACHE
         .get_or_init(load_all_maps)
         .as_ref()
         .map_err(|error| GuiError::InvalidDocument(error.clone()))?;
     maps.get(locale)
-        .cloned()
         .ok_or_else(|| GuiError::LocaleNotFound(locale.to_string()))
 }
 

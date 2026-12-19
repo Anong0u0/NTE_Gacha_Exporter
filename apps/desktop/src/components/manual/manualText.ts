@@ -51,12 +51,7 @@ export function apiTime(time: string) {
   return time.length === 16 ? `${time}:00` : time;
 }
 
-export function shiftTime(time: string, hours: number) {
-  const moved = new Date(Date.parse(`${time.slice(0, 16).replace(" ", "T")}Z`) + hours * 3_600_000);
-  return moved.toISOString().slice(0, 16).replace("T", " ") + time.slice(16);
-}
-
-export function inPeriod(from: string | null | undefined, until: string | null | undefined, day: string) {
+function inPeriod(from: string | null | undefined, until: string | null | undefined, day: string) {
   return Boolean(from) && day >= from!.slice(0, 10) && (!until || day <= until.slice(0, 10));
 }
 

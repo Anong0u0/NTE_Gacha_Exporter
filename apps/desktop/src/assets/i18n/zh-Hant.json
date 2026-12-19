@@ -319,7 +319,7 @@
   "records.atLeast": "至少 {count} 抽，更早的紀錄已過期;按一下填總抽數",
   "records.pullsUnknown": "沒填抽數",
   "records.noDetail": "沒有明細",
-  "records.currentPity": "目前保底：5★ {five}/{hard}，4★ {four}/10",
+  "records.currentPity": "目前保底：5★ {five}/{hard}，4★ {four}/{size}",
   "records.edit": "修改",
   "records.hide": "隱藏",
   "records.unhide": "取消隱藏",

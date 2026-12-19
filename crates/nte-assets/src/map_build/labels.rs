@@ -99,6 +99,8 @@ fn csv_headers(localization: &Localization, locale: &str) -> JsonObject {
 }
 
 fn build_labels(localization: &Localization) -> BTreeMap<String, String> {
+    let gift = nte_core::NonPullRoll::Gift.label_id();
+    let sleep = nte_core::NonPullRoll::Sleep.label_id();
     let label_keys = [
         ("item_kind_character", "ST_Common", "item_type_3"),
         ("item_kind_fork", "ST_Common", "item_type_5"),
@@ -108,16 +110,8 @@ fn build_labels(localization: &Localization) -> BTreeMap<String, String> {
         ("item_kind_vehicle_module", "ST_Common", "item_type_10"),
         ("Abyss_GamepadKeys_1", "ST_Ui", "Abyss_GamepadKeys_1"),
         ("AbyssClone_Award_02", "ST_Ui", "AbyssClone_Award_02"),
-        (
-            "BPUI_LotteryResult_jidianzengli",
-            "ST_Ui",
-            "BPUI_LotteryResult_jidianzengli",
-        ),
-        (
-            "BPUI_LotteryResult_chenmiandi",
-            "ST_Ui",
-            "BPUI_LotteryResult_chenmiandi",
-        ),
+        (gift, "ST_Ui", gift),
+        (sleep, "ST_Ui", sleep),
         (
             "BPUI_LotteryDiceRecord_biaozhunqipan",
             "ST_Ui",

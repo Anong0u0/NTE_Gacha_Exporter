@@ -13,6 +13,8 @@ export type PoolKindSummary = {
   pool_kind: PoolKind;
   label: string;
   total_pulls: number;
+  pull_currency: number;
+  ten_pull_size: number;
   roll_points_total: number;
   known_roll_point_records: number;
   missing_roll_point_records: number;
@@ -85,7 +87,7 @@ export type BannerSummary = {
   latest_hit?: DisplayRecord | null;
 };
 
-export type TimeStats = {
+type TimeStats = {
   monthly: TimeBucketSummary[];
   daily: TimeBucketSummary[];
   missing_time_records: number;
@@ -159,10 +161,23 @@ export type FiveStarRecord = {
   guarantee_after?: boolean | null;
 };
 
+type FiveStarWallGroup = {
+  hits: number[];
+  distance: number;
+  state: PityState;
+  split?: { current: number; other: number };
+};
+
+type FiveStarWallMode = {
+  actual: FiveStarWallGroup[];
+  cost: FiveStarWallGroup[] | null;
+};
+
 export type PoolKindDetail = {
   summary: PoolKindSummary;
   five_star_history: FiveStarRecord[];
   five_star_wall_history: FiveStarRecord[];
+  five_star_wall: { all: FiveStarWallMode; focused: FiveStarWallMode };
 };
 
 export type DashboardSelection =

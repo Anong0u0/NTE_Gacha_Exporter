@@ -1,6 +1,6 @@
 use chrono::{NaiveDate, NaiveDateTime};
 
-use crate::public_json::is_roll_point_sentinel;
+use crate::rules::{NonPullRoll, ROLL_POINTS, accepts_roll_points};
 use crate::timeline::{UserOccurrence, hit_rarity_for_pity, pool_hard_pity, user_occurrences};
 use crate::{
     InternalRecord, ItemKind, ManualRecordInput, MapData, PoolKind, UserProblem, UserProblemBound,
@@ -33,7 +33,7 @@ pub(super) fn normalize_time(value: &str) -> Option<String> {
         .map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
-pub(super) fn problem(field: UserProblemField, code: UserProblemCode) -> UserProblem {
+pub(crate) fn problem(field: UserProblemField, code: UserProblemCode) -> UserProblem {
     UserProblem {
         field,
         code,
@@ -49,6 +49,10 @@ pub(super) fn range(field: UserProblemField, min: u64, max: u64) -> UserProblem 
         max: Some(UserProblemBound::Number(max)),
         ..problem(field, UserProblemCode::Range)
     }
+}
+
+pub(super) fn accepts_item(pool: PoolKind, item: ItemKind) -> bool {
+    pool != PoolKind::ForkLottery || item == ItemKind::Fork
 }
 
 impl<'a> Limits<'a> {
@@ -93,8 +97,7 @@ impl<'a> Limits<'a> {
             return Some(problem(UserProblemField::Item, UserProblemCode::Required));
         }
         let fits = self.map.item(item_id).is_some()
-            && (pool_kind != PoolKind::ForkLottery
-                || self.map.item_kind(item_id) == ItemKind::Fork);
+            && accepts_item(pool_kind, self.map.item_kind(item_id));
         (!fits).then(|| problem(UserProblemField::Item, UserProblemCode::Format))
     }
 
@@ -107,13 +110,17 @@ impl<'a> Limits<'a> {
         }
         let date = &time[..10];
         if date < self.opened.as_str() || date > self.today {
-            return Err(UserProblem {
-                min: Some(UserProblemBound::Text(self.opened.clone())),
-                max: Some(UserProblemBound::Text(self.today.to_string())),
-                ..problem(UserProblemField::Time, UserProblemCode::Range)
-            });
+            return Err(self.date_range());
         }
         Ok(time)
+    }
+
+    pub(crate) fn date_range(&self) -> UserProblem {
+        UserProblem {
+            min: Some(UserProblemBound::Text(self.opened.clone())),
+            max: Some(UserProblemBound::Text(self.today.to_string())),
+            ..problem(UserProblemField::Time, UserProblemCode::Range)
+        }
     }
 
     pub(crate) fn manual(&self, record: &ManualRecordInput) -> Vec<UserProblem> {
@@ -140,12 +147,16 @@ impl<'a> Limits<'a> {
         {
             problems.push(range(UserProblemField::Pulls, 1, hard_pity));
         }
-        if pool_kind != PoolKind::ForkLottery
-            && record
-                .roll_points
-                .is_some_and(|points| !(1..=6).contains(&points) && !is_roll_point_sentinel(points))
+        if accepts_roll_points(pool_kind)
+            && record.roll_points.is_some_and(|points| {
+                !ROLL_POINTS.contains(&points) && NonPullRoll::from_points(points).is_none()
+            })
         {
-            problems.push(range(UserProblemField::RollPoints, 1, 6));
+            problems.push(range(
+                UserProblemField::RollPoints,
+                *ROLL_POINTS.start() as u64,
+                *ROLL_POINTS.end() as u64,
+            ));
         }
         match record.time.as_deref() {
             None if !five => {

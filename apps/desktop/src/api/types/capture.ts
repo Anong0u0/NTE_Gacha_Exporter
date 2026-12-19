@@ -35,7 +35,7 @@ type AutoPageReason = {
   message: string;
 };
 
-export type CapturePartialReason = AutoPageReason & {
+type CapturePartialReason = AutoPageReason & {
   code:
     | "user_stopped"
     | "capture_incomplete"

@@ -54,7 +54,7 @@ impl JsonStore {
 
     pub fn user_catalog(&self, profile_name: &str, locale: &str) -> Result<UserCatalog, GuiError> {
         let loaded = self.load_profile(profile_name)?;
-        user_catalog(loaded.data(), &load_map(locale)?)
+        user_catalog(loaded.data(), bundled_map(locale)?)
     }
 
     pub fn user_preview(
@@ -65,7 +65,7 @@ impl JsonStore {
         last_id: Option<&str>,
     ) -> Result<UserPreview, GuiError> {
         let loaded = self.load_profile(profile_name)?;
-        user_preview(loaded.data(), &load_map(locale)?, change, last_id)
+        user_preview(loaded.data(), bundled_map(locale)?, change, last_id)
     }
 
     pub fn table_import_preview(
@@ -75,8 +75,7 @@ impl JsonStore {
         request: &TableImportRequest,
     ) -> Result<TableImportPreview, GuiError> {
         let loaded = self.load_profile(profile_name)?;
-        let context = table_import_context(loaded.data(), &load_map(locale)?)?;
-        preview_table_import(request, &context)
+        preview_table_import(loaded.data(), bundled_map(locale)?, request)
     }
 
     pub fn user_apply(
@@ -86,7 +85,7 @@ impl JsonStore {
         change: &UserChange,
     ) -> Result<UserApplyResult, GuiError> {
         let loaded = self.load_profile(profile_name)?;
-        let applied = apply_user_change(loaded.data(), &load_map(locale)?, change)?;
+        let applied = apply_user_change(loaded.data(), bundled_map(locale)?, change)?;
         self.write_user(&loaded.profile.name, &applied.user)?;
         self.touch_profile(&loaded.profile.name)?;
         Ok(UserApplyResult {

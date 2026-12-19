@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::timeline::{POOL_KINDS, Timeline, build_timeline, current_row_id};
+use crate::rules::TEN_PULL_SIZE;
+use crate::timeline::{
+    Entries, POOL_KINDS, Timeline, build_entries, build_timeline, current_row_id, pool_hard_pity,
+};
 use crate::{
     CurrentPity, GuiError, InternalRecord, ManualRecord, ManualRecordInput, MapData, PoolKind,
     ProfileData, RecordEdit, UserChange, UserData, UserProblem, UserProblemField, classify_pool_id,
@@ -116,14 +119,21 @@ impl<'a> Session<'a> {
         next_manual_id(&self.user, self.now)
     }
 
+    fn data(&self) -> ProfileData<'_> {
+        ProfileData {
+            records: self.records,
+            user: &self.user,
+            today: self.today,
+        }
+    }
+
+    pub(super) fn entries(&self) -> Result<Entries<'_>, GuiError> {
+        build_entries(self.data(), self.map, &self.limits.occurrences)
+    }
+
     pub(super) fn timeline(&mut self) -> Result<&Timeline, GuiError> {
         if self.timeline.is_none() {
-            let data = ProfileData {
-                records: self.records,
-                user: &self.user,
-                today: self.today,
-            };
-            self.timeline = Some(build_timeline(data, self.map)?);
+            self.timeline = Some(build_timeline(self.data(), self.map)?);
         }
         Ok(self.timeline.as_ref().expect("timeline was just built"))
     }
@@ -235,14 +245,7 @@ impl<'a> Session<'a> {
             return Ok((delete, Some(id)));
         }
         // The current pity counts from the latest 5★; a new latest 5★ makes it stale.
-        let latest = self
-            .timeline()?
-            .records
-            .iter()
-            .rev()
-            .find(|record| record.pool_kind == pool_kind && record.derived.hit_rarity == Some(5))
-            .is_some_and(|record| record.record_id == id);
-        if latest {
+        if self.entries()?.is_latest_five(pool_kind, &id) {
             self.user.current_pity.remove(&pool_kind);
             self.changed();
         }
@@ -293,18 +296,17 @@ impl<'a> Session<'a> {
         } else {
             self.user.edits.insert(record_id.to_string(), edit);
         }
-        self.changed();
-        let hit = self.timeline()?.hits.get(record_id).copied();
-        let keep = match (five_pulls, hit) {
-            (Some(pulls), Some(hit)) => {
-                let hard_pity = self.timeline()?.pool(pool_kind).hard_pity;
-                if !(hit.known..=hard_pity).contains(&pulls) {
-                    self.problems
-                        .push(range(UserProblemField::Pulls, hit.known, hard_pity));
-                }
-                (hit.edge || pulls > hit.known).then_some(pulls)
+        let keep = if let Some(pulls) = five_pulls
+            && let Some(hit) = self.entries()?.hit(pool_kind, record_id)
+        {
+            let hard_pity = pool_hard_pity(self.map, pool_kind);
+            if !(hit.known..=hard_pity).contains(&pulls) {
+                self.problems
+                    .push(range(UserProblemField::Pulls, hit.known, hard_pity));
             }
-            _ => None,
+            (hit.edge || pulls > hit.known).then_some(pulls)
+        } else {
+            None
         };
         match keep {
             Some(pulls) => self.user.five_pulls.insert(record_id.to_string(), pulls),
@@ -342,8 +344,9 @@ impl<'a> Session<'a> {
                 hard_pity.saturating_sub(1),
             ));
         }
-        if value.four.is_some_and(|four| four > 9) {
-            self.problems.push(range(UserProblemField::Four, 0, 9));
+        if value.four.is_some_and(|four| four >= TEN_PULL_SIZE) {
+            self.problems
+                .push(range(UserProblemField::Four, 0, TEN_PULL_SIZE - 1));
         }
         let focus = if five == known && value.four.or(auto) == auto {
             self.user.current_pity.remove(&pool_kind);

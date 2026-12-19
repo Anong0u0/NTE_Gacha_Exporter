@@ -13,7 +13,9 @@ pub use diagnostic::{
     DiagnosticIpEvidence, DiagnosticMarkerHits, DiagnosticPppoeEvidence,
     DiagnosticTransportEvidence, DiagnosticVlanTagEvidence, run_diagnostic_capture,
 };
-pub use document::{CapturePublicRecord, CaptureRecordBuilder, build_capture_document};
+pub use document::{
+    CapturePublicRecord, CaptureRecordBuilder, build_capture_document, import_document,
+};
 pub use live::{
     CaptureAttemptSummary, CaptureBackend, CaptureCounters, CaptureOptions, CaptureProgress,
     CaptureResult, CaptureStrategy, CaptureStrategyKind, CaptureStrategyReason, CaptureTarget,

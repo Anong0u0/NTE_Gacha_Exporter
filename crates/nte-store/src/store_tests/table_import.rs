@@ -87,6 +87,8 @@ fn sample_sheet_counts_every_pull_once_and_no_gift() {
 
     let first = preview(&store);
     assert_eq!((first.counts.all, first.counts.new), (271, 271));
+    let total = first.total_pulls.unwrap();
+    assert_eq!((total.before, total.after), (0, sample_pulls()));
     apply(&store, first.changes);
 
     assert_eq!(sample_pulls(), 247);
@@ -107,7 +109,9 @@ fn sample_sheet_counts_every_pull_once_and_no_gift() {
         .map(|record| (record.derived.counts_as_pull, record.roll_points))
         .collect::<Vec<_>>();
     assert_eq!(gifts, vec![(false, None); 24]);
-    assert_eq!(preview(&store).counts.have, 271);
+    let again = preview(&store);
+    assert_eq!(again.counts.have, 271);
+    assert_eq!(again.total_pulls, None);
 }
 
 #[test]
@@ -121,6 +125,9 @@ fn sample_sheet_over_captured_records_adds_only_the_older_rows() {
 
     let sheet = preview(&store);
     assert_eq!((sheet.counts.new, sheet.counts.have), (227, 44));
+    let total = sheet.total_pulls.unwrap();
+    assert_eq!(total.before, limited_total(&store));
+    assert_eq!(total.after, sample_pulls());
     apply(&store, sheet.changes);
 
     assert_eq!(limited_total(&store), sample_pulls());

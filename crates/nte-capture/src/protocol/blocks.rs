@@ -205,6 +205,7 @@ fn monopoly_row(
     envelope: Option<&ProtocolEnvelope>,
 ) -> ParsedRow {
     let (item_id, count) = parse_item_spec(&core.item_spec);
+    let (roll_points, label) = nte_core::split_roll_points(Some(core.raw_roll_points));
     ParsedRow {
         record_type: RecordType::Monopoly,
         ticks: core.ticks,
@@ -213,8 +214,8 @@ fn monopoly_row(
         lottery_id,
         item_id,
         count,
-        roll_points: roll_points_value(core.raw_roll_points),
-        roll_label_id: roll_label_id(core.raw_roll_points).map(ToOwned::to_owned),
+        roll_points,
+        roll_label_id: label.map(str::to_owned),
         secondary_item_id: (!core.secondary_item.is_empty()).then(|| core.secondary_item.clone()),
         secondary_count: Some(core.secondary_count),
         source: source_with_envelope(ctx, envelope, index, core.row_start),

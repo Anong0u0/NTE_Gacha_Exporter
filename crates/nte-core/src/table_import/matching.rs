@@ -1,12 +1,16 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::lexicon::{Field, Gift, Lexicon, pool_kind_from_lottery, source_key};
+use super::lexicon::{Field, Lexicon, pool_kind_from_lottery, source_key};
 use super::table::{Table, shift_time, stamp};
 use super::{
     TableImportContext, TableImportExisting, TableImportNote, TableImportOccurrence,
     TableImportPool, TableImportStatus,
 };
-use crate::{ManualRecordInput, PoolKind, UserProblem};
+use crate::rules::{ROLL_POINTS, accepts_roll_points};
+use crate::user::{Limits, problem};
+use crate::{
+    ManualRecordInput, NonPullRoll, PoolKind, UserProblem, UserProblemCode, UserProblemField,
+};
 
 const SHIFT_LIMIT_HOURS: i64 = 14;
 
@@ -22,7 +26,7 @@ pub(super) struct Entry {
     pub item_id: String,
     pub time: String,
     pub occurrence_id: Option<String>,
-    pub gift: Option<Gift>,
+    pub gift: Option<NonPullRoll>,
     pub pulls: Option<u64>,
     pub roll_points: Option<i64>,
     pub count: Option<i64>,
@@ -37,7 +41,7 @@ impl Entry {
             item_id: self.item_id.clone(),
             time: full_time(&self.time),
             pulls: self.pulls,
-            roll_points: self.gift.map(Gift::roll_points).or(self.roll_points),
+            roll_points: self.gift.map(NonPullRoll::roll_points).or(self.roll_points),
             count: self.count,
             detail,
             batch: None,
@@ -70,8 +74,8 @@ impl Evaluated<'_> {
     pub(super) fn note(&self) -> Option<TableImportNote> {
         if let Some(gift) = self.entry.as_ref().and_then(|entry| entry.gift) {
             Some(match gift {
-                Gift::Points => TableImportNote::Gift,
-                Gift::Sleep => TableImportNote::Sleep,
+                NonPullRoll::Gift => TableImportNote::Gift,
+                NonPullRoll::Sleep => TableImportNote::Sleep,
             })
         } else if self.fills.is_some() {
             Some(TableImportNote::Pulls)
@@ -87,7 +91,10 @@ impl Evaluated<'_> {
     }
 }
 
-pub(super) fn pool(ctx: &TableImportContext, kind: PoolKind) -> Option<&TableImportPool> {
+pub(super) fn pool<'a>(
+    ctx: &'a TableImportContext<'_>,
+    kind: PoolKind,
+) -> Option<&'a TableImportPool> {
     ctx.pools.iter().find(|pool| pool.pool_kind == kind)
 }
 
@@ -96,11 +103,12 @@ pub(super) fn evaluate<'a>(
     lexicon: &Lexicon<'_>,
     ctx: &'a TableImportContext,
     options: &Options<'_>,
+    checks: &Limits<'_>,
 ) -> Vec<Evaluated<'a>> {
     let mut rows = table
         .rows
         .iter()
-        .map(|(line, cells)| read_row(*line, cells, table, lexicon, ctx, options))
+        .map(|(line, cells)| read_row(*line, cells, table, lexicon, ctx, options, checks))
         .collect::<Vec<_>>();
     let mut existing = Existing::new(ctx);
 
@@ -238,6 +246,7 @@ fn read_row<'a>(
     lexicon: &Lexicon<'_>,
     ctx: &TableImportContext,
     options: &Options<'_>,
+    checks: &Limits<'_>,
 ) -> Evaluated<'a> {
     let mut row = Evaluated {
         line,
@@ -300,6 +309,7 @@ fn read_row<'a>(
     } else {
         stamp(when)
     }) else {
+        row.problem = Some(problem(UserProblemField::Time, UserProblemCode::Format));
         return row;
     };
     let time = if options.shift_hours != 0 && time.len() > 10 {
@@ -307,7 +317,12 @@ fn read_row<'a>(
     } else {
         time
     };
-    if (time.is_empty() && !five) || (!time.is_empty() && time[..10] > *ctx.today) {
+    if time.is_empty() && !five {
+        row.problem = Some(problem(UserProblemField::Time, UserProblemCode::Required));
+        return row;
+    }
+    if !time.is_empty() && time[..10] > *ctx.today {
+        row.problem = Some(checks.date_range());
         return row;
     }
     let occurrence_id = if pool == PoolKind::MonopolyStandard {
@@ -318,12 +333,12 @@ fn read_row<'a>(
     };
     let roll = cell(Field::Roll);
     let gift = lexicon.gift(roll).or_else(|| {
-        (table.has(Field::PullNo) && cell(Field::PullNo).is_empty()).then_some(Gift::Points)
+        (table.has(Field::PullNo) && cell(Field::PullNo).is_empty()).then_some(NonPullRoll::Gift)
     });
     let roll_points = roll
         .parse::<i64>()
         .ok()
-        .filter(|points| (1..=6).contains(points) && pool != PoolKind::ForkLottery);
+        .filter(|points| accepts_roll_points(pool) && ROLL_POINTS.contains(points));
     row.status = TableImportStatus::New;
     row.entry = Some(Entry {
         pool,

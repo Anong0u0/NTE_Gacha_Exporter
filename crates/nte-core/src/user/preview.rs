@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use crate::timeline::{Timeline, build_timeline};
+use crate::timeline::{PitySnapshot, Timeline};
 use crate::{
     DisplayRecord, GuiError, MapData, PityState, PityView, PoolKind, PreviewEffect, PreviewNumber,
     PreviewRole, PreviewTimelineRow, ProfileData, RecordOrigin, RecordRow, UserChange, UserPreview,
-    UserProblemField, classify_pool_id,
+    UserProblemCode, UserProblemField, classify_pool_id,
 };
 
 use super::change::Session;
@@ -26,12 +26,13 @@ pub fn user_preview(
     change: &UserChange,
     last_id: Option<&str>,
 ) -> Result<UserPreview, GuiError> {
-    let before = build_timeline(data, map)?;
     let mut session = Session::new(data, map);
     let new_id = session.next_id();
-    let mut pools = Vec::new();
-    collect_pools(&session, change, &mut pools)?;
+    let pools = affected_pools(&session, change)?;
     let pool_kind = pools.first().copied().unwrap_or(PoolKind::MonopolyLimited);
+    let before = session
+        .entries()?
+        .snapshot(pool_kind, &pools, &data.user.current_pity);
     session.apply(change)?;
     let problems = std::mem::take(&mut session.problems);
     let focus = problems
@@ -39,21 +40,37 @@ pub fn user_preview(
         .all(|problem| problem.field != UserProblemField::Item)
         .then(|| focus_of(&session, change, &new_id))
         .flatten();
-    let after = session.timeline()?;
-    let total = |timeline: &Timeline| {
-        pools
+    let suggested_occurrence_id = match change {
+        UserChange::PutManual { .. } => problems
             .iter()
-            .map(|kind| timeline.pool(*kind).total_pulls)
-            .sum::<u64>()
+            .find(|problem| {
+                problem.field == UserProblemField::Time
+                    && problem.code == UserProblemCode::Occurrence
+            })
+            .and_then(|problem| problem.occurrences.as_ref())
+            .and_then(|periods| {
+                let time = focus.as_ref()?.time.as_deref()?;
+                session
+                    .limits
+                    .occurrences
+                    .iter()
+                    .find(|occurrence| {
+                        periods.contains(&occurrence.occurrence_id) && occurrence.contains(time)
+                    })
+                    .map(|occurrence| occurrence.occurrence_id.clone())
+            }),
+        _ => None,
     };
-    let (pool_before, pool_after) = (before.pool(pool_kind), after.pool(pool_kind));
+    let after = session.timeline()?;
+    let pool_after = after.pool(pool_kind);
     let effects = effects(&before, after, pool_kind, focus.as_ref());
     let sets_pity = matches!(change, UserChange::SetCurrentPity { .. });
     let warn = effects
         .iter()
         .any(|effect| effect.from_game && effect.before.state != PityState::AtLeast)
-        || (!sets_pity && pool_before.five != pool_after.five && pool_before.has_game);
+        || (!sets_pity && before.five != pool_after.five && before.has_game);
     Ok(UserPreview {
+        suggested_occurrence_id,
         ready: problems.is_empty(),
         problems,
         pool_kind,
@@ -68,15 +85,24 @@ pub fn user_preview(
         ),
         effects,
         current_pity: PreviewNumber {
-            before: pool_before.five,
+            before: before.five,
             after: pool_after.five,
         },
         total_pulls: PreviewNumber {
-            before: total(&before),
-            after: total(after),
+            before: before.total_pulls,
+            after: pools.iter().map(|&kind| after.pool(kind).total_pulls).sum(),
         },
         warn,
     })
+}
+
+pub(super) fn affected_pools(
+    session: &Session<'_>,
+    change: &UserChange,
+) -> Result<Vec<PoolKind>, GuiError> {
+    let mut pools = Vec::new();
+    collect_pools(session, change, &mut pools)?;
+    Ok(pools)
 }
 
 fn collect_pools(
@@ -156,15 +182,7 @@ fn pity_view(record: &DisplayRecord) -> PityView {
     }
 }
 
-fn pity_views(timeline: &Timeline) -> HashMap<&str, PityView> {
-    timeline
-        .records
-        .iter()
-        .map(|record| (record.record_id.as_str(), pity_view(record)))
-        .collect()
-}
-
-fn changed_view(before: &HashMap<&str, PityView>, id: &str, after: PityView) -> Option<PityView> {
+fn changed_view(before: &HashMap<String, PityView>, id: &str, after: PityView) -> Option<PityView> {
     before.get(id).copied().filter(|view| *view != after)
 }
 
@@ -190,7 +208,7 @@ fn is_same(focus: &Focus, record: &DisplayRecord) -> bool {
 }
 
 fn preview_rows(
-    before: &Timeline,
+    before: &PitySnapshot,
     after: &Timeline,
     pool_kind: PoolKind,
     focus: Option<&Focus>,
@@ -198,13 +216,7 @@ fn preview_rows(
     new_id: &str,
     last_id: Option<&str>,
 ) -> Vec<PreviewTimelineRow> {
-    let before_views = pity_views(before);
-    let before_gaps = before
-        .gaps
-        .iter()
-        .map(|gap| (gap.row.id.as_str(), gap.row.pulls))
-        .collect::<HashMap<_, _>>();
-    let (pool_before, pool_after) = (before.pool(pool_kind), after.pool(pool_kind));
+    let pool_after = after.pool(pool_kind);
     let mut rows = vec![PreviewTimelineRow {
         row: RecordRow::CurrentPity(pool_after.current_row()),
         role: if sets_pity {
@@ -212,8 +224,8 @@ fn preview_rows(
         } else {
             PreviewRole::Other
         },
-        before: (pool_before.five != pool_after.five).then_some(PityView {
-            value: pool_before.five,
+        before: (before.five != pool_after.five).then_some(PityView {
+            value: before.five,
             state: PityState::Exact,
         }),
     }];
@@ -239,7 +251,7 @@ fn preview_rows(
                     shown.record_id = PREVIEW_ID.to_string();
                 }
                 rows.push(PreviewTimelineRow {
-                    before: changed_view(&before_views, &record.record_id, pity_view(record)),
+                    before: changed_view(&before.views, &record.record_id, pity_view(record)),
                     row: RecordRow::Record {
                         record: Box::new(shown),
                     },
@@ -252,7 +264,8 @@ fn preview_rows(
                 continue;
             }
             rows.push(PreviewTimelineRow {
-                before: before_gaps
+                before: before
+                    .gaps
                     .get(gap.row.id.as_str())
                     .filter(|pulls| **pulls != gap.row.pulls)
                     .map(|pulls| PityView {
@@ -268,12 +281,11 @@ fn preview_rows(
 }
 
 fn effects(
-    before: &Timeline,
+    before: &PitySnapshot,
     after: &Timeline,
     pool_kind: PoolKind,
     focus: Option<&Focus>,
 ) -> Vec<PreviewEffect> {
-    let before_views = pity_views(before);
     after
         .records
         .iter()
@@ -285,7 +297,7 @@ fn effects(
         })
         .filter_map(|record| {
             let after_view = pity_view(record);
-            let before_view = changed_view(&before_views, &record.record_id, after_view)?;
+            let before_view = changed_view(&before.views, &record.record_id, after_view)?;
             Some(PreviewEffect {
                 record_id: record.record_id.clone(),
                 item_id: record.item_id.clone(),

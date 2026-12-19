@@ -2150,6 +2150,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nte-browser-backend"
+version = "1.2.9"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "nte-capture",
+ "nte-core",
+ "nte-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nte-capture"
 version = "1.2.9"
 dependencies = [

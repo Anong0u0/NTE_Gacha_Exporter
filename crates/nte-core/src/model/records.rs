@@ -165,6 +165,7 @@ pub struct CurrentPityRow {
     pub pool_kind: PoolKind,
     pub five: u64,
     pub hard_pity: u64,
+    pub ten_pull_size: u64,
     pub four: Option<u64>,
 }
 

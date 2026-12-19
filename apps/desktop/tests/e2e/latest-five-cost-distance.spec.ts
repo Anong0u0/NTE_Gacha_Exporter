@@ -217,7 +217,7 @@ test("pool-kind carry drives fork and character distances across banners", async
 
   await wallToggle.click();
   await expectWallGroups(page, [group("60", "mock-cross-fork-new-up")], "actual");
-  await selectBanner(page, "New Fork Banner");
+  await selectBanner(page, "Fork Banner · 1.1");
   await expect(page.locator(".summary-metric-card--total-pulls")).toContainText("20");
   await expectCrossBannerGroup(page, {
     recordId: "mock-cross-fork-new-up",
@@ -255,7 +255,7 @@ test("pool-kind carry drives fork and character distances across banners", async
   await expectNoCrossBannerBreakdown(page);
   await expect(wall.locator(".latest-distance-toggle")).toHaveCount(0);
 
-  await selectBanner(page, "New Character Banner");
+  await selectBanner(page, "Character Banner · 1.1");
   await expect(page.locator(".summary-metric-card--total-pulls")).toContainText("20");
   await expectCrossBannerGroup(page, {
     recordId: "mock-cross-character-new-up",

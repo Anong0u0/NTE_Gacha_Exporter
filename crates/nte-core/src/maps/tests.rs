@@ -183,7 +183,9 @@ mod tests {
             );
         }
         assert_eq!(
-            normalize_game_time(Some("2026-06-03T05:59:01.341000")).as_deref(),
+            normalize_game_time(Some("2026-06-03T05:59:01.341000"))
+                .map(|(time, _)| time)
+                .as_deref(),
             Some("2026-06-03 05:59:01")
         );
         assert!(normalize_game_time(Some("2026-06-03T05:59:01+08:00")).is_none());

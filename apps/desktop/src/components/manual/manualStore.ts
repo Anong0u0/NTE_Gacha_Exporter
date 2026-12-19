@@ -26,8 +26,7 @@ export function useManualStore(app: AppState) {
     periodLabel(occ?.active_from, occ?.active_until, multiYear.value);
 
   function isFive(kind: PoolKind, id: string | null | undefined) {
-    const entry = item(id);
-    return entry?.rarity === 5 && entry.item_kind === (kind === "fork_lottery" ? "fork" : "character");
+    return !!id && !!pool(kind)?.five_star_items.includes(id);
   }
 
   function problemText(problem: UserProblem) {

@@ -183,20 +183,47 @@ impl JsonStore {
         source_kind: &str,
         source_path: Option<&str>,
     ) -> Result<ImportReport, GuiError> {
-        let profile_name = validate_profile_name(profile_name)?;
-        self.read_profile(&profile_name)?;
-        let map = load_map(&self.read_settings()?.locale)?;
-        let document = parse_public_document(document_text, &map)?;
-        let mut incoming = document.records;
-        validate_records_against_map(&incoming, &map)?;
-        canonicalize_records_against_map(&mut incoming, &map);
-        self.merge_records(
-            &profile_name,
-            incoming,
-            document.user,
+        let mut loaded = self.load_profile(profile_name)?;
+        let profile_name = &loaded.profile.name;
+        let map = bundled_map(&self.read_settings()?.locale)?;
+        canonicalize_records(&mut loaded.records, map);
+        let old_last_run = self.read_last_run(profile_name)?;
+        let ImportedProfile {
+            records: merged,
+            user,
+            report,
+        } = merge_public_document(
+            profile_name,
+            loaded.data(),
+            map,
+            document_text,
             (source_kind, source_path),
-            &map,
-        )
+        )?;
+        let saved = self
+            .write_normalized_records(profile_name, merged)
+            .and_then(|()| {
+                if user != loaded.user {
+                    self.write_user(profile_name, &user)?;
+                }
+                self.write_last_run(profile_name, &report)?;
+                self.touch_profile(profile_name)
+            });
+        if let Err(error) = saved {
+            let _ = self.write_records(profile_name, &loaded.records);
+            if user != loaded.user {
+                let _ = self.write_user(profile_name, &loaded.user);
+            }
+            match old_last_run {
+                Some(old) => {
+                    let _ = self.write_last_run(profile_name, &old);
+                }
+                None => {
+                    let _ = fs::remove_file(self.last_run_path(profile_name));
+                }
+            }
+            return Err(error);
+        }
+        Ok(report)
     }
 
     pub fn import_public_document_with_backup(

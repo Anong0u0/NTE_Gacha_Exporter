@@ -73,13 +73,11 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                     "duplicate profile name: {canonical_name}"
                 )));
             }
-            let map = load_map(&settings.locale)?;
-            let mut records = migrate_disk_records(
-                read_zip_json::<DiskRecords>(&mut zip, &records_path)?,
-                &map,
-            )?;
-            validate_records_against_map(&records.records, &map)?;
-            canonicalize_records_against_map(&mut records.records, &map);
+            let map = bundled_map(&settings.locale)?;
+            let mut records =
+                migrate_disk_records(read_zip_json::<DiskRecords>(&mut zip, &records_path)?, map)?;
+            validate_records_against_map(&records.records, map)?;
+            canonicalize_records(&mut records.records, map);
             let last_run_path = format!("profiles/{name}/last-run.json");
             let last_run = if files.contains(&last_run_path) {
                 Some(read_zip_json::<DiskLastRun>(&mut zip, &last_run_path)?.report)
@@ -124,7 +122,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
         let mut user_counts = UserMergeCounts::default();
         let completed_at = now_stamp();
         let mut target_names = BTreeMap::new();
-        let map = load_map(&snapshot.settings.locale)?;
+        let map = bundled_map(&snapshot.settings.locale)?;
 
         for (snapshot_name, snapshot_profile) in &snapshot.profiles {
             records_seen += snapshot_profile.records.len() as u64;
@@ -133,12 +131,10 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
             target_names.insert(snapshot_name.clone(), target_name.clone());
             if self.profile_dir(&target_name).exists() {
                 profiles_merged += 1;
-                let mut old_records = self.read_records(&target_name)?;
-                canonicalize_records_against_map(&mut old_records, &map);
-                let mut incoming_records = snapshot_profile.records.clone();
-                canonicalize_records_against_map(&mut incoming_records, &map);
-                let mut merged = old_records;
-                let (inserted, skipped) = merge_record_sets(&mut merged, incoming_records)?;
+                let mut merged = self.read_records(&target_name)?;
+                canonicalize_records(&mut merged, map);
+                let (inserted, skipped) =
+                    merge_record_sets(&mut merged, &snapshot_profile.records)?;
                 records_inserted += inserted;
                 records_skipped += skipped;
                 sort_records(&mut merged);
@@ -150,7 +146,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                     let mut user = self.read_user(&target_name)?;
                     user_counts += restore_user_data(&mut user, backup_user.clone());
                     let backup = (snapshot_profile.records.as_slice(), &backup_user);
-                    user = carry_pulls(backup, &[], (&merged, &user), &map)?;
+                    user = carry_pulls(backup, &[], (&merged, &user), map)?;
                     self.write_user(&target_name, &user)?;
                 }
                 self.touch_profile(&target_name)?;

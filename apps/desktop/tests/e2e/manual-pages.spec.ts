@@ -179,8 +179,8 @@ test.describe("manual records scenario", () => {
     await expect(row(page, "mock-4")).not.toHaveClass(/is-hidden/);
     await expect(toast(page)).toHaveCount(0);
 
-    await row(page, "mock-3").getByRole("button", { name: "取消隱藏 Training Log" }).click();
-    await expect(toast(page)).toContainText("已取消隱藏Training Log");
+    await row(page, "mock-3").getByRole("button", { name: "取消隱藏 道具·Training Log" }).click();
+    await expect(toast(page)).toContainText("已取消隱藏道具·Training Log");
     await expect(row(page, "mock-3")).not.toHaveClass(/is-hidden/);
 
     expect(await actionLabels(row(page, "m3"))).toEqual(["刪除", "修改"]);
@@ -276,7 +276,8 @@ test.describe("manual records scenario", () => {
 
     const noDetail = page.locator(".rarity-share-row.rarity-no-detail");
     await expect(noDetail).toContainText("沒有明細");
-    await expect(noDetail).toContainText("63");
+    // 63 before m2 and 11 missing from the current pity of 12.
+    await expect(noDetail).toContainText("74 [92.5%]");
 
     await partial.click();
     await expect(page.locator('[role="dialog"]')).toBeVisible();

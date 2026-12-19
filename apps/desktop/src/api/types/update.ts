@@ -18,7 +18,7 @@ export type UpdateStatus = {
   rollback_version?: string | null;
 };
 
-export type UpdateChangelogEntry = {
+type UpdateChangelogEntry = {
   version: string;
   release_notes: string;
 };

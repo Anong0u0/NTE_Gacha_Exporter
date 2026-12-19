@@ -319,7 +319,7 @@
   "records.atLeast": "At least {count} pulls; earlier records expired. Click to enter the total",
   "records.pullsUnknown": "Pulls not entered",
   "records.noDetail": "No details",
-  "records.currentPity": "Current pity: 5★ {five}/{hard}, 4★ {four}/10",
+  "records.currentPity": "Current pity: 5★ {five}/{hard}, 4★ {four}/{size}",
   "records.edit": "Edit",
   "records.hide": "Hide",
   "records.unhide": "Unhide",

@@ -116,15 +116,8 @@ pub(super) fn expected_record_id_with_occurrence(
     occurrence: u64,
 ) -> String {
     let pool_id = record["pool_id"].as_str().unwrap_or_default();
-    let roll_points = optional_roll_points(record["roll_points"].as_i64());
-    let roll_label_id = record["roll_label_id"]
-        .as_str()
-        .map(str::to_string)
-        .or_else(|| {
-            record["roll_points"]
-                .as_i64()
-                .and_then(roll_label_id_from_sentinel)
-        });
+    let (roll_points, label) = nte_core::split_roll_points(record["roll_points"].as_i64());
+    let roll_label_id = record["roll_label_id"].as_str().or(label);
     let key = record_semantic_key_from_parts(RecordIdentityInput {
         record_type: record["record_type"].as_str().unwrap_or_else(|| {
             if pool_id.starts_with("ForkLottery_") {
@@ -138,7 +131,7 @@ pub(super) fn expected_record_id_with_occurrence(
         item_id: record["item_id"].as_str().unwrap_or_default(),
         count: record["count"].as_i64(),
         roll_points,
-        roll_label_id: roll_label_id.as_deref(),
+        roll_label_id,
         secondary_item_id: record["secondary_item_id"].as_str(),
         secondary_count: record["secondary_count"].as_i64(),
     });
@@ -147,18 +140,6 @@ pub(super) fn expected_record_id_with_occurrence(
 
 pub(super) fn expected_record_id_for(pool_id: &str, item_id: &str, time: &str) -> String {
     expected_record_id(&record("expected", pool_id, item_id, time))
-}
-
-fn optional_roll_points(value: Option<i64>) -> Option<i64> {
-    value.filter(|value| !matches!(value, 0 | 4_294_967_295))
-}
-
-fn roll_label_id_from_sentinel(value: i64) -> Option<String> {
-    match value {
-        0 => Some("BPUI_LotteryResult_jidianzengli".to_string()),
-        4_294_967_295 => Some("BPUI_LotteryResult_chenmiandi".to_string()),
-        _ => None,
-    }
 }
 
 pub(super) fn write_backup_zip(path: &std::path::Path, files: &[(&str, String)]) {

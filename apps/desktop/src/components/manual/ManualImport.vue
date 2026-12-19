@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, Crown, FileUp, Square, SquareCheck } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { api, type ImportSource, type PoolKind, type TableImportPreview, type UserChange } from "../../api";
@@ -9,7 +8,7 @@ import { focusRecord } from "../../app/recordFocus";
 import { showToast } from "../../app/toast";
 import PullTotal from "./PullTotal.vue";
 import type { ManualStore } from "./manualStore";
-import { diffParts, parseTime, shortName } from "./manualText";
+import { diffParts, shortName } from "./manualText";
 
 type Row = TableImportPreview["rows"][number];
 type Status = Row["status"];
@@ -31,7 +30,6 @@ const STATUS_TEXT = {
 const typed = ref("");
 const source = ref<ImportSource | null>(null);
 const result = ref<TableImportPreview | null>(null);
-const total = ref<{ before: number; after: number } | null>(null);
 const fixes = ref<Record<string, string>>({});
 const shift = ref(0);
 const suggested = ref<number | null>(null);
@@ -63,10 +61,8 @@ async function run() {
   const sent = (sequence += 1);
   const request = { ...source.value, time_shift_hours: shift.value, odd_as_new: oddAsNew.value, fixes: fixes.value };
   let next: TableImportPreview;
-  let sum: typeof total.value;
   try {
     next = await api.tableImportPreview(app.activeProfileName, request, app.locale);
-    sum = next.counts.new ? (await api.userPreview(app.activeProfileName, next.changes, app.locale)).total_pulls : null;
   } catch (error) {
     showToast(app.formatError(error));
     return;
@@ -74,7 +70,6 @@ async function run() {
   if (sent !== sequence) return;
   if (!shift.value) suggested.value = next.suggested_shift_hours;
   result.value = next;
-  total.value = sum;
   if (filter.value !== "all" && !next.counts[filter.value]) filter.value = "all";
 }
 
@@ -121,13 +116,8 @@ async function importData(next: ImportSource) {
 }
 
 async function pickFile() {
-  const path = await open({
-    title: app.t("manual.import.file"),
-    multiple: false,
-    filters: [{ name: FORMATS, extensions: EXTENSIONS }],
-  });
-  if (typeof path !== "string") return;
-  await setSource({ text: "", path });
+  const next = await api.pickImportSource(app.t("manual.import.file"), EXTENSIONS);
+  if (next) await setSource(next);
 }
 
 function again() {
@@ -191,19 +181,11 @@ function itemText(row: Row) {
   const item = props.store.item(row.item_id);
   const count = row.record?.count && row.record.count > 1 ? ` x${row.record.count}` : "";
   const key = row.note && NOTE_TEXT[row.note];
-  return `${item?.name ?? row.item_id}${count}${key ? ` (${app.t(key)})` : ""}`;
+  return `${item?.name ?? row.item_id ?? row.item_text}${count}${key ? ` (${app.t(key)})` : ""}`;
 }
 
 function whenText(row: Row) {
   return row.record?.time ?? (row.record?.pulls ? app.t("manual.import.pullsCell", { n: row.record.pulls }) : row.time_text || "-");
-}
-
-function checkText(row: Row) {
-  if (row.problem) return props.store.problemText(row.problem) || app.t("manual.import.noTime");
-  if (!row.time_text) return app.t("manual.import.noTime");
-  if (!parseTime(row.time_text)) return app.t("manual.import.notDate");
-  const { opened, today } = props.store.catalog.value!;
-  return props.store.problemText({ field: "time", code: "range", min: opened, max: today });
 }
 
 const fixLabel = computed(() => app.t("manual.import.fixTo", { name: "\u0000" }).split("\u0000"));
@@ -252,7 +234,7 @@ const fixLabel = computed(() => app.t("manual.import.fixTo", { name: "\u0000" })
         <span>{{ app.t("manual.import.oddAsNew") }}</span>
       </button>
       <span class="grow"></span>
-      <PullTotal v-if="total" :before="total.before" :after="total.after" />
+      <PullTotal v-if="result.total_pulls" :before="result.total_pulls.before" :after="result.total_pulls.after" />
     </div>
     <div class="record-table manual-rows" data-agent-id="manual-import-rows">
       <div class="record-header">
@@ -261,8 +243,11 @@ const fixLabel = computed(() => app.t("manual.import.fixTo", { name: "\u0000" })
       </div>
       <div v-for="row in rows" :key="row.line" class="record-line" :data-status="row.status" :data-line="row.line">
         <span><span class="derived-chip" :class="`st-${row.status}`">{{ app.t(STATUS_TEXT[row.status]) }}</span></span>
-        <span v-if="row.status === 'check' && row.item_id">
-          <span v-if="whenText(row) !== '-'" class="typo">{{ whenText(row) }}</span><small>{{ checkText(row) }}</small>
+        <span v-if="row.problem">
+          <span v-if="whenText(row) !== '-'" class="typo">{{ whenText(row) }}</span>
+          <small v-if="row.problem.code === 'required'">{{ app.t("manual.import.noTime") }}</small>
+          <small v-else-if="row.problem.field === 'time' && row.problem.code === 'format'">{{ app.t("manual.import.notDate") }}</small>
+          <small v-else>{{ store.problemText(row.problem) }}</small>
         </span>
         <span v-else>{{ whenText(row) }}</span>
         <span>{{ poolText(row) }}</span>
@@ -270,7 +255,7 @@ const fixLabel = computed(() => app.t("manual.import.fixTo", { name: "\u0000" })
           <span>{{ itemText(row) }}</span>
           <button type="button" class="ghost" data-skip @click="skip(row)">{{ app.t("manual.import.skip") }}</button>
         </span>
-        <span v-else-if="row.item_id">{{ itemText(row) }}</span>
+        <span v-else-if="row.item_id || row.note">{{ itemText(row) }}</span>
         <span v-else class="manual-fixes">
           <span class="typo">
             <template v-if="row.suggestions.length">

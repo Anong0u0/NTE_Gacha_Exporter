@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
 
-use super::problems::opened_date;
-use crate::timeline::{POOL_KINDS, game_from, pool_hard_pity, user_occurrences};
+use super::problems::{accepts_item, opened_date};
+use crate::rules::{TEN_PULL_SIZE, accepts_roll_points};
+use crate::timeline::{
+    POOL_KINDS, game_from, hit_rarity_for_pity, pool_hard_pity, user_occurrences,
+};
 use crate::{
     GuiError, ItemKind, MapData, PoolKind, ProfileData, UserCatalog, UserCatalogItem,
-    UserCatalogOccurrence, UserCatalogPool, load_map,
+    UserCatalogOccurrence, UserCatalogPool, bundled_map,
 };
 
 const SEARCH_LOCALES: [&str; 5] = ["zh-Hant", "zh-Hans", "zh-CN", "en", "ja"];
@@ -44,18 +47,15 @@ pub fn user_catalog(data: ProfileData<'_>, map: &MapData) -> Result<UserCatalog,
         .collect::<BTreeSet<_>>();
     let search_maps = SEARCH_LOCALES
         .into_iter()
-        .map(load_map)
+        .map(bundled_map)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(UserCatalog {
         today: data.today.to_string(),
         opened,
         pools: POOL_KINDS
             .into_iter()
-            .map(|pool_kind| UserCatalogPool {
-                pool_kind,
-                hard_pity: pool_hard_pity(map, pool_kind),
-                game_from: starts.get(&pool_kind).cloned(),
-                standard_five: standard_five(map, pool_kind, &rate_up),
+            .map(|pool_kind| {
+                catalog_pool(map, pool_kind, starts.get(&pool_kind).cloned(), &rate_up)
             })
             .collect(),
         occurrences: occurrences
@@ -80,7 +80,7 @@ pub fn user_catalog(data: ProfileData<'_>, map: &MapData) -> Result<UserCatalog,
                 item_id: item_id.clone(),
                 name: item.name.clone(),
                 search: std::iter::once(map)
-                    .chain(search_maps.iter())
+                    .chain(search_maps.iter().copied())
                     .filter_map(|locale| locale.items.get(item_id))
                     .map(|item| normalize_item_name(&item.name))
                     .filter(|name| !name.is_empty())
@@ -96,18 +96,43 @@ pub fn user_catalog(data: ProfileData<'_>, map: &MapData) -> Result<UserCatalog,
     })
 }
 
-fn standard_five(map: &MapData, pool_kind: PoolKind, rate_up: &BTreeSet<&str>) -> Vec<String> {
-    let kind = match pool_kind {
-        PoolKind::ForkLottery => ItemKind::Fork,
-        PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => ItemKind::Character,
+fn catalog_pool(
+    map: &MapData,
+    pool_kind: PoolKind,
+    game_from: Option<String>,
+    rate_up: &BTreeSet<&str>,
+) -> UserCatalogPool {
+    let mut pool = UserCatalogPool {
+        pool_kind,
+        hard_pity: pool_hard_pity(map, pool_kind),
+        ten_pull_size: TEN_PULL_SIZE,
+        accepts_roll_points: accepts_roll_points(pool_kind),
+        game_from,
+        five_star_items: Vec::new(),
+        standard_five: Vec::new(),
+        four_star_items: Vec::new(),
+        three_star_items: Vec::new(),
+        other_items: Vec::new(),
     };
-    map.items
-        .iter()
-        .filter(|(item_id, item)| {
-            item.rarity == 5
-                && map.item_kind(item_id) == kind
-                && !rate_up.contains(item_id.as_str())
-        })
-        .map(|(item_id, _)| item_id.clone())
-        .collect()
+    for (id, item) in &map.items {
+        let kind = map.item_kind(id);
+        if !accepts_item(pool_kind, kind) {
+            continue;
+        }
+        if hit_rarity_for_pity(map, id, pool_kind) == Some(5) {
+            pool.five_star_items.push(id.clone());
+            if !rate_up.contains(id.as_str()) {
+                pool.standard_five.push(id.clone());
+            }
+        } else if matches!(kind, ItemKind::Character | ItemKind::Fork) {
+            match item.rarity {
+                4 => pool.four_star_items.push(id.clone()),
+                3 => pool.three_star_items.push(id.clone()),
+                _ => {}
+            }
+        } else if kind != ItemKind::Unknown {
+            pool.other_items.push(id.clone());
+        }
+    }
+    pool
 }

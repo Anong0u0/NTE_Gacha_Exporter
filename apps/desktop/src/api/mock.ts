@@ -5,26 +5,20 @@ import type {
   CaptureStartOptions,
   CaptureStatus,
   AutoPageStatus,
-  DashboardSelection,
   DiagnosticStatus,
   DiagnosticMode,
-  ImportSource,
-  PoolKind,
-  RecordFilter,
+  ImportReport,
   SettingsPatch,
   UpdatePackage,
 } from "./types";
-import { mockOverview, mockPoolKindDetail, mockReport, mockSelectionDetail } from "./mock/analysis";
-import { mockRecordPage, mockRecordPosition } from "./mock/timeline";
-import { mockUserApi } from "./mock/user";
-import {
-  mockCaptureSessions,
-  mockFilterOptionsForScenario,
-  mockProfile,
-  mockScenario,
-  mockRecordsForScenario,
-} from "./mock-data";
+import { invokeBrowser, pickBrowserFile, scenario } from "./browser";
+import { recordsApi } from "./records";
 
+const mockProfile = { name: "default", created_at: "0", updated_at: "0", active: true };
+const mockCaptureSessions = new Map<
+  string,
+  { profileName: string; locale: string; polls: number; stopped: boolean; mode: CaptureMode; options?: CaptureStartOptions }
+>();
 const MOCK_APP_VERSION = __NTE_APP_VERSION__;
 const mockProfiles = [{ ...mockProfile }];
 let mockActiveProfileName = mockProfile.name;
@@ -83,8 +77,23 @@ function mockWindDivertStatus() {
   };
 }
 
+function invokeRecords<T>(command: string, args: Record<string, unknown>) {
+  const { profileName, locale, ...params } = args;
+  const profile = mockProfiles.find((item) => item.name === profileName);
+  if (!profile) throw new Error(`profile not found: ${profileName}`);
+  return invokeBrowser<T>(command, {
+    ...params, locale: locale ?? mockLocale, profile: { ...profile, active: profileName === mockActiveProfileName },
+  });
+}
+
 export const mockApi: AppApi = {
-  ...mockUserApi,
+  ...recordsApi(invokeRecords),
+  async pickImportSource(_title, extensions) {
+    const bytes = await pickBrowserFile(extensions);
+    if (bytes === null) return null;
+    const text = await invokeRecords<string>("decode_text", { profileName: mockActiveProfileName, bytes });
+    return { text, path: null };
+  },
   async getSettings() {
     return mockSettings();
   },
@@ -119,55 +128,21 @@ export const mockApi: AppApi = {
     const profile = mockProfiles.find((item) => item.name === oldName);
     if (!profile) throw new Error(`profile not found: ${oldName}`);
     if (oldName === newName) return { ...profile, active: profile.name === mockActiveProfileName };
-    profile.name = validateMockProfileName(newName);
+    const name = validateMockProfileName(newName);
+    await invokeRecords("rename_profile", { profileName: oldName, newName: name });
+    profile.name = name;
     profile.updated_at = "0";
-    if (mockActiveProfileName === oldName) mockActiveProfileName = newName;
+    if (mockActiveProfileName === oldName) mockActiveProfileName = name;
     return { ...profile, active: profile.name === mockActiveProfileName };
   },
   async deleteProfile(profileName: string) {
     const index = mockProfiles.findIndex((profile) => profile.name === profileName);
     if (index < 0) throw new Error(`profile not found: ${profileName}`);
     if (mockProfiles.length <= 1) throw new Error("cannot delete the last profile");
+    await invokeRecords("delete_profile", { profileName });
     mockProfiles.splice(index, 1);
     if (mockActiveProfileName === profileName) mockActiveProfileName = mockProfiles[0].name;
     return mockSettings();
-  },
-  async importData(profileName: string, source: ImportSource) {
-    const json = /^\s*\{/.test(source.text) || /\.json$/i.test(source.path ?? "");
-    const jsonl = /\.jsonl$/i.test(source.path ?? "");
-    return json || jsonl ? mockReport(profileName, jsonl ? "raw_jsonl" : "public_json", source.path ?? "") : null;
-  },
-  async profileAnalysisView(_profileName: string, selection: DashboardSelection, recordFilter: RecordFilter, locale?: string) {
-    return {
-      overview: await mockOverview(locale),
-      selected_detail: mockSelectionDetail(selection, locale),
-      record_filter_options: mockFilterOptionsForScenario(),
-      record_page: mockRecordPage(recordFilter, locale),
-    };
-  },
-  async dashboardOverview(_profileName: string, locale?: string) {
-    return mockOverview(locale);
-  },
-  async poolKindDetail(_profileName: string, poolKind: PoolKind, locale?: string) {
-    return mockPoolKindDetail(poolKind, locale);
-  },
-  async dashboardSelectionDetail(_profileName: string, selection: DashboardSelection, locale?: string) {
-    return mockSelectionDetail(selection, locale);
-  },
-  async dashboardScopeDetail(_profileName: string, selection: DashboardSelection, locale?: string) {
-    return mockSelectionDetail(selection, locale);
-  },
-  async listRecords(_profileName: string, filter: RecordFilter, locale?: string) {
-    return mockRecordPage(filter, locale);
-  },
-  async recordPage(_profileName: string, filter: RecordFilter, locale?: string) {
-    return mockRecordPage(filter, locale);
-  },
-  async recordPosition(_profileName: string, filter: RecordFilter, recordId: string, locale?: string) {
-    return mockRecordPosition(filter, recordId, locale);
-  },
-  async recordFilterOptions() {
-    return mockFilterOptionsForScenario();
   },
   async exportPublicJson() {
     return undefined;
@@ -179,7 +154,7 @@ export const mockApi: AppApi = {
     return {
       path: path ?? "data/backups/backup-mock.zip",
       profile_count: 1,
-      record_count: mockRecordsForScenario().length,
+      record_count: (await mockApi.recordPage(mockActiveProfileName, { limit: 0 })).total,
       manual_count: 0,
       created_at: String(Date.now()),
     };
@@ -190,7 +165,7 @@ export const mockApi: AppApi = {
       profiles_seen: 1,
       profiles_created: 0,
       profiles_merged: 1,
-      records_seen: mockRecordsForScenario().length,
+      records_seen: (await mockApi.recordPage(mockActiveProfileName, { limit: 0 })).total,
       records_inserted: 1,
       records_skipped: 1,
       manual_added: 1,
@@ -317,7 +292,27 @@ export const mockApi: AppApi = {
 };
 
 
-function mockCaptureStatus(sessionId: string): CaptureStatus {
+async function captureRecords(profileName: string, locale: string) {
+  const page = await mockApi.recordPage(profileName, { origins: ["game", "edited"], limit: 5 }, locale);
+  return page.rows.flatMap((row) => row.kind === "record" ? [row.record] : []);
+}
+
+function mockReport(profileName: string, sourceKind: string, sourcePath: string, recordCount: number): ImportReport {
+  return {
+    profile_name: profileName,
+    source_kind: sourceKind,
+    source_path: sourcePath,
+    records_seen: recordCount,
+    records_inserted: recordCount,
+    records_skipped: 0,
+    manual_added: 0,
+    manual_replaced: 0,
+    user_entries_added: 0,
+    completed_at: String(Date.now()),
+  };
+}
+
+async function mockCaptureStatus(sessionId: string): Promise<CaptureStatus> {
   const session = mockCaptureSessions.get(sessionId);
   if (session && shouldMockCaptureStalled(session)) {
     return mockCaptureStalledStatus(sessionId, session);
@@ -330,7 +325,7 @@ function mockCaptureStatus(sessionId: string): CaptureStatus {
   const locale = session?.locale ?? mockLocale;
   const mode = session?.mode ?? "live_only";
   const rawPath = "data/runs/raw-mock.jsonl";
-  const records = mockRecordsForScenario();
+  const records = await captureRecords(profileName, locale);
   const recordsCount = completed ? records.length : Math.min(2, Math.max(0, session?.polls ?? 0));
   return {
     session_id: sessionId,
@@ -356,7 +351,7 @@ function mockCaptureStatus(sessionId: string): CaptureStatus {
     auto_page: mockAutoPageStatus(mode, session?.polls ?? 0, completed),
     raw_path: rawPath,
     error: null,
-    import_report: completed ? mockReport(profileName, mockCaptureSourceKind(mode), rawPath) : null,
+    import_report: completed ? mockReport(profileName, mockCaptureSourceKind(mode), rawPath, records.length) : null,
   };
 }
 
@@ -401,23 +396,23 @@ function mockAutoPageStatus(
 }
 
 function shouldMockCaptureStalled(session: { mode: CaptureMode; options?: CaptureStartOptions }) {
-  return mockScenario() === "capture-stalled"
+  return scenario === "capture-stalled"
     && session.mode !== "live_only"
     && (session.options?.page_record_min_wait_ms ?? 300) < 500;
 }
 
 function shouldMockCapturePartial(session: { mode: CaptureMode; options?: CaptureStartOptions }) {
-  return mockScenario() === "capture-partial"
+  return scenario === "capture-partial"
     && session.mode !== "live_only"
     && (session.options?.page_record_min_wait_ms ?? 300) < 500;
 }
 
-function mockCapturePartialStatus(
+async function mockCapturePartialStatus(
   sessionId: string,
   session: { profileName: string; locale: string; stopped: boolean; mode: CaptureMode },
-): CaptureStatus {
+): Promise<CaptureStatus> {
   const rawPath = "data/runs/raw-mock-partial.jsonl";
-  const records = mockRecordsForScenario();
+  const records = await captureRecords(session.profileName, session.locale);
   const partial = session.stopped;
   const fullUpdate = session.mode === "auto_page_full";
   const completedPools = fullUpdate ? ["limited", "standard", "fork"] : ["limited", "standard"];
@@ -429,7 +424,7 @@ function mockCapturePartialStatus(
     ? { limited: 2, standard: 1, fork: 2 }
     : { limited: 2, standard: 1 };
   const report = {
-    ...mockReport(session.profileName, mockCaptureSourceKind(session.mode), rawPath),
+    ...mockReport(session.profileName, mockCaptureSourceKind(session.mode), rawPath, records.length),
     records_seen: 155,
     records_inserted: 5,
     records_skipped: 150,

@@ -31,7 +31,7 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
     :data-row-id="currentPity.id"
     :data-pool-kind="currentPity.pool_kind"
   >
-    <span>{{ poolPrefix }}{{ app.t("records.currentPity", { five: currentPity.five, hard: currentPity.hard_pity, four: currentPity.four ?? "-" }) }}</span>
+    <span>{{ poolPrefix }}{{ app.t("records.currentPity", { five: currentPity.five, hard: currentPity.hard_pity, four: currentPity.four ?? "-", size: currentPity.ten_pull_size }) }}</span>
     <button
       type="button"
       class="origin-mark"

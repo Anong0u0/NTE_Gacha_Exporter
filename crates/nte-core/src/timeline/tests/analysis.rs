@@ -39,6 +39,8 @@ fn hidden_five_stars_leave_the_wall() {
         })
         .collect::<Vec<_>>();
     assert_eq!(wall, [("k5", 3, 3), ("k1", 1, 1)]);
+    assert!(detail.five_star_wall.all.cost.is_none());
+    assert_eq!(detail.five_star_wall.all.actual[0].distance, 3);
     let latest = detail
         .summary
         .latest_5star_any
@@ -75,6 +77,66 @@ fn focused_distance_carries_the_least_known_state_it_spans() {
             ("f3", Some(3), Some(PityState::AtLeast)),
             ("f1", None, None),
         ]
+    );
+    let cost = detail.five_star_wall.focused.cost.unwrap();
+    assert_eq!(cost.len(), 1);
+    assert_eq!(cost[0].hits, [0, 1]);
+    assert_eq!(cost[0].state, PityState::AtLeast);
+    assert_eq!(cost[0].distance, 10);
+    assert_eq!(detail.five_star_wall.all.cost.unwrap()[0].hits, [0, 1, 2]);
+}
+
+#[test]
+fn ten_pull_cost_splits_at_the_previous_banner_boundary_once() {
+    let records = (1..=13)
+        .map(|i| {
+            let id = format!("f{i}");
+            if i <= 10 {
+                game(
+                    &id,
+                    "ForkLottery_Nanali",
+                    "fork_dustbin",
+                    &format!("2026-05-03 10:00:{i:02}"),
+                )
+            } else {
+                fork(&id, "fork_Rose", &format!("2026-06-03 10:00:{i:02}"))
+            }
+        })
+        .collect::<Vec<_>>();
+    let user = UserData::default();
+    let map = map();
+    let occurrence_id = build(&records, &user).records[10]
+        .derived
+        .banner_occurrence_id
+        .clone()
+        .unwrap();
+    let detail = crate::dashboard_selection_detail(
+        data(&records, &user),
+        &map,
+        &crate::DashboardSelection::BannerOccurrence {
+            pool_kind: PoolKind::ForkLottery,
+            occurrence_id,
+        },
+    )
+    .unwrap();
+    let wall = detail.five_star_wall.all;
+    assert_eq!(
+        wall.actual[2].split,
+        Some(crate::BannerPullSplit {
+            current: 1,
+            other: 10
+        })
+    );
+    let cost = wall.cost.unwrap();
+    assert_eq!(cost.len(), 1);
+    assert_eq!(cost[0].hits, [0, 1, 2]);
+    assert_eq!(cost[0].distance, 20);
+    assert_eq!(
+        cost[0].split,
+        Some(crate::BannerPullSplit {
+            current: 10,
+            other: 10
+        })
     );
 }
 

@@ -179,18 +179,6 @@ pub fn row_public_time(row: &ParsedRow) -> Option<String> {
     public_time(row.time.as_deref())
 }
 
-fn roll_label_id(value: u32) -> Option<&'static str> {
-    match value {
-        0 => Some("BPUI_LotteryResult_jidianzengli"),
-        0xffffffff => Some("BPUI_LotteryResult_chenmiandi"),
-        _ => None,
-    }
-}
-
-fn roll_points_value(value: u32) -> Option<u32> {
-    roll_label_id(value).is_none().then_some(value)
-}
-
 fn segment_index(page_index: u32, query_high: bool) -> Result<u32, ParseError> {
     if query_high {
         Ok(page_index.saturating_mul(2))
