@@ -7,6 +7,7 @@ import type {
   RateUpResult,
   RecordFilter,
   RecordFilterOptions,
+  RecordOrigin,
   RollBucket,
   SortDirection,
   ForkResultMark,
@@ -21,6 +22,7 @@ import {
   rateUpResultOptions,
   readRecordViewPrefs,
   recordColumnGridTracks,
+  recordOriginOptions,
   recordColumnIds,
   recordPageSizes,
   recordPrefsKey,
@@ -32,6 +34,7 @@ import {
 } from "./recordPrefs";
 import {
   formatForkResultMark,
+  formatOrigin,
   bannerTitle,
   formatPityBadgeValue,
   formatResult,
@@ -60,6 +63,7 @@ export function createRecordState(deps: RecordStateDeps) {
   const itemKinds = ref<ItemKind[]>([]);
   const forkResultMarks = ref<ForkResultMark[]>([]);
   const forkPityBadges = ref<PityBadge[]>([]);
+  const origins = ref<RecordOrigin[]>([]);
   const dateFrom = ref("");
   const dateTo = ref("");
   const search = ref("");
@@ -95,6 +99,7 @@ export function createRecordState(deps: RecordStateDeps) {
       itemKinds.value.length > 0,
       forkResultMarks.value.length > 0,
       forkPityBadges.value.length > 0,
+      origins.value.length > 0,
       Boolean(dateFrom.value),
       Boolean(dateTo.value),
       Boolean(search.value.trim()),
@@ -149,6 +154,12 @@ export function createRecordState(deps: RecordStateDeps) {
       meta: String(itemKind.count),
     })),
   );
+  const originOptions = computed(() =>
+    recordOriginOptions.map((origin) => ({
+      value: origin,
+      label: formatOrigin(origin, deps.t),
+    })),
+  );
   const showForkRecordFilters = computed(() => recordPoolKind.value === "all" || recordPoolKind.value === "fork_lottery");
   const forkResultMarkSelectOptions = computed(() =>
     forkResultMarkOptions.map((mark) => ({
@@ -189,6 +200,7 @@ export function createRecordState(deps: RecordStateDeps) {
       itemKinds: [...itemKinds.value],
       forkResultMarks: [...forkResultMarks.value],
       forkPityBadges: [...forkPityBadges.value],
+      origins: [...origins.value],
       dateFrom: dateFrom.value,
       dateTo: dateTo.value,
       search: search.value,
@@ -248,6 +260,7 @@ export function createRecordState(deps: RecordStateDeps) {
       itemKinds.value = [...prefs.itemKinds];
       forkResultMarks.value = [...prefs.forkResultMarks];
       forkPityBadges.value = [...prefs.forkPityBadges];
+      origins.value = [...prefs.origins];
       dateFrom.value = prefs.dateFrom;
       dateTo.value = prefs.dateTo;
       search.value = prefs.search;
@@ -276,6 +289,7 @@ export function createRecordState(deps: RecordStateDeps) {
     rateUpResults.value = rateUpResults.value.filter((result) => rateUpResultOptions.includes(result));
     rollBuckets.value = rollBuckets.value.filter((bucket) => availableRollBuckets.has(bucket));
     itemKinds.value = itemKinds.value.filter((itemKind) => availableItemKinds.has(itemKind));
+    origins.value = origins.value.filter((origin) => recordOriginOptions.includes(origin));
     if (recordPoolKind.value === "monopoly_limited" || recordPoolKind.value === "monopoly_standard") {
       forkResultMarks.value = [];
       forkPityBadges.value = [];
@@ -358,6 +372,7 @@ export function createRecordState(deps: RecordStateDeps) {
       item_kinds: itemKinds.value,
       fork_result_marks: forkResultMarks.value,
       fork_pity_badges: forkPityBadges.value,
+      origins: origins.value,
       date_from: dateFrom.value || null,
       date_to: dateTo.value || null,
       search: search.value || null,
@@ -371,20 +386,25 @@ export function createRecordState(deps: RecordStateDeps) {
     return JSON.stringify(filter);
   }
 
+  function clearRecordConditions() {
+    recordBannerIds.value = [];
+    itemRarities.value = [];
+    focusedRarities.value = [];
+    rateUpResults.value = [];
+    rollBuckets.value = [];
+    itemKinds.value = [];
+    forkResultMarks.value = [];
+    forkPityBadges.value = [];
+    origins.value = [];
+    dateFrom.value = "";
+    dateTo.value = "";
+    search.value = "";
+  }
+
   function resetRecordFilters(loadRecords: () => void) {
     withApplyingRecordPrefs(() => {
       recordPoolKind.value = "all";
-      recordBannerIds.value = [];
-      itemRarities.value = [];
-      focusedRarities.value = [];
-      rateUpResults.value = [];
-      rollBuckets.value = [];
-      itemKinds.value = [];
-      forkResultMarks.value = [];
-      forkPityBadges.value = [];
-      dateFrom.value = "";
-      dateTo.value = "";
-      search.value = "";
+      clearRecordConditions();
       pageIndex.value = 0;
     });
     saveRecordViewPrefs();
@@ -449,6 +469,7 @@ export function createRecordState(deps: RecordStateDeps) {
       itemKinds,
       forkResultMarks,
       forkPityBadges,
+      origins,
       dateFrom,
       dateTo,
       search,
@@ -472,6 +493,7 @@ export function createRecordState(deps: RecordStateDeps) {
       rateUpResultSelectOptions,
       rollBucketOptions,
       itemKindOptions,
+      originOptions,
       showForkRecordFilters,
       forkResultMarkSelectOptions,
       forkPityBadgeSelectOptions,
@@ -499,6 +521,7 @@ export function createRecordState(deps: RecordStateDeps) {
       applyRecordViewPrefs,
       normalizeRecordFilterSelection,
       withApplyingRecordPrefs,
+      clearRecordConditions,
       normalizeAfterFilterWatch,
       resetPageAfterFilterWatch,
       shouldSkipFilterWatch,

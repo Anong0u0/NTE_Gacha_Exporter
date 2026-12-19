@@ -58,8 +58,8 @@ fn records_list_filters_by_fork_pity_badges() {
 
     assert_eq!(
         up_and_four
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.derived.pity_badge.clone())
             .collect::<Vec<_>>(),
         vec![
@@ -69,7 +69,7 @@ fn records_list_filters_by_fork_pity_badges() {
     );
     assert_eq!(five.total, 1);
     assert_eq!(
-        five.records[0].derived.pity_badge.clone(),
+        five.records()[0].derived.pity_badge.clone(),
         Some(PityBadge::ForkFiveStarGuarantee)
     );
 }
@@ -113,8 +113,8 @@ fn records_list_accepts_frontend_fork_pity_badge_filter_values() {
         "fork_4star_guarantee"
     );
     assert_eq!(
-        list.records
-            .iter()
+        list.records()
+            .into_iter()
             .map(|record| record.derived.pity_badge.clone())
             .collect::<Vec<_>>(),
         vec![
@@ -179,22 +179,22 @@ fn records_list_exposes_global_pull_no_and_filters_three_star_hits() {
 
     assert_eq!(
         chronological
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.derived.global_pull_no)
             .collect::<Vec<_>>(),
         vec![Some(1), None, Some(2)]
     );
     assert_eq!(
-        chronological.records[1].roll_label_id.as_deref(),
+        chronological.records()[1].roll_label_id.as_deref(),
         Some("BPUI_LotteryResult_jidianzengli")
     );
-    assert!(!chronological.records[1].derived.counts_as_pull);
+    assert!(!chronological.records()[1].derived.counts_as_pull);
     assert_eq!(three_star.total, 2);
-    assert_eq!(three_star.records[0].item_id, "fork_dustbin");
-    assert_eq!(three_star.records[0].derived.hit_rarity, Some(3));
-    assert_eq!(three_star.records[1].item_id, "fork_Rose");
-    assert_eq!(three_star.records[1].derived.hit_rarity, Some(5));
+    assert_eq!(three_star.records()[0].item_id, "fork_dustbin");
+    assert_eq!(three_star.records()[0].derived.hit_rarity, Some(3));
+    assert_eq!(three_star.records()[1].item_id, "fork_Rose");
+    assert_eq!(three_star.records()[1].derived.hit_rarity, Some(5));
 }
 
 pub(super) fn push_fork_dustbin_records(

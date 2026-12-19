@@ -1,0 +1,249 @@
+use super::*;
+use crate::{RecordFilter, RecordRow, SortDirection, list_records, record_position};
+
+fn data<'a>(records: &'a [InternalRecord], user: &'a UserData) -> ProfileData<'a> {
+    ProfileData {
+        records,
+        user,
+        today: TODAY,
+    }
+}
+
+fn map() -> MapData {
+    load_map("zh-Hant").expect("map should load")
+}
+
+#[test]
+fn hidden_five_stars_leave_the_wall() {
+    let records = [
+        limited("k1", "1010", "2026-05-01 10:00:00"),
+        limited("k2", "fork_dustbin", "2026-05-02 10:00:00"),
+        limited("k3", "1052", "2026-05-03 10:00:00"),
+        limited("k4", "fork_dustbin", "2026-05-04 10:00:00"),
+        limited("k5", "1004", "2026-05-05 10:00:00"),
+    ];
+    let user = UserData {
+        hidden: ["k3".to_string()].into(),
+        ..UserData::default()
+    };
+
+    let detail = pool_kind_detail(data(&records, &user), &map(), PoolKind::MonopolyLimited)
+        .expect("detail should build");
+
+    let wall = detail
+        .five_star_wall_history
+        .iter()
+        .map(|hit| {
+            let id = hit.record.record_id.as_str();
+            (id, hit.five_star_distance, hit.pity_distance)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(wall, [("k5", 3, 3), ("k1", 1, 1)]);
+    let latest = detail
+        .summary
+        .latest_5star_any
+        .expect("k5 is the latest 5★");
+    assert_eq!(latest.record_id, "k5");
+}
+
+#[test]
+fn focused_distance_carries_the_least_known_state_it_spans() {
+    let records = [
+        fork("f1", "fork_Arachne", "2026-06-01 10:00:00"),
+        fork("f2", "fork_dustbin", "2026-06-02 10:00:00"),
+        fork("f3", "fork_Rose", "2026-06-03 10:00:00"),
+        fork("f4", "fork_dustbin", "2026-06-04 10:00:00"),
+        fork("f5", "fork_Rose", "2026-06-05 10:00:00"),
+    ];
+    let user = UserData::default();
+
+    let detail = pool_kind_detail(data(&records, &user), &map(), PoolKind::ForkLottery)
+        .expect("detail should build");
+
+    let focused = detail
+        .five_star_wall_history
+        .iter()
+        .map(|hit| {
+            let id = hit.record.record_id.as_str();
+            (id, hit.focused_distance, hit.focused_state)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        focused,
+        [
+            ("f5", Some(2), Some(PityState::Exact)),
+            ("f3", Some(3), Some(PityState::AtLeast)),
+            ("f1", None, None),
+        ]
+    );
+}
+
+#[test]
+fn a_date_filter_keeps_date_only_records_of_that_day() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        limited("g2", "fork_dustbin", "2026-05-09 10:00:00"),
+    ];
+    let pool = PoolKind::MonopolyLimited;
+    let user = user_with(vec![
+        manual("m1", pool, "fork_dustbin", Some("2026-05-08")),
+        with_pulls(manual("m2", pool, "1003", Some("2026-05-08")), 10),
+    ]);
+    let filter = RecordFilter {
+        date_from: Some("2026-05-08".to_string()),
+        date_to: Some("2026-05-08".to_string()),
+        ..RecordFilter::default()
+    };
+
+    let list = list_records(data(&records, &user), &map(), &filter).expect("list should build");
+
+    let rows = list
+        .rows
+        .iter()
+        .map(|row| match row {
+            RecordRow::Record { record } => record.record_id.clone(),
+            RecordRow::NoDetail(row) => row.id.clone(),
+            RecordRow::CurrentPity(row) => row.id.clone(),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(rows, ["m2", "m1", "gap:m2"]);
+}
+
+#[test]
+fn current_pity_rows_appear_only_where_the_user_set_one() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        fork("f1", "fork_dustbin", "2026-06-01 10:00:00"),
+    ];
+    let current = |user: &UserData| {
+        list_records(data(&records, user), &map(), &RecordFilter::default())
+            .expect("list should build")
+            .rows
+            .into_iter()
+            .filter_map(|row| match row {
+                RecordRow::CurrentPity(row) => Some(row.id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let set = UserData {
+        current_pity: [(
+            PoolKind::ForkLottery,
+            CurrentPity {
+                five: 5,
+                four: None,
+            },
+        )]
+        .into(),
+        ..UserData::default()
+    };
+
+    assert!(current(&UserData::default()).is_empty());
+    assert_eq!(current(&set), ["current:fork_lottery"]);
+}
+
+#[test]
+fn record_position_counts_record_rows_of_the_filtered_list() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        limited("g2", "fork_dustbin", "2026-05-02 10:00:00"),
+        limited("g3", "fork_dustbin", "2026-05-03 10:00:00"),
+        fork("f1", "fork_dustbin", "2026-06-01 10:00:00"),
+    ];
+    let user = UserData::default();
+    let position = |filter: RecordFilter, id: &str| {
+        let filter = RecordFilter {
+            offset: Some(2),
+            limit: Some(1),
+            ..filter
+        };
+        record_position(data(&records, &user), &map(), &filter, id).expect("position")
+    };
+    let limited_only = RecordFilter {
+        pool_kind: Some(PoolKind::MonopolyLimited),
+        ..RecordFilter::default()
+    };
+
+    assert_eq!(position(RecordFilter::default(), "g2"), Some(2));
+    assert_eq!(position(limited_only.clone(), "g2"), Some(1));
+    let ascending = RecordFilter {
+        sort_direction: Some(SortDirection::Asc),
+        ..limited_only.clone()
+    };
+    assert_eq!(position(ascending, "g3"), Some(2));
+    assert_eq!(position(limited_only, "f1"), None);
+}
+
+#[test]
+fn date_only_five_stars_of_an_import_batch_keep_their_day_order() {
+    let records = [limited("g1", "fork_dustbin", "2026-05-02 10:00:00")];
+    let pool = PoolKind::MonopolyLimited;
+    let order = |batch: Option<&str>| {
+        let record = ManualRecord {
+            batch: batch.map(str::to_string),
+            ..manual("m1", pool, "1010", Some("2026-05-02"))
+        };
+        ids(&build(&records, &user_with(vec![record])), pool)
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(order(None), ["g1", "m1"]);
+    assert_eq!(order(Some("b1")), ["m1", "g1"]);
+}
+
+#[test]
+fn record_position_places_no_detail_and_current_rows_on_their_page() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        limited("g2", "fork_dustbin", "2026-05-09 10:00:00"),
+    ];
+    let pool = PoolKind::MonopolyLimited;
+    let user = UserData {
+        current_pity: [(
+            pool,
+            CurrentPity {
+                five: 5,
+                four: None,
+            },
+        )]
+        .into(),
+        ..user_with(vec![
+            manual("m1", pool, "fork_dustbin", Some("2026-05-08")),
+            with_pulls(manual("m2", pool, "1003", Some("2026-05-08")), 10),
+        ])
+    };
+    let position = |sort_direction, pool_kind, id: &str| {
+        let filter = RecordFilter {
+            sort_direction: Some(sort_direction),
+            pool_kind,
+            ..RecordFilter::default()
+        };
+        record_position(data(&records, &user), &map(), &filter, id).expect("position")
+    };
+    let rows = list_records(data(&records, &user), &map(), &RecordFilter::default())
+        .expect("list should build")
+        .rows
+        .iter()
+        .map(|row| match row {
+            RecordRow::Record { record } => record.record_id.clone(),
+            RecordRow::NoDetail(row) => row.id.clone(),
+            RecordRow::CurrentPity(row) => row.id.clone(),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rows,
+        ["current:monopoly_limited", "g2", "m2", "m1", "gap:m2", "g1"]
+    );
+
+    let desc = SortDirection::Desc;
+    assert_eq!(position(desc, None, "current:monopoly_limited"), Some(0));
+    assert_eq!(position(desc, None, "gap:m2"), Some(2));
+    assert_eq!(
+        position(SortDirection::Asc, None, "current:monopoly_limited"),
+        Some(3)
+    );
+    let fork = Some(PoolKind::ForkLottery);
+    assert_eq!(position(desc, fork, "current:monopoly_limited"), None);
+}

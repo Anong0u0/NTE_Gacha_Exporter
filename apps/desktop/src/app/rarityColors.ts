@@ -5,6 +5,8 @@ const rarityColors = {
   unknown: "#c3cec7",
 } as const;
 
+export const noDetailColor = "#d9e0dd";
+
 export function rarityColor(rarity?: number | null) {
   if (rarity === 5) return rarityColors[5];
   if (rarity === 4) return rarityColors[4];

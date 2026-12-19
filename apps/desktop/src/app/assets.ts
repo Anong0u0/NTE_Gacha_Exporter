@@ -1,19 +1,19 @@
 import type { ComputedRef, Ref } from "vue";
-import { api, type AssetResolveRequest, type BannerSummary, type DashboardSelectionDetail, type DisplayRecord, type ItemRank } from "../api";
+import { api, type AssetResolveRequest, type BannerSummary, type DashboardSelectionDetail, type DisplayRecord, type ItemRank, type RecordRow } from "../api";
 
 type AssetRefEntry = { key: string; kind: string; value: unknown };
 
 type AssetToolsOptions = {
   assetUrlCache: Ref<Record<string, string>>;
   bannerSummaries: ComputedRef<BannerSummary[]>;
-  records: Ref<DisplayRecord[]>;
+  recordRows: Ref<RecordRow[]>;
   detail: Ref<DashboardSelectionDetail | null>;
   errorText: Ref<string>;
   formatError(error: unknown): string;
 };
 
 export function createAssetTools(options: AssetToolsOptions) {
-  const { assetUrlCache, bannerSummaries, records, detail, errorText, formatError } = options;
+  const { assetUrlCache, bannerSummaries, recordRows, detail, errorText, formatError } = options;
 
   function assetRefEntries(assetRefs?: Record<string, unknown> | null, preferredKeys: string[] = []): AssetRefEntry[] {
     if (!assetRefs) return [];
@@ -70,10 +70,6 @@ export function createAssetTools(options: AssetToolsOptions) {
     return Boolean(bannerVisualUrl(banner));
   }
 
-  function recordsHaveAnyVisual() {
-    return records.value.some(hasRecordVisual);
-  }
-
   function collectAssetRequestsFromRefs(assetRefs?: Record<string, unknown> | null) {
     return assetRefEntries(assetRefs).flatMap((entry): AssetResolveRequest[] =>
       typeof entry.value === "string" ? [{ asset_ref: entry.value, kind: entry.kind }] : [],
@@ -91,24 +87,27 @@ export function createAssetTools(options: AssetToolsOptions) {
   function collectVisibleAssetRequests() {
     const requests: AssetResolveRequest[] = [];
     for (const banner of bannerSummaries.value) requests.push(...collectAssetRequestsFromRefs(banner.asset_refs));
-    for (const record of records.value) requests.push(...collectRecordAssetRequests(record));
+    for (const row of recordRows.value) {
+      if (row.kind === "record") requests.push(...collectRecordAssetRequests(row.record));
+      if (row.kind === "no_detail") requests.push(...collectAssetRequestsFromRefs(row.banner_source.asset_refs));
+    }
     for (const hit of detail.value?.five_star_history ?? []) requests.push(...collectRecordAssetRequests(hit.record));
     for (const hit of detail.value?.five_star_wall_history ?? []) requests.push(...collectRecordAssetRequests(hit.record));
     for (const item of detail.value?.item_ranking ?? []) requests.push(...collectAssetRequestsFromRefs(item.item_asset_refs));
+    return requests;
+  }
+
+  async function resolveRequests(requests: AssetResolveRequest[]) {
     const seen = new Set<string>();
-    return requests.filter((request) => {
+    const missing = requests.filter((request) => {
       const key = assetCacheKey(request.asset_ref, request.kind);
       if (seen.has(key) || assetUrlCache.value[key]) return false;
       seen.add(key);
       return true;
     });
-  }
-
-  async function resolveVisibleAssets() {
-    const requests = collectVisibleAssetRequests();
-    if (!requests.length) return;
+    if (!missing.length) return;
     try {
-      const resolved = await api.assetsResolveRefs(requests);
+      const resolved = await api.assetsResolveRefs(missing);
       const next = { ...assetUrlCache.value };
       for (const item of resolved) {
         if (item.url) next[assetCacheKey(item.asset_ref, item.kind)] = item.url;
@@ -119,13 +118,21 @@ export function createAssetTools(options: AssetToolsOptions) {
     }
   }
 
+  function resolveVisibleAssets() {
+    return resolveRequests(collectVisibleAssetRequests());
+  }
+
+  function resolveAssetRefs(assetRefsList: Array<Record<string, unknown> | null | undefined>) {
+    return resolveRequests(assetRefsList.flatMap((assetRefs) => collectAssetRequestsFromRefs(assetRefs)));
+  }
+
   return {
     itemVisualUrl,
     bannerVisualUrl,
     hasRecordVisual,
     hasItemVisual,
     hasBannerVisual,
-    recordsHaveAnyVisual,
     resolveVisibleAssets,
+    resolveAssetRefs,
   };
 }

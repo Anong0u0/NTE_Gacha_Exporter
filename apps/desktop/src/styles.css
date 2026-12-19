@@ -4,4 +4,8 @@
 @import "./styles/overview.css";
 @import "./styles/insights.css";
 @import "./styles/records.css";
+@import "./styles/manual.css";
+@import "./styles/manual-timeline.css";
+@import "./styles/manual-import.css";
+@import "./styles/user-records.css";
 @import "./styles/forms.css";

@@ -1,4 +1,4 @@
-import type { DisplayRecord, ForkResultMark, PityBadge, RollBucket } from "../api";
+import type { DisplayRecord, ForkResultMark, PityBadge, PityView, RecordOrigin, ResolvedBannerOccurrence, RollBucket } from "../api";
 import type { I18nKey } from "./i18n";
 
 type Translator = (key: I18nKey, params?: Record<string, string | number | boolean | null | undefined>) => string;
@@ -24,6 +24,19 @@ export function numberOrDash(value?: number | null) {
 
 export function formatTime(value?: string | null) {
   return value?.replace("T", " ").replace("Z", "") ?? "-";
+}
+
+export function periodDays(occurrence?: Pick<ResolvedBannerOccurrence, "active_from" | "active_until"> | null) {
+  const from = occurrence?.active_from?.slice(0, 10) ?? "";
+  const until = occurrence?.active_until?.slice(0, 10) ?? "";
+  return from || until ? { from, until } : null;
+}
+
+export function formatOrigin(value: RecordOrigin, t: Translator) {
+  if (value === "game") return t("records.originGame");
+  if (value === "manual") return t("records.originManual");
+  if (value === "edited") return t("records.originEdited");
+  return t("records.originHidden");
 }
 
 export function formatQuantityName(name: string, count?: number | null) {
@@ -71,11 +84,8 @@ export function formatRollBucket(value: RollBucket, t: Translator) {
 
 export function bannerTitle(banner: BannerLike | null | undefined, t: Translator) {
   if (isSyntheticLimitedBanner(banner)) return t("banner.unmappedLimited");
-  const title = banner?.title?.trim();
-  const bannerId = banner?.source_id?.trim();
-  const fallback = `${t("common.unknown")} ${t("common.banner").toLowerCase()}`;
-  if (isForkBanner(banner)) return stripForkPrefix(title || bannerId || fallback);
-  return title || bannerId || fallback;
+  const title = banner?.title?.trim() || banner?.source_id?.trim() || "";
+  return (isForkBanner(banner) ? stripForkPrefix(title) : title) || t("banner.unknown");
 }
 
 export function bannerMeta(banner?: BannerLike | null) {
@@ -135,9 +145,17 @@ export function forkWinRate(summary?: { fork_observed_25_75_win_rate?: number | 
   return percent(summary?.fork_observed_25_75_win_rate);
 }
 
+export function pityView({ derived }: DisplayRecord): PityView {
+  return { value: derived.pity_5_after, state: derived.pity_5_state };
+}
+
+export function pityLabel({ value, state }: PityView) {
+  if (state === "unknown") return "?";
+  return state === "at_least" ? `${value}+` : String(value);
+}
+
 export function formatPity(record: DisplayRecord) {
-  if (!record.derived.counts_as_pull) return "-";
-  return String(record.derived.pity_5_after);
+  return record.derived.counts_as_pull ? pityLabel(pityView(record)) : "-";
 }
 
 export function formatTenPullProgress(record: DisplayRecord) {

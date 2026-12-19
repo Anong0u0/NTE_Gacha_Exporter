@@ -12,13 +12,20 @@ use zip::{ZipArchive, ZipWriter, write::FileOptions};
 use nte_core::{compare_records_chronological, parse_public_document};
 use nte_core::{
     BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, GuiError,
-    ImportReport, InternalRecord, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView, RecordFilter,
-    RecordFilterOptions, RecordList, RestoreReport, Settings, SettingsPatch,
+    ImportReport, InternalRecord, ManualRecord, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView,
+    ProfileData, RecordFilter, RecordFilterOptions, RecordList, RestoreReport, Settings,
+    SettingsPatch, TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog,
+    UserChange, UserData, UserMergeCounts, UserPreview,
+};
+use nte_core::{
+    apply_user_change, carry_user_pulls, merge_imported_user_data, preview_table_import,
+    replace_manual_in_game_range, restore_user_data, table_import_context, user_catalog,
+    user_preview,
 };
 use nte_core::{MapData, load_map};
 use nte_core::{
     dashboard_overview, dashboard_selection_detail, list_records, pool_kind_detail,
-    profile_analysis_view, record_filter_options,
+    profile_analysis_view, record_filter_options, record_position,
 };
 use nte_core::{export_csv, export_public_json};
 use nte_core::{assign_stable_record_ids, record_semantic_key, stable_record_id_from_key};
@@ -29,6 +36,8 @@ const DEFAULT_UI_LOCALE: &str = "en";
 const DEFAULT_UPDATE_CHANNEL: &str = "stable";
 const DEFAULT_CHECK_UPDATES_ON_STARTUP: bool = true;
 const RECORDS_SCHEMA_VERSION: u32 = 2;
+const USER_SCHEMA_VERSION: u32 = 1;
+const PROFILE_FILES: [&str; 4] = ["profile.json", "records.json", "last-run.json", "user.json"];
 static UNIQUE_STAMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub struct JsonStore {
@@ -92,6 +101,13 @@ struct DiskRecords {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+struct DiskUser {
+    schema_version: u32,
+    #[serde(flatten)]
+    data: UserData,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 struct DiskLastRun {
     schema_version: u32,
     report: ImportReport,
@@ -115,4 +131,5 @@ struct SnapshotProfile {
     profile: DiskProfile,
     records: Vec<InternalRecord>,
     last_run: Option<ImportReport>,
+    user: Option<UserData>,
 }

@@ -63,9 +63,11 @@ fn hit_rarity_distribution_from_display_refs<'a>(
 fn pull_rarity_distribution_from_display_refs<'a>(
     records: impl IntoIterator<Item = &'a DisplayRecord>,
     pool_kind: PoolKind,
+    no_detail_pulls: u64,
 ) -> Vec<PullRarityBucket> {
     let mut counts: BTreeMap<PullRarityBucketKey, u64> = BTreeMap::new();
-    let mut total = 0_u64;
+    counts.insert(PullRarityBucketKey::NoDetail, no_detail_pulls);
+    let mut total = no_detail_pulls;
     for record in records {
         if !record.derived.counts_as_pull {
             continue;
@@ -77,6 +79,7 @@ fn pull_rarity_distribution_from_display_refs<'a>(
     }
     pull_rarity_bucket_order(pool_kind)
         .into_iter()
+        .chain([PullRarityBucketKey::NoDetail])
         .filter_map(|key| {
             let count = counts.get(&key).copied().unwrap_or_default();
             (count > 0).then(|| PullRarityBucket {
@@ -178,7 +181,7 @@ fn pull_rarity_bucket_rarity(key: PullRarityBucketKey) -> Option<u8> {
         | PullRarityBucketKey::FourHit
         | PullRarityBucketKey::FourItem => Some(4),
         PullRarityBucketKey::Three => Some(3),
-        PullRarityBucketKey::Unknown => None,
+        PullRarityBucketKey::Unknown | PullRarityBucketKey::NoDetail => None,
     }
 }
 

@@ -26,7 +26,7 @@ IPC-enabled desktop debug and smoke tool.
 | Snapshot | `cargo agent snapshot` |
 | List ids | `cargo agent ids` |
 | List ids as rows | `cargo agent ids --plain` |
-| Inspect one id | `cargo agent inspect --agent-id settings-import-raw` |
+| Inspect one id | `cargo agent inspect --agent-id settings-import` |
 | Wait for id | `cargo agent wait --agent-id view-settings --timeout-secs 30` |
 | Wait for text | `cargo agent expect-text "Import completed" --timeout-secs 30` |
 | Click id | `cargo agent click --agent-id nav-settings` |

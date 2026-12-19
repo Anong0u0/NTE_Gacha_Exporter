@@ -7,6 +7,7 @@ import type {
   RecordFilterOptions,
   RecordList,
 } from "./records";
+import type { PityState } from "./user";
 
 export type PoolKindSummary = {
   pool_kind: PoolKind;
@@ -116,6 +117,7 @@ export type PullRarityBucketKey =
   | "four_hit"
   | "four_item"
   | "three"
+  | "no_detail"
   | "unknown";
 
 type PullRarityBucket = {
@@ -150,6 +152,8 @@ export type FiveStarRecord = {
   pity_distance: number;
   five_star_distance: number;
   focused_distance?: number | null;
+  focused_state?: PityState | null;
+  pity_state: PityState;
   result: RateUpResult;
   guarantee_before?: boolean | null;
   guarantee_after?: boolean | null;

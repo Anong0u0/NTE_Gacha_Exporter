@@ -4,6 +4,7 @@ import type { DashboardOverview, DashboardSelection, DashboardSelectionDetail, P
 import type { DiagnosticMode, DiagnosticStatus, PendingAdminDiagnostic } from "./diagnostic";
 import type { AssetResolveRequest, AssetResolveResult } from "./assets-pack";
 import type { RecordFilter, RecordFilterOptions, RecordList } from "./records";
+import type { ImportSource, TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog, UserChange, UserPreview } from "./user";
 import type { UpdateCheckReport, UpdatePackage, UpdateStageReport, UpdateStatus } from "./update";
 import type { WinDivertInstallReport, WinDivertInstallStatus } from "./windivert";
 
@@ -15,8 +16,7 @@ export type AppApi = {
   setActiveProfile(profileName: string): Promise<Settings>;
   renameProfile(oldName: string, newName: string): Promise<Profile>;
   deleteProfile(profileName: string): Promise<Settings>;
-  importPublicJson(profileName: string, path: string): Promise<ImportReport>;
-  importRawJsonl(profileName: string, path: string, locale?: string): Promise<ImportReport>;
+  importData(profileName: string, source: ImportSource, locale?: string): Promise<ImportReport | null>;
   profileAnalysisView(profileName: string, selection: DashboardSelection, recordFilter: RecordFilter, locale?: string): Promise<ProfileAnalysisView>;
   dashboardOverview(profileName: string, locale?: string): Promise<DashboardOverview>;
   poolKindDetail(profileName: string, poolKind: PoolKind, locale?: string): Promise<PoolKindDetail>;
@@ -24,9 +24,14 @@ export type AppApi = {
   dashboardScopeDetail(profileName: string, selection: DashboardSelection, locale?: string): Promise<DashboardSelectionDetail>;
   listRecords(profileName: string, filter: RecordFilter, locale?: string): Promise<RecordList>;
   recordPage(profileName: string, filter: RecordFilter, locale?: string): Promise<RecordList>;
+  recordPosition(profileName: string, filter: RecordFilter, recordId: string, locale?: string): Promise<number | null>;
   recordFilterOptions(profileName: string, locale?: string): Promise<RecordFilterOptions>;
   exportPublicJson(profileName: string, path: string, locale?: string): Promise<void>;
   exportCsv(profileName: string, path: string, locale?: string): Promise<void>;
+  userCatalog(profileName: string, locale?: string): Promise<UserCatalog>;
+  userPreview(profileName: string, change: UserChange, locale?: string, lastId?: string | null): Promise<UserPreview>;
+  userApply(profileName: string, change: UserChange, locale?: string): Promise<UserApplyResult>;
+  tableImportPreview(profileName: string, request: TableImportRequest, locale?: string): Promise<TableImportPreview>;
   createBackup(path?: string | null): Promise<BackupReport>;
   restoreBackup(path: string): Promise<RestoreReport>;
   mapsList(): Promise<MapLocaleList>;

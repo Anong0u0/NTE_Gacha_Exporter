@@ -105,8 +105,8 @@ fn records_list_filters_by_roll_buckets_and_item_kinds() {
 
     assert_eq!(
         roll_filtered
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| (record.item_id.as_str(), record.roll_bucket))
             .collect::<Vec<_>>(),
         vec![
@@ -117,16 +117,16 @@ fn records_list_filters_by_roll_buckets_and_item_kinds() {
     );
     assert_eq!(
         item_filtered
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1010", "Fashion_Glide_1010", "Fashion_character_1010"]
     );
     assert_eq!(
         rarity_filtered
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.item_id.as_str())
             .collect::<Vec<_>>(),
         vec![
@@ -183,8 +183,8 @@ fn records_list_filters_by_date_sort_and_page() {
         .unwrap();
 
     assert_eq!(list.total, 2);
-    assert_eq!(list.records.len(), 1);
-    assert_eq!(list.records[0].record_type, "fork");
+    assert_eq!(list.records().len(), 1);
+    assert_eq!(list.records()[0].record_type, "fork");
 }
 
 #[test]
@@ -233,22 +233,22 @@ fn records_list_oldest_first_is_exact_newest_first_reverse() {
 
     assert_eq!(
         newest_first
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.source_order)
             .collect::<Vec<_>>(),
         vec![2, 1]
     );
     assert_eq!(
         chronological
-            .records
-            .iter()
+            .records()
+            .into_iter()
             .map(|record| record.source_order)
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(chronological.records[0].derived.pity_5_before, 0);
-    assert_eq!(chronological.records[1].derived.pity_5_before, 1);
+    assert_eq!(chronological.records()[0].derived.pity_5_before, 0);
+    assert_eq!(chronological.records()[1].derived.pity_5_before, 1);
 }
 
 #[test]

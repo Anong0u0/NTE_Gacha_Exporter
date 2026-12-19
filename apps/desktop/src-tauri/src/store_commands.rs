@@ -1,11 +1,12 @@
 use std::fs;
-use std::path::Path;
 
-use nte_capture::{build_capture_document, read_raw_capture};
+use nte_capture::{build_capture_document, parse_raw_capture};
 use nte_core::{
-    BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, ImportReport,
-    PoolKind, PoolKindDetail, Profile, ProfileAnalysisView, RecordFilter, RecordFilterOptions,
-    RecordList, RestoreReport, Settings, SettingsPatch,
+    BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, ImportFormat,
+    ImportReport, ImportSource, PoolKind, PoolKindDetail, Profile, ProfileAnalysisView,
+    RecordFilter, RecordFilterOptions, RecordList, RestoreReport, Settings, SettingsPatch,
+    TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog, UserChange, UserPreview,
+    decode_text, import_format,
 };
 use nte_store::load_locale_or_settings;
 use tauri::State;
@@ -64,32 +65,44 @@ pub(crate) fn delete_profile(
     with_store(&state, |store| store.delete_profile(&profile_name))
 }
 
-#[tauri::command]
-pub(crate) fn import_public_json(
-    state: State<'_, AppState>,
-    profile_name: String,
-    path: String,
-) -> Result<ImportReport, ApiError> {
-    let text = fs::read_to_string(&path).map_err(api_error)?;
-    with_store(&state, |store| {
-        store.import_public_document(&profile_name, &text, "public_json", Some(&path))
-    })
+fn read_text(path: &str) -> Result<String, ApiError> {
+    fs::read(path).map(decode_text).map_err(api_error)
 }
 
 #[tauri::command]
-pub(crate) fn import_raw_jsonl(
+pub(crate) fn import_data(
     state: State<'_, AppState>,
     profile_name: String,
-    path: String,
+    source: ImportSource,
     locale: Option<String>,
-) -> Result<ImportReport, ApiError> {
-    let locale = with_store(&state, |store| load_locale_or_settings(store, locale))?;
-    let rows = read_raw_capture(Path::new(&path)).map_err(api_error)?;
-    let document = build_capture_document(&rows.rows, &locale).map_err(api_error)?;
-    let document_text = serde_json::to_string(&document).map_err(api_error)?;
+) -> Result<Option<ImportReport>, ApiError> {
+    let text = match &source.path {
+        Some(path) => read_text(path)?,
+        None => source.text,
+    };
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let (document, source_kind) = match import_format(text) {
+        None => return Ok(None),
+        Some(ImportFormat::PublicJson) => (text.to_string(), "public_json"),
+        Some(ImportFormat::RawJsonl) => {
+            let locale = with_store(&state, |store| load_locale_or_settings(store, locale))?;
+            let rows = parse_raw_capture(text.as_bytes()).map_err(api_error)?;
+            let document = build_capture_document(&rows.rows, &locale).map_err(api_error)?;
+            (
+                serde_json::to_string(&document).map_err(api_error)?,
+                "raw_jsonl",
+            )
+        }
+    };
     with_store(&state, |store| {
-        store.import_public_document(&profile_name, &document_text, "raw_jsonl", Some(&path))
+        store.import_public_document(
+            &profile_name,
+            &document,
+            source_kind,
+            source.path.as_deref(),
+        )
     })
+    .map(Some)
 }
 
 #[tauri::command]
@@ -184,6 +197,20 @@ pub(crate) fn record_page(
 }
 
 #[tauri::command]
+pub(crate) fn record_position(
+    state: State<'_, AppState>,
+    profile_name: String,
+    filter: RecordFilter,
+    record_id: String,
+    locale: Option<String>,
+) -> Result<Option<usize>, ApiError> {
+    with_store(&state, |store| {
+        let locale = load_locale_or_settings(store, locale)?;
+        store.record_position(&profile_name, &locale, &filter, &record_id)
+    })
+}
+
+#[tauri::command]
 pub(crate) fn record_filter_options(
     state: State<'_, AppState>,
     profile_name: String,
@@ -218,6 +245,61 @@ pub(crate) fn export_csv(
     with_store(&state, |store| {
         let locale = load_locale_or_settings(store, locale)?;
         store.export_csv(&profile_name, &locale, path)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn user_catalog(
+    state: State<'_, AppState>,
+    profile_name: String,
+    locale: Option<String>,
+) -> Result<UserCatalog, ApiError> {
+    with_store(&state, |store| {
+        let locale = load_locale_or_settings(store, locale)?;
+        store.user_catalog(&profile_name, &locale)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn user_preview(
+    state: State<'_, AppState>,
+    profile_name: String,
+    change: UserChange,
+    last_id: Option<String>,
+    locale: Option<String>,
+) -> Result<UserPreview, ApiError> {
+    with_store(&state, |store| {
+        let locale = load_locale_or_settings(store, locale)?;
+        store.user_preview(&profile_name, &locale, &change, last_id.as_deref())
+    })
+}
+
+#[tauri::command]
+pub(crate) fn user_apply(
+    state: State<'_, AppState>,
+    profile_name: String,
+    change: UserChange,
+    locale: Option<String>,
+) -> Result<UserApplyResult, ApiError> {
+    with_store(&state, |store| {
+        let locale = load_locale_or_settings(store, locale)?;
+        store.user_apply(&profile_name, &locale, &change)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn table_import_preview(
+    state: State<'_, AppState>,
+    profile_name: String,
+    mut request: TableImportRequest,
+    locale: Option<String>,
+) -> Result<TableImportPreview, ApiError> {
+    if let Some(path) = request.path.take() {
+        request.text = read_text(&path)?;
+    }
+    with_store(&state, |store| {
+        let locale = load_locale_or_settings(store, locale)?;
+        store.table_import_preview(&profile_name, &locale, &request)
     })
 }
 

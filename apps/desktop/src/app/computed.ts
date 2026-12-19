@@ -3,6 +3,7 @@ import type {
   CaptureMode,
   CaptureStatus,
   DashboardOverview,
+  ImportReport,
   PoolKind,
   RecordFilterOptions,
   Profile,
@@ -90,18 +91,10 @@ export function createAppComputed(deps: ComputedDeps) {
   const captureSubtitle = computed(() => {
     if (!deps.captureStatus.value) {
       return deps.summary.value?.last_run
-        ? deps.t("capture.summary", {
-            inserted: deps.summary.value.last_run.records_inserted,
-            skipped: deps.summary.value.last_run.records_skipped,
-          })
+        ? importSummary(deps.summary.value.last_run)
         : deps.t("capture.subtitleDefault");
     }
-    if (deps.captureStatus.value.import_report) {
-      return deps.t("capture.summary", {
-        inserted: deps.captureStatus.value.import_report.records_inserted,
-        skipped: deps.captureStatus.value.import_report.records_skipped,
-      });
-    }
+    if (deps.captureStatus.value.import_report) return importSummary(deps.captureStatus.value.import_report);
     if (deps.captureStatus.value.error) return deps.captureStatus.value.error.message;
     return deps.t("capture.recordsSeen", { count: deps.captureStatus.value.records_count });
   });
@@ -126,6 +119,10 @@ export function createAppComputed(deps: ComputedDeps) {
       skipped: auto.skipped_pools.length,
     };
   });
+  function importSummary(report: ImportReport) {
+    const params = { inserted: report.records_inserted, skipped: report.records_skipped, replaced: report.manual_replaced };
+    return deps.t(report.manual_replaced > 0 ? "capture.summaryReplaced" : "capture.summary", params);
+  }
   const captureModeLabel = computed(() =>
     formatCaptureMode(deps.captureStatus.value?.mode ?? deps.captureMode.value, deps.t),
   );

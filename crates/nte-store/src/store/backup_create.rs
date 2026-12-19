@@ -47,13 +47,16 @@ impl JsonStore {
             None => (self.create_generated_data_backup()?, true),
         };
         let profiles = self.list_profiles()?;
-        let record_count = profiles.iter().try_fold(0_u64, |count, profile| {
-            Ok::<u64, GuiError>(count + self.read_records(&profile.name)?.len() as u64)
-        })?;
+        let (mut record_count, mut manual_count) = (0, 0);
+        for profile in &profiles {
+            record_count += self.read_records(&profile.name)?.len() as u64;
+            manual_count += self.read_user(&profile.name)?.manual.len() as u64;
+        }
         let report = BackupReport {
             path: backup.path.to_string_lossy().to_string(),
             profile_count: profiles.len() as u64,
             record_count,
+            manual_count,
             created_at,
         };
         if cleanup_generated {

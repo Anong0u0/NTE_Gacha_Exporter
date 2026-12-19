@@ -7,7 +7,6 @@ import {
   type DashboardSelection,
   type DashboardSelectionDetail,
   type DiagnosticStatus,
-  type DisplayRecord,
   type ForkResultMark,
   type ItemKind,
   type PityBadge,
@@ -15,6 +14,8 @@ import {
   type RateUpResult,
   type RecordFilter,
   type RecordFilterOptions,
+  type RecordOrigin,
+  type RecordRow,
   type RollBucket,
   type Settings,
   type SortDirection,
@@ -38,7 +39,7 @@ type AppRuntimeDeps = {
   detail: Ref<DashboardSelectionDetail | null>;
   detailLoading: Ref<boolean>;
   filterOptions: Ref<RecordFilterOptions>;
-  records: Ref<DisplayRecord[]>;
+  recordRows: Ref<RecordRow[]>;
   recordTotal: Ref<number>;
   chartEl: Ref<HTMLElement | null>;
   rankingDialogOpen: Ref<boolean>;
@@ -51,6 +52,7 @@ type AppRuntimeDeps = {
   itemKinds: Ref<ItemKind[]>;
   forkResultMarks: Ref<ForkResultMark[]>;
   forkPityBadges: Ref<PityBadge[]>;
+  origins: Ref<RecordOrigin[]>;
   dateFrom: Ref<string>;
   dateTo: Ref<string>;
   search: Ref<string>;
@@ -130,6 +132,7 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
     deps.itemKinds,
     deps.forkResultMarks,
     deps.forkPityBadges,
+    deps.origins,
     deps.dateFrom,
     deps.dateTo,
     deps.search,
@@ -197,7 +200,7 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
     deps.detail.value = view.selected_detail;
     deps.detailLoading.value = false;
     deps.filterOptions.value = view.record_filter_options;
-    deps.records.value = view.record_page.records;
+    deps.recordRows.value = view.record_page.rows;
     deps.recordTotal.value = view.record_page.total;
     const firstActive = deps.summary.value.pool_kinds.find((pool) => pool.total_pulls > 0)?.pool_kind;
     deps.normalizeDashboardScope(firstActive);
@@ -234,7 +237,7 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
       deps.currentRecordFilter(),
       deps.locale.value,
     );
-    deps.records.value = result.records;
+    deps.recordRows.value = result.rows;
     deps.recordTotal.value = result.total;
     await deps.resolveVisibleAssets();
   }

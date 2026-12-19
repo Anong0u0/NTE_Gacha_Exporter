@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "数量",
     "item_name": "アイテム名",
+    "origin": "ソース",
     "pool_group": "ガチャタイプ",
     "pool_name": "ガチャ",
     "roll_label": "サイコロポイント",

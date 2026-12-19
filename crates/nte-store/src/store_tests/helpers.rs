@@ -1,7 +1,26 @@
 use std::io::Write;
 
-use nte_core::{RecordIdentityInput, record_semantic_key_from_parts, stable_record_id_from_key};
+use nte_core::{
+    DisplayRecord, RecordIdentityInput, RecordList, RecordRow, record_semantic_key_from_parts,
+    stable_record_id_from_key,
+};
 use serde_json::json;
+
+pub(super) trait PageRecords {
+    fn records(&self) -> Vec<&DisplayRecord>;
+}
+
+impl PageRecords for RecordList {
+    fn records(&self) -> Vec<&DisplayRecord> {
+        self.rows
+            .iter()
+            .filter_map(|row| match row {
+                RecordRow::Record { record } => Some(record.as_ref()),
+                RecordRow::NoDetail(_) | RecordRow::CurrentPity(_) => None,
+            })
+            .collect()
+    }
+}
 
 pub(super) fn public_document(mut records: Vec<serde_json::Value>) -> String {
     public_document_with_version(&mut records, "2.0")

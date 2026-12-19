@@ -25,6 +25,7 @@ import {
   isHitBadgeLabel,
   numberOrDash,
   percent,
+  periodDays,
   primaryRecordBadge,
 } from "./viewHelpers";
 
@@ -39,6 +40,7 @@ export function createAppFormatters(t: Translator) {
     percent,
     numberOrDash,
     formatTime,
+    periodDays,
     formatResult: (value: string) => formatResult(value, t),
     bannerTitle: (banner?: Parameters<typeof bannerTitle>[0]) => bannerTitle(banner, t),
     bannerMeta: (banner?: Parameters<typeof bannerMeta>[0]) => bannerMeta(banner),

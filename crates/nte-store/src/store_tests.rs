@@ -13,3 +13,5 @@ mod export_backup;
 mod profiles_import;
 mod records_filters;
 mod restore_update;
+mod table_import;
+mod user_data;

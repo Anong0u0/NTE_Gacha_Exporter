@@ -6,6 +6,8 @@ import type {
   DashboardSelectionDetail,
   DisplayRecord,
   FiveStarRecord,
+  PityState,
+  PityView,
   PoolKind,
   PoolKindSummary,
 } from "../api";
@@ -13,7 +15,7 @@ import type { I18nKey } from "./i18n";
 import { type FiveStarDistanceMode, type FiveStarWallMode } from "./recordPrefs";
 import { rarityClass } from "./rarityColors";
 import { dashboardRaritySlices } from "./rarityBuckets";
-import { bannerTitle, formatQuantityName } from "./viewHelpers";
+import { bannerTitle, formatQuantityName, pityLabel } from "./viewHelpers";
 
 type RankingRarity = (typeof rankingRarities)[number];
 type RankingRaritySelection = Record<RankingRarity, boolean>;
@@ -27,10 +29,12 @@ export type FiveStarWallDisplayGroup = {
   hits: FiveStarRecord[];
   displayDistance: number;
   distanceMode: FiveStarDistanceMode;
+  pityState: PityState;
   recordIds: string;
   currentBannerPulls: number | null;
   otherBannerPulls: number | null;
 };
+const pityRank: Record<PityState, number> = { exact: 0, at_least: 1, unknown: 2 };
 type Translator = (
   key: I18nKey,
   params?: Record<string, string | number | boolean | null | undefined>,
@@ -214,7 +218,8 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     rankingDialogOpen.value = false;
   }
 
-  function fiveWallPityTone(pity: number, poolKind?: PoolKind) {
+  function fiveWallPityTone({ value: pity, state }: PityView, poolKind?: PoolKind) {
+    if (state !== "exact") return "partial";
     if (poolKind === "fork_lottery") {
       if (pity > 50) return "pity-danger";
       if (pity > 30) return "pity-warn";
@@ -223,6 +228,14 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     if (pity <= 70) return "pity-good";
     if (pity < 90) return "pity-warn";
     return "pity-danger";
+  }
+
+  function fiveWallPityText(group: FiveStarWallDisplayGroup) {
+    return pityLabel({ value: group.displayDistance, state: group.pityState });
+  }
+
+  function fiveWallPityClass(group: FiveStarWallDisplayGroup, poolKind?: PoolKind) {
+    return fiveWallPityTone({ value: group.displayDistance, state: group.pityState }, poolKind);
   }
 
   function latestFiveStarGroups(hits: FiveStarRecord[]): FiveStarWallDisplayGroup[] {
@@ -264,6 +277,11 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     return hit.five_star_distance;
   }
 
+  function fiveWallPityState(hit: FiveStarRecord) {
+    if (latestFiveStarWallModeForPool(hit.record.pool_kind) === "focused") return hit.focused_state ?? hit.pity_state;
+    return hit.pity_state;
+  }
+
   function fiveWallCostPull(hit: FiveStarRecord) {
     const pullNo = hit.record.derived.pull_no_in_pool_kind;
     return typeof pullNo === "number" && Number.isFinite(pullNo) && pullNo > 0 ? pullNo : null;
@@ -287,6 +305,7 @@ export function createDashboardUi(deps: DashboardUiDeps) {
       hits,
       displayDistance,
       distanceMode,
+      pityState: hits.map(fiveWallPityState).reduce((worst, state) => (pityRank[state] > pityRank[worst] ? state : worst), "exact"),
       recordIds: hits.map((hit) => hit.record.record_id).join(" "),
       currentBannerPulls: breakdown?.currentBannerPulls ?? null,
       otherBannerPulls: breakdown?.otherBannerPulls ?? null,
@@ -331,7 +350,7 @@ export function createDashboardUi(deps: DashboardUiDeps) {
   }
 
   function fiveWallDistanceLabel(group: FiveStarWallDisplayGroup) {
-    if (group.currentBannerPulls == null || group.otherBannerPulls == null) return String(group.displayDistance);
+    if (group.currentBannerPulls == null || group.otherBannerPulls == null) return fiveWallPityText(group);
     return deps.t("dashboard.crossBannerPullBreakdown", {
       total: group.displayDistance,
       current: group.currentBannerPulls,
@@ -371,6 +390,8 @@ export function createDashboardUi(deps: DashboardUiDeps) {
       toggleFiveWallExpanded,
       toggleRankingRarity,
       fiveWallPityTone,
+      fiveWallPityText,
+      fiveWallPityClass,
       fiveWallGroupItemLabel,
       fiveWallDistanceLabel,
       summaryProgressLabel,

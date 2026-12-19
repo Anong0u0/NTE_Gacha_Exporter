@@ -1,6 +1,8 @@
 import type {
   AssetRefs,
+  DisplayRecord,
   GachaRuleView,
+  PityState,
   PoolKind,
   Profile,
   RateUpResult,
@@ -14,6 +16,13 @@ export const mockProfile: Profile = {
   created_at: "0",
   updated_at: "0",
   active: true,
+};
+
+export const mockGameOrigin: Pick<DisplayRecord, "origin" | "original" | "pulls_set_by_user" | "detail"> = {
+  origin: "game",
+  original: null,
+  pulls_set_by_user: false,
+  detail: true,
 };
 
 export const mockItemAssetRefs: Record<string, AssetRefs> = {
@@ -36,14 +45,16 @@ export type MockScenario =
   | "capture-stalled"
   | "capture-partial"
   | "latest-five-cost-distance"
-  | "latest-five-cross-banner";
+  | "latest-five-cross-banner"
+  | "manual-records"
+  | "empty";
 const MOCK_SCENARIO_KEY = "nte.mockScenario";
 
 export function mockBanner(
   sourceId: string,
   poolKind: PoolKind,
   bannerType: "limited" | "standard" | "fork",
-  title: string,
+  title: string | null,
 ): ResolvedBannerSource {
   const limitedAssetRefs: AssetRefs = {
     image: "/Game/UI/UI/Gacha/Activityillustate/YH_UI_choukahuodong_xinzheng03.YH_UI_choukahuodong_xinzheng03",
@@ -106,6 +117,7 @@ export function mockDerived(
     pullNoInOccurrence?: number | null;
     pity5Before: number;
     pity5After: number;
+    pity5State?: PityState;
     tenPullProgressBefore?: number | null;
     tenPullProgressAfter: number | null;
     hitRarity: number | null;
@@ -128,6 +140,7 @@ export function mockDerived(
     pull_no_in_banner_occurrence: options.pullNoInOccurrence ?? options.pullNoInSource,
     pity_5_before: options.pity5Before,
     pity_5_after: options.pity5After,
+    pity_5_state: options.pity5State ?? "exact",
     ten_pull_progress_before: options.tenPullProgressBefore ?? options.tenPullProgressAfter,
     ten_pull_progress_after: options.tenPullProgressAfter,
     hit_rarity: options.hitRarity,
@@ -173,6 +186,8 @@ export function mockScenario(): MockScenario {
     || value === "capture-partial"
     || value === "latest-five-cost-distance"
     || value === "latest-five-cross-banner"
+    || value === "manual-records"
+    || value === "empty"
     ? value
     : "default";
 }

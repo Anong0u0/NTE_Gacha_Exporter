@@ -42,6 +42,9 @@ export type ImportReport = {
   records_seen: number;
   records_inserted: number;
   records_skipped: number;
+  manual_added: number;
+  manual_replaced: number;
+  user_entries_added: number;
   completed_at: string;
 };
 
@@ -49,6 +52,7 @@ export type BackupReport = {
   path: string;
   profile_count: number;
   record_count: number;
+  manual_count: number;
   created_at: string;
 };
 
@@ -60,6 +64,8 @@ export type RestoreReport = {
   records_seen: number;
   records_inserted: number;
   records_skipped: number;
+  manual_added: number;
+  user_entries_added: number;
   settings_restored: boolean;
   completed_at: string;
 };

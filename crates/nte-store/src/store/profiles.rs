@@ -186,10 +186,17 @@ impl JsonStore {
         let profile_name = validate_profile_name(profile_name)?;
         self.read_profile(&profile_name)?;
         let map = load_map(&self.read_settings()?.locale)?;
-        let mut incoming = parse_public_document(document_text, &map)?;
+        let document = parse_public_document(document_text, &map)?;
+        let mut incoming = document.records;
         validate_records_against_map(&incoming, &map)?;
         canonicalize_records_against_map(&mut incoming, &map);
-        self.merge_records(&profile_name, incoming, source_kind, source_path, &map)
+        self.merge_records(
+            &profile_name,
+            incoming,
+            document.user,
+            (source_kind, source_path),
+            &map,
+        )
     }
 
     pub fn import_public_document_with_backup(

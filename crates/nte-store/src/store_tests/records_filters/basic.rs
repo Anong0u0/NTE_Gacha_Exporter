@@ -37,13 +37,13 @@ fn missing_rarity_records_are_retained_but_excluded_from_distribution_denominato
     assert_eq!(list.total, 2);
     assert_eq!(known_count, 1);
     assert!(
-        list.records
-            .iter()
+        list.records()
+            .into_iter()
             .any(|record| record.item_id == "UnknownItem" && record.rarity.is_none())
     );
     let missing = list
-        .records
-        .iter()
+        .records()
+        .into_iter()
         .find(|record| record.item_id == "UnknownItem")
         .unwrap();
     assert_eq!(missing.derived.hit_rarity, None);
@@ -94,37 +94,37 @@ fn records_list_resolves_limited_banner_boundaries() {
         .unwrap();
 
     assert_eq!(
-        list.records[0].banner_source.source_id.as_deref(),
+        list.records()[0].banner_source.source_id.as_deref(),
         Some("Lottery_Nanali")
     );
     assert_eq!(
-        list.records[0].derived.banner_source_id.as_deref(),
+        list.records()[0].derived.banner_source_id.as_deref(),
         Some("Lottery_Nanali")
     );
     assert_eq!(
-        list.records[0].derived.pull_no_in_banner_occurrence,
+        list.records()[0].derived.pull_no_in_banner_occurrence,
         Some(1)
     );
-    assert!(list.records[0].item_asset_refs.contains_key("icon"));
+    assert!(list.records()[0].item_asset_refs.contains_key("icon"));
     assert_eq!(
-        list.records[1].banner_source.source_id.as_deref(),
+        list.records()[1].banner_source.source_id.as_deref(),
         Some("Lottery_Xun")
     );
     assert_eq!(
-        list.records[1].derived.banner_source_id.as_deref(),
+        list.records()[1].derived.banner_source_id.as_deref(),
         Some("Lottery_Xun")
     );
     assert_eq!(
-        list.records[1].derived.pull_no_in_banner_occurrence,
+        list.records()[1].derived.pull_no_in_banner_occurrence,
         Some(1)
     );
-    assert_eq!(list.records[2].banner_source.resolution_issue, None);
+    assert_eq!(list.records()[2].banner_source.resolution_issue, None);
     assert_eq!(
-        list.records[2].derived.banner_source_id.as_deref(),
+        list.records()[2].derived.banner_source_id.as_deref(),
         Some("Lottery_Canhong")
     );
     assert_eq!(
-        list.records[2].derived.pull_no_in_banner_occurrence,
+        list.records()[2].derived.pull_no_in_banner_occurrence,
         Some(1)
     );
 }
@@ -166,8 +166,8 @@ fn pool_mismatches_stay_visible_but_do_not_join_occurrence_stats_or_filters() {
     let overview = store.dashboard_overview("default", "zh-Hant").unwrap();
     let options = store.record_filter_options("default", "zh-Hant").unwrap();
     let permanent = list
-        .records
-        .iter()
+        .records()
+        .into_iter()
         .find(|record| {
             record.pool_id == "CardPool_NewRole"
                 && record.lottery_id.as_deref() == Some("Lottery_Permanent")
@@ -180,8 +180,8 @@ fn pool_mismatches_stay_visible_but_do_not_join_occurrence_stats_or_filters() {
     );
 
     let mismatches = list
-        .records
-        .iter()
+        .records()
+        .into_iter()
         .filter(|record| {
             record.banner_source.resolution_issue
                 == Some(nte_core::BannerResolutionIssue::LotteryPoolMismatch)
@@ -226,7 +226,7 @@ fn pool_mismatches_stay_visible_but_do_not_join_occurrence_stats_or_filters() {
         )
         .unwrap();
     assert_eq!(filtered.total, 1);
-    assert_eq!(filtered.records[0].pool_id, "CardPool_NewRole");
+    assert_eq!(filtered.records()[0].pool_id, "CardPool_NewRole");
 
     let limited = overview
         .pool_kinds
@@ -296,10 +296,10 @@ fn records_list_filters_by_derived_fields() {
         .unwrap();
 
     assert_eq!(banner.total, 1);
-    assert_eq!(banner.records[0].item_id, "fork_Rose");
-    assert_eq!(banner.records[0].derived.guarantee_5_before, Some(true));
+    assert_eq!(banner.records()[0].item_id, "fork_Rose");
+    assert_eq!(banner.records()[0].derived.guarantee_5_before, Some(true));
     assert_eq!(off_rate.total, 1);
-    assert_eq!(off_rate.records[0].item_id, "fork_Arachne");
+    assert_eq!(off_rate.records()[0].item_id, "fork_Arachne");
 }
 
 #[test]
@@ -364,15 +364,15 @@ fn records_list_standard_five_star_results_use_item_kind() {
         .unwrap();
 
     assert_eq!(
-        up.records
-            .iter()
+        up.records()
+            .into_iter()
             .map(|record| record.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1023", "1054", "1055"]
     );
     assert_eq!(off_rate.total, 0);
     assert_eq!(not_applicable.total, 1);
-    assert_eq!(not_applicable.records[0].item_id, "DiceNormal");
+    assert_eq!(not_applicable.records()[0].item_id, "DiceNormal");
     assert_eq!(detail.summary.up_count, 3);
     assert_eq!(detail.summary.off_rate_count, 0);
     assert_eq!(detail.summary.not_applicable_rate_up_count, 1);
@@ -427,8 +427,8 @@ fn records_list_focused_five_star_filter_uses_pool_kind_wall_semantics() {
         .unwrap();
 
     assert_eq!(
-        list.records
-            .iter()
+        list.records()
+            .into_iter()
             .map(|record| record.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1003", "1010"]
@@ -488,21 +488,21 @@ fn records_list_filters_by_fork_result_marks() {
         .unwrap();
 
     assert_eq!(
-        wins.records
-            .iter()
+        wins.records()
+            .into_iter()
             .map(|record| record.fork_result_mark)
             .collect::<Vec<_>>(),
         vec![Some(ForkResultMark::Win), Some(ForkResultMark::Guaranteed)]
     );
-    assert_eq!(wins.records[0].derived.fork_up_pity_before, Some(1));
-    assert_eq!(wins.records[1].derived.fork_up_pity_before, Some(79));
+    assert_eq!(wins.records()[0].derived.fork_up_pity_before, Some(1));
+    assert_eq!(wins.records()[1].derived.fork_up_pity_before, Some(79));
     assert_eq!(
-        wins.records[1].derived.pity_badge.clone(),
+        wins.records()[1].derived.pity_badge.clone(),
         Some(PityBadge::ForkUpGuarantee)
     );
     assert_eq!(losses.total, 1);
     assert_eq!(
-        losses.records[0].fork_result_mark,
+        losses.records()[0].fork_result_mark,
         Some(ForkResultMark::Lose)
     );
 }

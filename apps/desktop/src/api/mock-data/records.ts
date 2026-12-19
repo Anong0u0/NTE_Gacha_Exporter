@@ -3,6 +3,7 @@ import {
   mockBanner,
   mockBannerOccurrence,
   mockDerived,
+  mockGameOrigin,
   mockItemAssetRefs,
   mockScenario,
   mockSyntheticBanner,
@@ -31,6 +32,7 @@ export const mockRecords: DisplayRecord[] = [
     roll_bucket: "not_applicable",
     fork_result_mark: null,
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived("mock-5", {
       sourceId: "limited_mock",
       occurrenceId: "limited_mock@2026-01",
@@ -69,6 +71,7 @@ export const mockRecords: DisplayRecord[] = [
     roll_bucket: "not_applicable",
     fork_result_mark: null,
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived("mock-4", {
       sourceId: "limited_mock",
       occurrenceId: "limited_mock@2026-01",
@@ -107,6 +110,7 @@ export const mockRecords: DisplayRecord[] = [
     roll_bucket: "not_applicable",
     fork_result_mark: null,
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived("mock-3", {
       sourceId: "limited_mock",
       occurrenceId: "limited_mock@2026-01",
@@ -145,6 +149,7 @@ export const mockRecords: DisplayRecord[] = [
     roll_bucket: "not_applicable",
     fork_result_mark: "win",
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived("mock-2", {
       sourceId: "ForkLottery_AnHunQu",
       occurrenceId: "ForkLottery_AnHunQu@2026-01",
@@ -302,7 +307,7 @@ export const mockLatestFiveCostDistanceForkRecords: DisplayRecord[] = [
   }),
 ];
 
-export const mockLatestFiveCostDistanceRecords: DisplayRecord[] = [
+const mockLatestFiveCostDistanceRecords: DisplayRecord[] = [
   ...mockLatestFiveCostDistanceForkRecords,
   ...mockRecords.filter((record) => record.pool_kind !== "fork_lottery"),
 ];
@@ -395,6 +400,7 @@ export const mockUnknownLimitedRecord: DisplayRecord = {
   roll_bucket: "1",
   fork_result_mark: null,
   secondary_item_asset_refs: {},
+  ...mockGameOrigin,
   derived: mockDerived("mock-unknown-limited", {
     sourceId: "Lottery_Unknown",
     occurrenceId: "Lottery_Unknown@observed-20260801100000",
@@ -438,6 +444,7 @@ export const mockUnknownForkRecord: DisplayRecord = {
   roll_bucket: "not_applicable",
   fork_result_mark: null,
   secondary_item_asset_refs: {},
+  ...mockGameOrigin,
   derived: mockDerived("mock-unknown-fork", {
     sourceId: "ForkLottery_KaesiNew",
     occurrenceId: "ForkLottery_KaesiNew@observed-20260801100100",
@@ -457,10 +464,22 @@ export const mockUnknownForkRecord: DisplayRecord = {
   }),
 };
 
+const mockManualRecordsForkOffRate = mockForkCostDistanceRecord({
+  recordId: "mock-fork-off", sourceOrder: 1, time: "2026-01-06 20:00:00", pullNo: 1, distance: 1,
+  rateUpResult: "off_rate", forkResultMark: "lose", itemId: "fork_off_1", itemName: "Off-rate Arc A",
+});
+
 export function mockRecordsForScenario(scenario: MockScenario = mockScenario()) {
   if (scenario === "unknown-banners") return [mockUnknownForkRecord, mockUnknownLimitedRecord, ...mockRecords];
   if (scenario === "latest-five-cost-distance") return mockLatestFiveCostDistanceRecords;
   if (scenario === "latest-five-cross-banner") return mockLatestFiveCrossBannerRecords;
+  if (scenario === "empty") return [];
+  if (scenario === "manual-records") {
+    return [...mockRecords.map((record) => record.pool_kind === "fork_lottery" ? record : {
+      ...record,
+      derived: { ...record.derived, ten_pull_progress_before: null, ten_pull_progress_after: null },
+    }), mockManualRecordsForkOffRate];
+  }
   return mockRecords;
 }
 
@@ -505,6 +524,7 @@ function mockCrossBannerRecord(options: {
     roll_bucket: "not_applicable",
     fork_result_mark: options.forkResultMark,
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived(options.recordId, {
       sourceId: options.sourceId,
       occurrenceId: options.occurrenceId,
@@ -557,6 +577,7 @@ function mockForkCostDistanceRecord(options: {
     roll_bucket: "not_applicable",
     fork_result_mark: options.forkResultMark,
     secondary_item_asset_refs: {},
+    ...mockGameOrigin,
     derived: mockDerived(options.recordId, {
       sourceId: "ForkLottery_AnHunQu",
       occurrenceId: "ForkLottery_AnHunQu@2026-01",

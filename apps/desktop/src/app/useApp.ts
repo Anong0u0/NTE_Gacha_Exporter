@@ -8,11 +8,11 @@ import {
   type DashboardOverview,
   type DashboardSelection,
   type DashboardSelectionDetail,
-  type DisplayRecord,
   type DiagnosticStatus,
   type ImportReport,
   type PoolKind,
   type RecordFilterOptions,
+  type RecordRow,
   type Profile,
   type RestoreReport,
   type UpdateCheckReport,
@@ -29,11 +29,13 @@ import { createDataOperations, type DataOperationKind } from "./dataOperations";
 import { createDiagnosticActions } from "./diagnosticActions";
 import { installEcharts } from "./echarts";
 import { createAppFormatters } from "./formatters";
-import { createTranslator } from "./i18n";
+import { createTranslator, type I18nKey } from "./i18n";
 import { createMaintenanceActions } from "./maintenance";
 import { navItems, type ViewId } from "./navigation";
-import { kindOrder, type ExportMode, type ImportMode } from "./options";
+import { kindOrder, type ExportMode } from "./options";
 import { createProfileActions } from "./profileActions";
+import { createRecordActions } from "./recordActions";
+import { createRecordJump } from "./recordJump";
 import { createRecordState } from "./recordState";
 import { createAppRuntime } from "./runtime";
 import { createSettingsActions } from "./settingsActions";
@@ -45,8 +47,8 @@ export function useApp() {
   const activeView = ref<ViewId>("dashboard"), profiles = ref<Profile[]>([]), activeProfileName = ref("default");
   const locale = ref("en"), uiLocale = ref("en"), locales = ref<string[]>(["en"]), uiLocales = ref<string[]>(["en"]), summary = ref<DashboardOverview | null>(null);
   const selectedPoolKind = ref<PoolKind>("monopoly_limited"), selectedDashboardScope = ref<DashboardSelection>({ kind: "pool_kind", pool_kind: "monopoly_limited" }), detail = ref<DashboardSelectionDetail | null>(null), detailLoading = ref(false);
-  const records = ref<DisplayRecord[]>([]), recordTotal = ref(0), filterOptions = ref<RecordFilterOptions>({ banner_occurrences: [], roll_buckets: [], item_kinds: [] });
-  const importPath = ref(""), importMode = ref<ImportMode>("raw"), exportPath = ref(""), exportMode = ref<ExportMode>("json");
+  const recordRows = ref<RecordRow[]>([]), recordTotal = ref(0), filterOptions = ref<RecordFilterOptions>({ banner_occurrences: [], roll_buckets: [], item_kinds: [] });
+  const exportPath = ref(""), exportMode = ref<ExportMode>("json");
   const backupPath = ref(""), restorePath = ref(""), captureMode = ref<CaptureMode>("live_only");
   const lastReport = ref<ImportReport | null>(null), lastBackup = ref<BackupReport | null>(null), lastRestore = ref<RestoreReport | null>(null);
   const lastDataOperation = ref<DataOperationKind | null>(null);
@@ -82,14 +84,14 @@ export function useApp() {
   });
   const {
     recordPoolKind, recordBannerIds, itemRarities, focusedRarities, rateUpResults, rollBuckets,
-    itemKinds, forkResultMarks, forkPityBadges, dateFrom, dateTo, search, sortDirection, pageSize,
+    itemKinds, forkResultMarks, forkPityBadges, origins, dateFrom, dateTo, search, sortDirection, pageSize,
     pageIndex, recordPageJumpOpen, recordPageJumpInput, visibleRecordColumns, recordAdvancedFiltersOpen,
     latestFiveStarWallModes, latestFiveStarDistanceModes,
   } = recordState.refs;
   const {
     activeRecordFilterCount, recordColumnOptions, visibleRecordGridTemplate, recordBannerOptions,
     itemRarityOptions, focusedRarityOptions, rateUpResultSelectOptions, rollBucketOptions,
-    itemKindOptions, showForkRecordFilters, forkResultMarkSelectOptions, forkPityBadgeSelectOptions,
+    itemKindOptions, originOptions, showForkRecordFilters, forkResultMarkSelectOptions, forkPityBadgeSelectOptions,
     recordPageSizes,
   } = recordState.computed;
   const {
@@ -99,7 +101,7 @@ export function useApp() {
   const {
     currentRecordFilter, recordFilterKey, saveRecordViewPrefs, setActiveProfileName, copyRecordViewPrefs,
     removeRecordViewPrefs, applyRecordViewPrefs, normalizeRecordFilterSelection,
-    withApplyingRecordPrefs, normalizeAfterFilterWatch, resetPageAfterFilterWatch,
+    withApplyingRecordPrefs, clearRecordConditions, normalizeAfterFilterWatch, resetPageAfterFilterWatch,
     shouldSkipFilterWatch, shouldSkipPageWatch, shouldSkipPrefsWatch, shouldSkipColumnWatch,
     isRecordPrefsReady,
   } = recordState.internal;
@@ -111,19 +113,24 @@ export function useApp() {
     if (!captureAutoPageEnabled.value) return "live_only";
     return captureFullUpdateEnabled.value ? "auto_page_full" : "auto_page_incremental";
   });
+  const countParts = (counts: [I18nKey, number][]) =>
+    counts.filter(([, count]) => count > 0).map(([key, count]) => ` · ${t(key)} ${count}`).join("");
   const dataOperationSummary = computed(() => {
     if (lastDataOperation.value === "import" && lastReport.value) {
-      return `${t("import.lastImport")} · ${lastReport.value.source_kind} · ${t("common.seen")} ${lastReport.value.records_seen} · ${t("common.inserted")} ${lastReport.value.records_inserted} · ${t("common.skipped")} ${lastReport.value.records_skipped}`;
+      const report = lastReport.value;
+      const userParts = countParts([["import.manualAdded", report.manual_added], ["import.manualReplaced", report.manual_replaced], ["import.userEntriesAdded", report.user_entries_added]]);
+      return `${t("import.lastImport")} · ${report.source_kind} · ${t("common.seen")} ${report.records_seen} · ${t("common.inserted")} ${report.records_inserted} · ${t("common.skipped")} ${report.records_skipped}${userParts}`;
     }
     if (lastDataOperation.value === "export") {
       const mode = exportMode.value === "json" ? t("import.publicJson") : "CSV";
       return `${t("import.export")} ${mode} · ${t("status.exportCompleted")}`;
     }
     if (lastDataOperation.value === "backup" && lastBackup.value) {
-      return `${t("import.lastBackup")} · ${t("common.profiles")} ${lastBackup.value.profile_count} · ${t("common.records")} ${lastBackup.value.record_count}`;
+      return `${t("import.lastBackup")} · ${t("common.profiles")} ${lastBackup.value.profile_count} · ${t("common.records")} ${lastBackup.value.record_count}${countParts([["import.manualCount", lastBackup.value.manual_count]])}`;
     }
     if (lastDataOperation.value === "restore" && lastRestore.value) {
-      return `${t("import.lastRestore")} · ${t("common.profiles")} ${lastRestore.value.profiles_seen} · ${t("common.created")} ${lastRestore.value.profiles_created} · ${t("common.merged")} ${lastRestore.value.profiles_merged} · ${t("common.inserted")} ${lastRestore.value.records_inserted} · ${t("common.skipped")} ${lastRestore.value.records_skipped}`;
+      const userParts = countParts([["import.manualAdded", lastRestore.value.manual_added], ["import.userEntriesRestored", lastRestore.value.user_entries_added]]);
+      return `${t("import.lastRestore")} · ${t("common.profiles")} ${lastRestore.value.profiles_seen} · ${t("common.created")} ${lastRestore.value.profiles_created} · ${t("common.merged")} ${lastRestore.value.profiles_merged} · ${t("common.inserted")} ${lastRestore.value.records_inserted} · ${t("common.skipped")} ${lastRestore.value.records_skipped}${userParts}`;
     }
     return "";
   });
@@ -191,7 +198,7 @@ export function useApp() {
   const {
     latestFiveStarForPool, latestFiveStarNameForPool, toggleLatestFiveStarWallMode, latestFiveStarWallToggleLabel,
     toggleLatestFiveStarDistanceMode, latestFiveStarDistanceModeLabel, toggleFiveWallExpanded, toggleRankingRarity,
-    fiveWallPityTone, fiveWallGroupItemLabel, fiveWallDistanceLabel, summaryProgressLabel, pullCurrency, formatPityRatio, recordRarityClass,
+    fiveWallPityTone, fiveWallPityText, fiveWallPityClass, fiveWallGroupItemLabel, fiveWallDistanceLabel, summaryProgressLabel, pullCurrency, formatPityRatio, recordRarityClass,
     openRankingDialog, closeRankingDialog,
   } = dashboardUi.actions;
   const { latestFiveStarWallModeForPool } = dashboardUi.internal;
@@ -242,12 +249,12 @@ export function useApp() {
     hasRecordVisual,
     hasItemVisual,
     hasBannerVisual,
-    recordsHaveAnyVisual,
     resolveVisibleAssets,
+    resolveAssetRefs,
   } = createAssetTools({
     assetUrlCache,
     bannerSummaries,
-    records,
+    recordRows,
     detail,
     errorText,
     formatError: formatters.formatError,
@@ -380,8 +387,7 @@ export function useApp() {
   });
 
   const {
-    pickImportFile,
-    runImport,
+    finishImport,
     pickExportFile,
     runExport,
     pickBackupFile,
@@ -391,8 +397,6 @@ export function useApp() {
   } = createDataOperations({
     activeProfileName,
     locale,
-    importPath,
-    importMode,
     exportPath,
     exportMode,
     backupPath,
@@ -437,7 +441,7 @@ export function useApp() {
     detail,
     detailLoading,
     filterOptions,
-    records,
+    recordRows,
     recordTotal,
     chartEl,
     rankingDialogOpen,
@@ -450,6 +454,7 @@ export function useApp() {
     itemKinds,
     forkResultMarks,
     forkPityBadges,
+    origins,
     dateFrom,
     dateTo,
     search,
@@ -490,23 +495,21 @@ export function useApp() {
   });
   loadProfilesImpl = loadProfiles;
   refreshAllImpl = refreshAll;
+  const { applyChange, setRecordHidden, deleteManualRecord, revertRecord, resetCurrentPity } = createRecordActions({ activeProfileName, locale, runTask, refreshAll, t });
+  const { hotRecordId } = createRecordJump({
+    activeView, activeProfileName, locale, recordPoolKind, search, pageSize, pageIndex,
+    currentRecordFilter, withApplyingRecordPrefs, clearRecordConditions, normalizeRecordFilterSelection, saveRecordViewPrefs, loadRecords,
+  });
 
   function showDashboardFiveStarRecords() {
     const scope = selectedDashboardScope.value;
     const mode = latestFiveStarWallModeForPool(scope.pool_kind);
     withApplyingRecordPrefs(() => {
+      clearRecordConditions();
       recordPoolKind.value = scope.pool_kind;
       recordBannerIds.value = scope.kind === "banner_occurrence" ? [scope.occurrence_id] : [];
       itemRarities.value = mode === "all" ? [5] : [];
       focusedRarities.value = mode === "focused" ? [5] : [];
-      rateUpResults.value = [];
-      rollBuckets.value = [];
-      itemKinds.value = [];
-      forkResultMarks.value = [];
-      forkPityBadges.value = [];
-      dateFrom.value = "";
-      dateTo.value = "";
-      search.value = "";
       recordAdvancedFiltersOpen.value = false;
       pageIndex.value = 0;
       activeView.value = "records";
@@ -523,15 +526,16 @@ export function useApp() {
   }
 
   return reactive({
-    t, navItems, kindOrder, kindLabels, activeView, profiles, activeProfileName, locale, uiLocale, locales, uiLocales, summary, selectedPoolKind, selectedDashboardScope, detail, detailLoading, records, recordTotal, filterOptions, importPath, importMode,
+    t, navItems, kindOrder, kindLabels, activeView, profiles, activeProfileName, locale, uiLocale, locales, uiLocales, summary, selectedPoolKind, selectedDashboardScope, detail, detailLoading, recordRows, recordTotal, filterOptions,
     exportPath, exportMode, backupPath, restorePath, captureMode, captureAutoPageEnabled, captureFullUpdateEnabled, captureWinDivertBackendEnabled, effectiveCaptureMode, lastReport, lastBackup, lastRestore, updateStatus, updateCheckReport, updatePromptOpen, canOpenDismissedUpdatePrompt, assetUrlCache, captureStatus, captureRecoveryState, captureActionBusy,
-    capturePollInFlight, diagnosticPromptOpen, diagnosticStatus, diagnosticActionBusy, diagnosticPollInFlight, busy, statusText, errorText, setChartEl, recordPoolKind, recordBannerIds, itemRarities, focusedRarities, rateUpResults, rollBuckets, itemKinds, forkResultMarks, forkPityBadges, dateFrom, dateTo, search,
-    sortDirection, pageSize, pageIndex, recordPageJumpOpen, recordPageJumpInput, visibleRecordColumns, recordColumnOptions, visibleRecordGridTemplate, isRecordColumnVisible, recordPageSizes, recordAdvancedFiltersOpen, latestFiveStarWallMode, latestFiveStarDistanceMode, activeRecordFilterCount, recordBannerOptions, itemRarityOptions, focusedRarityOptions, rateUpResultSelectOptions, rollBucketOptions, itemKindOptions, showForkRecordFilters, forkResultMarkSelectOptions, forkPityBadgeSelectOptions, settingsUpdateChannel, settingsCheckUpdates, dataOperationSummary, activeProfile, allPoolSummaries, bannerSummaries, selectedPoolBannerSummaries, selectedSummary, selectedScopeLabel, isDashboardPoolScope, selectedDetailTitle, hasItemRankingRows, rankingRarityOptions, itemRankingShares, recordPageStart, recordPageEnd, recordPageCount, canPrevPage,
+    capturePollInFlight, diagnosticPromptOpen, diagnosticStatus, diagnosticActionBusy, diagnosticPollInFlight, busy, statusText, errorText, setChartEl, recordPoolKind, recordBannerIds, itemRarities, focusedRarities, rateUpResults, rollBuckets, itemKinds, forkResultMarks, forkPityBadges, origins, dateFrom, dateTo, search,
+    sortDirection, pageSize, pageIndex, recordPageJumpOpen, recordPageJumpInput, visibleRecordColumns, recordColumnOptions, visibleRecordGridTemplate, isRecordColumnVisible, recordPageSizes, recordAdvancedFiltersOpen, latestFiveStarWallMode, latestFiveStarDistanceMode, activeRecordFilterCount, recordBannerOptions, itemRarityOptions, focusedRarityOptions, rateUpResultSelectOptions, rollBucketOptions, itemKindOptions, originOptions, showForkRecordFilters, forkResultMarkSelectOptions, forkPityBadgeSelectOptions, settingsUpdateChannel, settingsCheckUpdates, dataOperationSummary, activeProfile, allPoolSummaries, bannerSummaries, selectedPoolBannerSummaries, selectedSummary, selectedScopeLabel, isDashboardPoolScope, selectedDetailTitle, hasItemRankingRows, rankingRarityOptions, itemRankingShares, recordPageStart, recordPageEnd, recordPageCount, canPrevPage,
     canNextPage, canFirstPage, canLastPage, bannersForRecordKind, isCaptureActive, isDiagnosticActive, isWorkflowBusy, captureTitle, captureSubtitle, autoPageStatusLine, captureModeLabel, showDashboardBannerRail, showLatestFiveStarWallModeToggle, showLatestFiveStarDistanceModeToggle, visibleLatestFiveStarHits, displayedLatestFiveStarGroups, fiveWallExpanded, latestFiveStarEmptyText, rankingDialogOpen, rankingDialogTitle, bootstrap, startPendingAdminCapture, startPendingAdminDiagnostic, loadProfiles, createProfile, renameProfile, deleteProfile, selectProfile, setUiLocale, setDataLocale, setUpdateChannel, setCheckUpdatesOnStartup, openAboutLink, refreshAll, selectDashboardPool, selectDashboardBanner, isSelectedDashboardPool, isSelectedDashboardBanner, loadDetail,
     autoPagePoolSummary,
-    loadFilterOptions, loadRecords, resetRecordFilters, pickImportFile, runImport, startPreferredCapture, startLiveCapture, startFullCapture, retryAutoPageSlower, canRetryAutoPageSlower, nextPageRecordMinWaitMs, closeCaptureRecoveryDialog, runRecoveryDialogAction, setCaptureAutoPageEnabled, setCaptureFullUpdateEnabled, setCaptureWinDivertBackendEnabled, stopLiveCapture, pollCaptureStatus, applyCaptureStatus, ensureCapturePolling, clearCapturePolling, pickExportFile, runExport, pickBackupFile, runBackup, pickRestoreFile, runRestore,
+    hotRecordId, applyChange, setRecordHidden, deleteManualRecord, revertRecord, resetCurrentPity,
+    loadFilterOptions, loadRecords, resetRecordFilters, finishImport, startPreferredCapture, startLiveCapture, startFullCapture, retryAutoPageSlower, canRetryAutoPageSlower, nextPageRecordMinWaitMs, closeCaptureRecoveryDialog, runRecoveryDialogAction, setCaptureAutoPageEnabled, setCaptureFullUpdateEnabled, setCaptureWinDivertBackendEnabled, stopLiveCapture, pollCaptureStatus, applyCaptureStatus, ensureCapturePolling, clearCapturePolling, pickExportFile, runExport, pickBackupFile, runBackup, pickRestoreFile, runRestore,
     openDiagnosticPrompt, cancelDiagnosticPrompt, confirmDiagnosticPrompt, cancelDiagnostic, pollDiagnosticStatus, applyDiagnosticStatus, ensureDiagnosticPolling, clearDiagnosticPolling, loadUpdaterStatus, checkForUpdates, openUpdatePrompt, cancelUpdatePrompt, skipUpdateVersion, confirmUpdatePrompt, runTask, renderChart, goToRecordPage, goToFirstRecordPage, goToLastRecordPage, openRecordPageJump, closeRecordPageJump, confirmRecordPageJump, ...formatters,
-    formatPityRatio, summaryProgressLabel, pullCurrency, recordRarityClass, latestFiveStarForPool, latestFiveStarNameForPool, toggleLatestFiveStarWallMode, latestFiveStarWallToggleLabel, toggleLatestFiveStarDistanceMode, latestFiveStarDistanceModeLabel, toggleFiveWallExpanded, toggleRankingRarity, fiveWallPityTone, fiveWallGroupItemLabel, fiveWallDistanceLabel, showDashboardFiveStarRecords, selectedRarityShares, itemVisualUrl, bannerVisualUrl, hasRecordVisual, hasItemVisual, hasBannerVisual, recordsHaveAnyVisual, resolveVisibleAssets, openRankingDialog, closeRankingDialog,
+    formatPityRatio, summaryProgressLabel, pullCurrency, recordRarityClass, latestFiveStarForPool, latestFiveStarNameForPool, toggleLatestFiveStarWallMode, latestFiveStarWallToggleLabel, toggleLatestFiveStarDistanceMode, latestFiveStarDistanceModeLabel, toggleFiveWallExpanded, toggleRankingRarity, fiveWallPityTone, fiveWallPityText, fiveWallPityClass, fiveWallGroupItemLabel, fiveWallDistanceLabel, showDashboardFiveStarRecords, selectedRarityShares, itemVisualUrl, bannerVisualUrl, hasRecordVisual, hasItemVisual, hasBannerVisual, resolveVisibleAssets, resolveAssetRefs, openRankingDialog, closeRankingDialog,
   });
 }
 

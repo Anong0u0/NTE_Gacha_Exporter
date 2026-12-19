@@ -304,13 +304,11 @@ fn is_supported_profile_backup_path(name: &str) -> bool {
     let Some(file_name) = parts.next() else {
         return false;
     };
-    parts.next().is_none()
-        && !profile_name.is_empty()
-        && matches!(file_name, "profile.json" | "records.json" | "last-run.json")
+    parts.next().is_none() && !profile_name.is_empty() && PROFILE_FILES.contains(&file_name)
 }
 
 fn remove_profile_dir_known_files(path: PathBuf) -> Result<(), GuiError> {
-    for file_name in ["profile.json", "records.json", "last-run.json"] {
+    for file_name in PROFILE_FILES {
         let file = path.join(file_name);
         if file.exists() {
             fs::remove_file(file)?;
@@ -325,19 +323,14 @@ fn remove_profile_dir_known_files_strict(path: PathBuf) -> Result<(), GuiError> 
         let entry = entry?;
         let file_name = entry.file_name();
         let file_name = file_name.to_string_lossy();
-        if !entry.file_type()?.is_file()
-            || !matches!(
-                file_name.as_ref(),
-                "profile.json" | "records.json" | "last-run.json"
-            )
-        {
+        if !entry.file_type()?.is_file() || !PROFILE_FILES.contains(&file_name.as_ref()) {
             return Err(GuiError::InvalidProfile(format!(
                 "profile directory contains unsupported path: {}",
                 entry.path().display()
             )));
         }
     }
-    for file_name in ["profile.json", "records.json", "last-run.json"] {
+    for file_name in PROFILE_FILES {
         let file = path.join(file_name);
         if file.exists() {
             fs::remove_file(file)?;

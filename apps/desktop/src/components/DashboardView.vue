@@ -3,6 +3,7 @@ import { Calculator, ChevronDown, ChevronUp, Crown, Eye, EyeOff, Gem, Hash, List
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 import { useAppContext } from "../app/context";
 import DashboardSummaryMetric from "./DashboardSummaryMetric.vue";
+import FiveWallItem from "./FiveWallItem.vue";
 
 const app = useAppContext();
 const fiveWallGrid = ref<HTMLElement | null>(null);
@@ -52,6 +53,8 @@ type FiveWallFrameLayout = {
   paletteIndex: number;
   hitCount: number;
   displayDistance: number;
+  pityText: string;
+  pityClass: string;
   distanceMode: string;
   recordIds: string;
   label: string;
@@ -234,6 +237,8 @@ function buildFiveWallFrameLayouts(
       paletteIndex: paletteOrder % fiveWallGroupPalette.length,
       hitCount: group.hits.length,
       displayDistance: group.displayDistance,
+      pityText: app.fiveWallPityText(group),
+      pityClass: app.fiveWallPityClass(group, app.selectedPoolKind),
       distanceMode: group.distanceMode,
       recordIds: group.recordIds,
       label: app.fiveWallGroupItemLabel(group),
@@ -363,7 +368,7 @@ watch(
               </span>
               <span class="pool-pity-line rarity-4">
                 <span>4★</span>
-                <strong>{{ app.formatPityRatio(pool.current_ten_pull_progress ?? 0, 10) }}</strong>
+                <strong>{{ app.formatPityRatio(pool.current_ten_pull_progress, 10) }}</strong>
               </span>
             </span>
             <span class="pool-latest">{{ app.t("dashboard.latest5") }} · {{ app.latestFiveStarNameForPool(pool) }}</span>
@@ -486,43 +491,14 @@ watch(
               </svg>
 
               <template v-for="group in app.displayedLatestFiveStarGroups" :key="group.key">
-                <div
+                <FiveWallItem
                   v-for="(hit, hitIndex) in group.hits"
                   :key="hit.record.record_id"
-                  class="five-wall-item"
-                  :class="[app.recordRarityClass(hit.record), { 'is-after-first-row': isFiveWallAfterFirstRow(hit.record.record_id) }]"
-                  :data-record-id="hit.record.record_id"
-                  :data-source-order="hit.record.source_order"
-                  :data-time="hit.record.time ?? ''"
-                  :data-pool-kind="hit.record.pool_kind"
-                  :data-pool-id="hit.record.pool_id"
-                  :data-item-id="hit.record.item_id"
-                  :data-rarity="hit.record.rarity ?? ''"
-                  :data-five-wall-group-key="group.key"
-                  :data-five-wall-group-position="hitIndex + 1"
-                  :data-five-wall-group-anchor="hitIndex === 0 ? 'true' : undefined"
-                  :data-five-wall-group-record-ids="hitIndex === 0 ? group.recordIds : undefined"
-                  :data-five-wall-group-distance="hitIndex === 0 ? group.displayDistance : undefined"
-                  :data-five-wall-group-distance-mode="hitIndex === 0 ? group.distanceMode : undefined"
-                  :data-five-wall-group-hit-count="hitIndex === 0 ? group.hits.length : undefined"
-                  :data-five-wall-current-banner-pulls="group.currentBannerPulls ?? undefined"
-                  :data-five-wall-other-banner-pulls="group.otherBannerPulls ?? undefined"
-                  :title="`${app.formatQuantityName(hit.record.item_name, hit.record.count)} · ${app.fiveWallDistanceLabel(group)} · ${app.formatTime(hit.record.time)}`"
-                  :aria-label="`${app.formatQuantityName(hit.record.item_name, hit.record.count)} ${app.fiveWallDistanceLabel(group)}`"
-                >
-                  <span class="five-wall-thumb" :class="{ empty: !app.hasRecordVisual(hit.record) }">
-                    <img v-if="app.hasRecordVisual(hit.record)" :src="app.itemVisualUrl(hit.record)" :alt="app.formatQuantityName(hit.record.item_name, hit.record.count)" />
-                    <span v-else>{{ hit.record.item_name.slice(0, 1) }}</span>
-                  </span>
-                  <span v-if="(hit.record.count ?? 1) > 1" class="five-wall-quantity" aria-hidden="true">x{{ hit.record.count }}</span>
-                  <span
-                    v-if="group.hits.length === 1"
-                    class="five-wall-pity"
-                    :class="app.fiveWallPityTone(group.displayDistance, hit.record.pool_kind)"
-                    :data-five-wall-group-key="group.key"
-                    data-five-wall-distance-placement="tile"
-                  >{{ group.displayDistance }}</span>
-                </div>
+                  :hit="hit"
+                  :group="group"
+                  :hit-index="hitIndex"
+                  :after-first-row="isFiveWallAfterFirstRow(hit.record.record_id)"
+                />
               </template>
 
               <template v-for="frame in fiveWallFrameLayouts" :key="`${frame.key}:badges`">
@@ -535,7 +511,7 @@ watch(
                 <span
                   v-if="!frame.crossesFirstRow || app.fiveWallExpanded"
                   class="five-wall-pity five-wall-group-distance"
-                  :class="app.fiveWallPityTone(frame.displayDistance, app.selectedPoolKind)"
+                  :class="frame.pityClass"
                   :style="fiveWallGroupDistanceStyle(frame)"
                   :data-five-wall-group-key="frame.key"
                   data-five-wall-distance-placement="terminal"
@@ -543,11 +519,11 @@ watch(
                   :data-five-wall-other-banner-pulls="frame.otherBannerPulls ?? undefined"
                   :title="`${frame.label} · ${frame.distanceLabel}`"
                   :aria-label="`${frame.label} ${frame.distanceLabel}`"
-                >{{ frame.displayDistance }}</span>
+                >{{ frame.pityText }}</span>
                 <span
                   v-else
                   class="five-wall-pity five-wall-group-distance"
-                  :class="app.fiveWallPityTone(frame.displayDistance, app.selectedPoolKind)"
+                  :class="frame.pityClass"
                   :style="fiveWallGroupDistanceStyle(frame, true)"
                   :data-five-wall-group-key="frame.key"
                   data-five-wall-distance-placement="proxy"
@@ -555,7 +531,7 @@ watch(
                   :data-five-wall-other-banner-pulls="frame.otherBannerPulls ?? undefined"
                   :title="`${frame.label} · ${frame.distanceLabel}`"
                   :aria-label="`${frame.label} ${frame.distanceLabel}`"
-                >{{ frame.displayDistance }}</span>
+                >{{ frame.pityText }}</span>
               </template>
             </div>
             <div v-if="fiveWallOverflowsOneRow" class="five-wall-toolbar">

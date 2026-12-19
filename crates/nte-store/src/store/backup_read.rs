@@ -86,12 +86,19 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
             } else {
                 None
             };
+            let user_path = format!("profiles/{name}/user.json");
+            let user = if files.contains(&user_path) {
+                Some(disk_user_data(read_zip_json(&mut zip, &user_path)?)?)
+            } else {
+                None
+            };
             profiles.insert(
                 canonical_name,
                 SnapshotProfile {
                     profile,
                     records: records.records,
                     last_run,
+                    user,
                 },
             );
         }
@@ -114,6 +121,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
         let mut records_seen = 0_u64;
         let mut records_inserted = 0_u64;
         let mut records_skipped = 0_u64;
+        let mut user_counts = UserMergeCounts::default();
         let completed_at = now_stamp();
         let mut target_names = BTreeMap::new();
         let map = load_map(&snapshot.settings.locale)?;
@@ -138,6 +146,13 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                 if let Some(last_run) = snapshot_profile.last_run.as_ref() {
                     self.write_last_run(&target_name, last_run)?;
                 }
+                if let Some(backup_user) = snapshot_profile.user.clone() {
+                    let mut user = self.read_user(&target_name)?;
+                    user_counts += restore_user_data(&mut user, backup_user.clone());
+                    let backup = (snapshot_profile.records.as_slice(), &backup_user);
+                    user = carry_pulls(backup, &[], (&merged, &user), &map)?;
+                    self.write_user(&target_name, &user)?;
+                }
                 self.touch_profile(&target_name)?;
             } else {
                 profiles_created += 1;
@@ -146,6 +161,11 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                 self.write_records(&target_name, &snapshot_profile.records)?;
                 if let Some(last_run) = snapshot_profile.last_run.as_ref() {
                     self.write_last_run(&target_name, last_run)?;
+                }
+                if let Some(backup_user) = snapshot_profile.user.clone() {
+                    let mut user = UserData::default();
+                    user_counts += restore_user_data(&mut user, backup_user);
+                    self.write_user(&target_name, &user)?;
                 }
                 records_inserted += snapshot_profile.records.len() as u64;
             }
@@ -162,6 +182,8 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
             records_seen,
             records_inserted,
             records_skipped,
+            manual_added: user_counts.manual_added,
+            user_entries_added: user_counts.entries_added,
             settings_restored: true,
             completed_at,
         })

@@ -404,7 +404,7 @@ mod tests {
 
         let map = load_map("zh-Hant").unwrap();
         let imported = nte_core::parse_public_document(&document.to_string(), &map).unwrap();
-        assert_eq!(imported[0].lottery_id, None);
+        assert_eq!(imported.records[0].lottery_id, None);
     }
 
     #[test]

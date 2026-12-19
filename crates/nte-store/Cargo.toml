@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 atomic-write-file.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 nte-core = { path = "../nte-core" }
 semver.workspace = true
 serde = { workspace = true, features = ["derive"] }

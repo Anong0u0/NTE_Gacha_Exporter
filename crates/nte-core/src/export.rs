@@ -6,14 +6,11 @@ use atomic_write_file::AtomicWriteFile;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::MapData;
-use crate::classify_pool_id;
-use crate::compare_display_newest_first;
-use crate::display_records;
 use crate::public_json::{PUBLIC_JSON_SCHEMA, PUBLIC_JSON_SCHEMA_VERSION};
-use crate::{DisplayRecord, GuiError, InternalRecord, PoolKind, is_valid_lottery_id};
+use crate::{DisplayRecord, GuiError, PoolKind, ProfileData, UserData, is_valid_lottery_id};
+use crate::{MapData, display_records};
 
-const CSV_FIELDS: [&str; 22] = [
+const CSV_FIELDS: [&str; 23] = [
     "time",
     "global_pull_no",
     "pool_group",
@@ -36,16 +33,24 @@ const CSV_FIELDS: [&str; 22] = [
     "guarantee_5_before",
     "guarantee_5_after",
     "roll_points",
+    "origin",
 ];
 
 pub fn export_public_json(
     path: &Path,
-    records: &[InternalRecord],
+    data: ProfileData<'_>,
     map: &MapData,
     locale: &str,
 ) -> Result<(), GuiError> {
-    let mut display_records = display_records(records, map)?;
-    display_records.sort_by(compare_display_newest_first);
+    let no_user = UserData::default();
+    let mut display_records = display_records(
+        ProfileData {
+            user: &no_user,
+            ..data
+        },
+        map,
+    )?;
+    display_records.reverse();
     let invalid_lottery_ids = display_records
         .iter()
         .filter(|record| {
@@ -67,7 +72,7 @@ pub fn export_public_json(
         .iter()
         .map(public_record)
         .collect::<Vec<_>>();
-    let document = json!({
+    let mut document = json!({
         "info": {
             "schema": PUBLIC_JSON_SCHEMA,
             "schema_version": PUBLIC_JSON_SCHEMA_VERSION,
@@ -83,12 +88,15 @@ pub fn export_public_json(
             "list": public_records
         }
     });
+    if *data.user != no_user {
+        document["nte"]["user"] = serde_json::to_value(data.user)?;
+    }
     write_bytes(path, &serde_json::to_vec_pretty(&document)?)
 }
 
-pub fn export_csv(path: &Path, records: &[InternalRecord], map: &MapData) -> Result<(), GuiError> {
-    let mut display_records = display_records(records, map)?;
-    display_records.sort_by(compare_display_newest_first);
+pub fn export_csv(path: &Path, data: ProfileData<'_>, map: &MapData) -> Result<(), GuiError> {
+    let mut display_records = display_records(data, map)?;
+    display_records.reverse();
     let mut lines = Vec::new();
     let headers = CSV_FIELDS
         .iter()
@@ -186,6 +194,7 @@ struct CsvRow {
     guarantee_5_before: String,
     guarantee_5_after: String,
     roll_points: String,
+    origin: String,
 }
 
 fn csv_row(record: &DisplayRecord, map: &MapData) -> Result<CsvRow, GuiError> {
@@ -196,7 +205,7 @@ fn csv_row(record: &DisplayRecord, map: &MapData) -> Result<CsvRow, GuiError> {
             .global_pull_no
             .map(|value| value.to_string())
             .unwrap_or_default(),
-        pool_group: map.pool_kind_label(classify_pool_id(&record.pool_id)?),
+        pool_group: map.pool_kind_label(record.pool_kind),
         pool_name: record.pool_label.clone(),
         item_name: record.item_name.clone(),
         count: record
@@ -252,6 +261,7 @@ fn csv_row(record: &DisplayRecord, map: &MapData) -> Result<CsvRow, GuiError> {
             .roll_points
             .map(|value| value.to_string())
             .unwrap_or_default(),
+        origin: json_label(record.origin)?,
     })
 }
 
@@ -279,6 +289,7 @@ fn row_value<'a>(row: &'a CsvRow, field: &str) -> &'a str {
         "guarantee_5_before" => &row.guarantee_5_before,
         "guarantee_5_after" => &row.guarantee_5_after,
         "roll_points" => &row.roll_points,
+        "origin" => &row.origin,
         _ => "",
     }
 }

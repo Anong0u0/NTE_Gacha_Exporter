@@ -1,6 +1,5 @@
 import type { PoolKind } from "../api";
 
-export type ImportMode = "raw" | "public";
 export type ExportMode = "json" | "csv";
 export type PoolKindFilter = PoolKind | "all";
 

@@ -146,7 +146,7 @@ fn synthetic_source(
             Some(input.pool_id.to_string()),
             Some("fork_lottery".to_string()),
             Some("fork".to_string()),
-            Some(title.to_string()),
+            (!title.is_empty()).then(|| title.to_string()),
         )
     } else {
         (None, None, None, None)

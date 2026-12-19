@@ -196,7 +196,7 @@ fn dashboard_five_wall_distance_uses_effective_pull_intervals() {
         ]
     );
     assert_eq!(detail.summary.current_pity, 1);
-    assert_eq!(detail.summary.current_ten_pull_progress, Some(3));
+    assert_eq!(detail.summary.current_ten_pull_progress, None);
 }
 
 #[test]

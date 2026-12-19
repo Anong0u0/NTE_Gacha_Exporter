@@ -1,5 +1,5 @@
 use super::*;
-use crate::load_map;
+use crate::{PityBadge, RateUpResult, load_map};
 
 fn record(record_id: &str, pool_id: &str, item_id: &str, time: &str) -> InternalRecord {
     InternalRecord {
@@ -24,6 +24,13 @@ fn record(record_id: &str, pool_id: &str, item_id: &str, time: &str) -> Internal
         secondary_item_id: None,
         secondary_count: None,
     }
+}
+
+fn progress(record: &RecordDerived) -> (Option<u8>, Option<u8>) {
+    (
+        record.ten_pull_progress_before,
+        record.ten_pull_progress_after,
+    )
 }
 
 #[test]
@@ -157,55 +164,39 @@ fn fork_item_in_standard_five_pool_uses_source_quality_for_pity() {
 }
 
 #[test]
-fn monopoly_ten_pull_progress_has_before_and_after_state() {
+fn monopoly_ten_pull_progress_counts_from_the_last_gift() {
     let map = load_map("zh-Hant").expect("map should load");
-    let limited_records = (0..11)
-        .map(|index| {
-            record(
-                &format!("limited-r{index}"),
-                "CardPool_Character",
-                "1003",
-                &format!("2026-05-13 05:{index:02}:00"),
-            )
-        })
-        .collect::<Vec<_>>();
-    let standard_records = (0..11)
-        .map(|index| {
-            record(
-                &format!("standard-r{index}"),
-                "CardPool_NewRole",
-                "1003",
-                &format!("2026-01-01 00:{index:02}:00"),
-            )
-        })
+    let mut gift = record("gift", "CardPool_Character", "1010", "2026-05-13 04:59:00");
+    gift.roll_label_id = Some("BPUI_LotteryResult_jidianzengli".to_string());
+    let pulls = |pool_id: &str, prefix: &str| {
+        (0..11)
+            .map(|index| {
+                let time = format!("2026-05-13 05:{index:02}:00");
+                record(&format!("{prefix}-r{index}"), pool_id, "1003", &time)
+            })
+            .collect::<Vec<_>>()
+    };
+    let limited_records = std::iter::once(gift)
+        .chain(pulls("CardPool_Character", "limited"))
         .collect::<Vec<_>>();
 
     let limited = derive_records(&limited_records, &map).expect("records should derive");
-    let standard = derive_records(&standard_records, &map).expect("records should derive");
+    let standard = derive_records(&pulls("CardPool_NewRole", "standard"), &map)
+        .expect("records should derive");
 
-    assert_eq!(limited[0].ten_pull_progress_before, Some(1));
-    assert_eq!(limited[0].ten_pull_progress_after, Some(1));
-    assert_eq!(limited[8].ten_pull_progress_before, Some(9));
-    assert_eq!(limited[8].ten_pull_progress_after, Some(9));
-    assert_eq!(limited[9].ten_pull_progress_before, Some(10));
-    assert_eq!(limited[9].ten_pull_progress_after, Some(0));
-    assert_eq!(limited[10].ten_pull_progress_before, Some(1));
-    assert_eq!(limited[10].ten_pull_progress_after, Some(1));
-    assert_eq!(
+    for (index, expected) in [
+        (0, (None, None)),
+        (1, (Some(1), Some(1))),
+        (9, (Some(9), Some(9))),
+        (10, (Some(10), Some(0))),
+        (11, (Some(1), Some(1))),
+    ] {
+        assert_eq!(progress(&limited[index]), expected);
+    }
+    assert!(
         standard
             .iter()
-            .map(|record| (
-                record.ten_pull_progress_before,
-                record.ten_pull_progress_after
-            ))
-            .collect::<Vec<_>>(),
-        limited
-            .iter()
-            .map(|record| (
-                record.ten_pull_progress_before,
-                record.ten_pull_progress_after
-            ))
-            .collect::<Vec<_>>()
+            .all(|record| progress(record) == (None, None))
     );
 }
 
@@ -230,11 +221,9 @@ fn fork_ten_pull_progress_resets_on_four_star() {
 
     let derived = derive_records(&records, &map).expect("records should derive");
 
-    assert_eq!(derived[8].ten_pull_progress_before, Some(9));
-    assert_eq!(derived[8].ten_pull_progress_after, Some(9));
+    assert_eq!(progress(&derived[8]), (Some(9), Some(9)));
     assert_eq!(derived[9].hit_rarity, Some(4));
-    assert_eq!(derived[9].ten_pull_progress_before, Some(10));
-    assert_eq!(derived[9].ten_pull_progress_after, Some(0));
+    assert_eq!(progress(&derived[9]), (Some(10), Some(0)));
     assert_eq!(
         derived[9].pity_badge,
         Some(PityBadge::ForkFourStarGuarantee)
@@ -261,11 +250,9 @@ fn fork_ten_pull_progress_resets_on_five_star() {
 
     let derived = derive_records(&records, &map).expect("records should derive");
 
-    assert_eq!(derived[0].ten_pull_progress_before, Some(1));
-    assert_eq!(derived[0].ten_pull_progress_after, Some(1));
+    assert_eq!(progress(&derived[0]), (Some(1), Some(1)));
     assert_eq!(derived[1].hit_rarity, Some(5));
-    assert_eq!(derived[1].ten_pull_progress_before, Some(2));
-    assert_eq!(derived[1].ten_pull_progress_after, Some(0));
+    assert_eq!(progress(&derived[1]), (Some(2), Some(0)));
 }
 
 #[test]
@@ -284,12 +271,9 @@ fn non_pull_rows_do_not_advance_ten_pull_progress() {
 
     let derived = derive_records(&records, &map).expect("records should derive");
 
-    assert_eq!(derived[4].ten_pull_progress_before, Some(5));
-    assert_eq!(derived[4].ten_pull_progress_after, Some(5));
-    assert_eq!(derived[5].ten_pull_progress_before, None);
-    assert_eq!(derived[5].ten_pull_progress_after, None);
-    assert_eq!(derived[10].ten_pull_progress_before, Some(10));
-    assert_eq!(derived[10].ten_pull_progress_after, Some(9));
+    assert_eq!(progress(&derived[4]), (Some(5), Some(5)));
+    assert_eq!(progress(&derived[5]), (None, None));
+    assert_eq!(progress(&derived[10]), (Some(10), Some(9)));
 }
 
 #[test]
@@ -545,12 +529,11 @@ fn sentinel_rows_stay_visible_but_do_not_advance_pull_state() {
     assert_eq!(derived[1].hit_rarity, None);
     assert_eq!(derived[1].pity_5_before, 0);
     assert_eq!(derived[1].pity_5_after, 0);
-    assert_eq!(derived[1].ten_pull_progress_before, None);
-    assert_eq!(derived[1].ten_pull_progress_after, None);
+    assert_eq!(progress(&derived[1]), (None, None));
     assert_eq!(derived[2].pull_no_in_pool_kind, Some(2));
     assert_eq!(derived[2].pity_5_before, 0);
-    assert_eq!(derived[2].ten_pull_progress_before, Some(2));
-    assert_eq!(derived[2].ten_pull_progress_after, Some(2));
+    assert_eq!(derived[0].ten_pull_progress_after, None);
+    assert_eq!(progress(&derived[2]), (Some(1), Some(1)));
 }
 
 #[test]

@@ -6,3 +6,4 @@ include!("store/merge.rs");
 include!("store/backup_read.rs");
 include!("store/disk.rs");
 include!("store/util.rs");
+include!("store/user.rs");

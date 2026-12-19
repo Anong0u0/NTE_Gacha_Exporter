@@ -7,6 +7,15 @@ fn custom_csv_header(field: &str, locale: &str) -> Option<&'static str> {
         ("pool_name", "ko") => Some("뽑기"),
         ("pool_name", "ru") => Some("Баннер"),
         ("pool_name", "zh-CN" | "zh-Hans" | "zh-Hant") => Some("卡池"),
+        ("origin", "de") => Some("Quelle"),
+        ("origin", "en") => Some("Source"),
+        ("origin", "es") => Some("Origen"),
+        ("origin", "fr") => Some("Origine"),
+        ("origin", "ja") => Some("ソース"),
+        ("origin", "ko") => Some("출처"),
+        ("origin", "ru") => Some("Источник"),
+        ("origin", "zh-CN" | "zh-Hans") => Some("来源"),
+        ("origin", "zh-Hant") => Some("來源"),
         _ => None,
     }
 }
@@ -48,6 +57,7 @@ fn csv_headers(localization: &Localization, locale: &str) -> JsonObject {
         "roll_label",
         "secondary_item_name",
         "secondary_count",
+        "origin",
     ] {
         let mut text = custom_csv_header(field, locale).map(ToString::to_string);
         for (namespace, key) in csv_header_keys(field) {

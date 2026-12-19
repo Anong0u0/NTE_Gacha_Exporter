@@ -6,11 +6,16 @@ impl JsonStore {
         selection: &DashboardSelection,
         record_filter: &RecordFilter,
     ) -> Result<ProfileAnalysisView, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        let last_run = self.read_last_run(&profile.name)?;
-        profile_analysis_view(profile, last_run, &records, &map, selection, record_filter)
+        let loaded = self.load_profile(profile_name)?;
+        let last_run = self.read_last_run(&loaded.profile.name)?;
+        profile_analysis_view(
+            loaded.profile.clone(),
+            last_run,
+            loaded.data(),
+            &load_map(locale)?,
+            selection,
+            record_filter,
+        )
     }
 
     pub fn dashboard_overview(
@@ -18,11 +23,14 @@ impl JsonStore {
         profile_name: &str,
         locale: &str,
     ) -> Result<DashboardOverview, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        let last_run = self.read_last_run(&profile.name)?;
-        dashboard_overview(profile, last_run, &records, &map)
+        let loaded = self.load_profile(profile_name)?;
+        let last_run = self.read_last_run(&loaded.profile.name)?;
+        dashboard_overview(
+            loaded.profile.clone(),
+            last_run,
+            loaded.data(),
+            &load_map(locale)?,
+        )
     }
 
     pub fn pool_kind_detail(
@@ -31,10 +39,8 @@ impl JsonStore {
         locale: &str,
         pool_kind: PoolKind,
     ) -> Result<PoolKindDetail, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        pool_kind_detail(&records, &map, pool_kind)
+        let loaded = self.load_profile(profile_name)?;
+        pool_kind_detail(loaded.data(), &load_map(locale)?, pool_kind)
     }
 
     pub fn dashboard_selection_detail(
@@ -43,10 +49,8 @@ impl JsonStore {
         locale: &str,
         selection: &DashboardSelection,
     ) -> Result<DashboardSelectionDetail, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        dashboard_selection_detail(&records, &map, selection)
+        let loaded = self.load_profile(profile_name)?;
+        dashboard_selection_detail(loaded.data(), &load_map(locale)?, selection)
     }
 
     pub fn dashboard_scope_detail(
@@ -64,10 +68,8 @@ impl JsonStore {
         locale: &str,
         filter: &RecordFilter,
     ) -> Result<RecordList, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        list_records(&records, &map, filter)
+        let loaded = self.load_profile(profile_name)?;
+        list_records(loaded.data(), &load_map(locale)?, filter)
     }
 
     pub fn record_page(
@@ -79,15 +81,24 @@ impl JsonStore {
         self.list_records(profile_name, locale, filter)
     }
 
+    pub fn record_position(
+        &self,
+        profile_name: &str,
+        locale: &str,
+        filter: &RecordFilter,
+        record_id: &str,
+    ) -> Result<Option<usize>, GuiError> {
+        let loaded = self.load_profile(profile_name)?;
+        record_position(loaded.data(), &load_map(locale)?, filter, record_id)
+    }
+
     pub fn record_filter_options(
         &self,
         profile_name: &str,
         locale: &str,
     ) -> Result<RecordFilterOptions, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        record_filter_options(&records, &map)
+        let loaded = self.load_profile(profile_name)?;
+        record_filter_options(loaded.data(), &load_map(locale)?)
     }
 
     pub fn export_public_json(
@@ -96,10 +107,8 @@ impl JsonStore {
         locale: &str,
         path: impl AsRef<Path>,
     ) -> Result<(), GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        export_public_json(path.as_ref(), &records, &map, locale)
+        let loaded = self.load_profile(profile_name)?;
+        export_public_json(path.as_ref(), loaded.data(), &load_map(locale)?, locale)
     }
 
     pub fn export_csv(
@@ -108,10 +117,8 @@ impl JsonStore {
         locale: &str,
         path: impl AsRef<Path>,
     ) -> Result<(), GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
-        let map = load_map(locale)?;
-        let records = self.read_records(&profile.name)?;
-        export_csv(path.as_ref(), &records, &map)
+        let loaded = self.load_profile(profile_name)?;
+        export_csv(path.as_ref(), loaded.data(), &load_map(locale)?)
     }
 
     fn bootstrap(&self, defaults: &StoreDefaults) -> Result<(), GuiError> {

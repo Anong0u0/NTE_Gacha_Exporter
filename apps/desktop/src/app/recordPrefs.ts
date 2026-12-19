@@ -1,4 +1,4 @@
-import type { ForkResultMark, ItemKind, PityBadge, PoolKind, RateUpResult, RollBucket, SortDirection } from "../api";
+import type { ForkResultMark, ItemKind, PityBadge, PoolKind, RateUpResult, RecordOrigin, RollBucket, SortDirection } from "../api";
 import { kindOrder, type PoolKindFilter } from "./options";
 
 export const recordPageSizes = [5, 10, 20, 50, 100] as const;
@@ -29,6 +29,7 @@ export type RecordViewPrefs = {
   itemKinds: ItemKind[];
   forkResultMarks: ForkResultMark[];
   forkPityBadges: PityBadge[];
+  origins: RecordOrigin[];
   dateFrom: string;
   dateTo: string;
   search: string;
@@ -53,6 +54,7 @@ export const defaultRecordViewPrefs: RecordViewPrefs = {
   itemKinds: [],
   forkResultMarks: [],
   forkPityBadges: [],
+  origins: [],
   dateFrom: "",
   dateTo: "",
   search: "",
@@ -75,6 +77,7 @@ export const defaultRecordViewPrefs: RecordViewPrefs = {
 export const rateUpResultOptions: RateUpResult[] = ["up", "off_rate", "not_applicable", "unknown"];
 export const forkResultMarkOptions: ForkResultMark[] = ["win", "guaranteed", "lose"];
 export const forkPityBadgeOptions: PityBadge[] = ["fork_up_guarantee", "fork_5star_guarantee", "fork_4star_guarantee"];
+export const recordOriginOptions: RecordOrigin[] = ["game", "manual", "edited", "hidden"];
 
 export function recordPrefsKey(profileName: string) {
   return `nte.recordView.v1:${profileName}`;
@@ -101,6 +104,7 @@ export function readRecordViewPrefs(profileName: string): RecordViewPrefs {
       itemKinds: readStringArray(source.itemKinds).filter((itemKind): itemKind is ItemKind => isItemKind(itemKind)),
       forkResultMarks: readStringArray(source.forkResultMarks).filter((mark): mark is ForkResultMark => forkResultMarkOptions.includes(mark as ForkResultMark)),
       forkPityBadges: readStringArray(source.forkPityBadges).filter((badge): badge is PityBadge => forkPityBadgeOptions.includes(badge as PityBadge)),
+      origins: readStringArray(source.origins).filter((origin): origin is RecordOrigin => recordOriginOptions.includes(origin as RecordOrigin)),
       dateFrom: readString(source.dateFrom),
       dateTo: readString(source.dateTo),
       search: readString(source.search),

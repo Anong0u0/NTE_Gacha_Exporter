@@ -10,9 +10,14 @@ workspace = true
 
 [dependencies]
 atomic-write-file.workspace = true
-chrono.workspace = true
+chardetng.workspace = true
+chrono = { workspace = true, features = ["alloc"] }
+csv.workspace = true
+encoding_rs.workspace = true
+regex.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
+strsim.workspace = true
 thiserror.workspace = true
 zip = { workspace = true, default-features = false, features = ["deflate"] }

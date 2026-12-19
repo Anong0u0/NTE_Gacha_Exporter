@@ -147,9 +147,9 @@ fn import_canonicalizes_case_folded_item_ids_before_duplicate_merge() {
     assert_eq!(store.profile_record_ids("default").unwrap(), vec![expected_id]);
     assert!(stored.contains("fork_wushoutieyu"));
     assert!(!stored.contains("fork_Wushoutieyu"));
-    assert_eq!(list.records[0].item_id, "fork_wushoutieyu");
-    assert_eq!(list.records[0].item_name, "弧盤·焰魂狂飆");
-    assert_eq!(list.records[0].rarity, Some(5));
+    assert_eq!(list.records()[0].item_id, "fork_wushoutieyu");
+    assert_eq!(list.records()[0].item_name, "弧盤·焰魂狂飆");
+    assert_eq!(list.records()[0].rarity, Some(5));
 }
 
 #[test]
@@ -213,8 +213,8 @@ fn capture_unknown_and_mismatched_lottery_ids_survive_import_and_export() {
         .list_records("default", "zh-Hant", &RecordFilter::default())
         .unwrap();
     let future = records
-        .records
-        .iter()
+        .records()
+        .into_iter()
         .find(|record| record.lottery_id.as_deref() == Some("Lottery_Future"))
         .unwrap();
     assert_eq!(
@@ -222,8 +222,8 @@ fn capture_unknown_and_mismatched_lottery_ids_survive_import_and_export() {
         Some(nte_core::BannerResolutionIssue::UnknownLotteryId)
     );
     let mismatch = records
-        .records
-        .iter()
+        .records()
+        .into_iter()
         .find(|record| record.lottery_id.as_deref() == Some("Lottery_Permanent"))
         .unwrap();
     assert_eq!(
@@ -336,14 +336,14 @@ fn fork_pool_missing_from_maps_imports_as_synthetic_banner() {
         .unwrap();
     assert_eq!(list.total, 1);
     assert_eq!(
-        list.records[0].banner_source.resolution_issue,
+        list.records()[0].banner_source.resolution_issue,
         Some(nte_core::BannerResolutionIssue::UnknownPool)
     );
     assert_eq!(
-        list.records[0].derived.banner_source_id.as_deref(),
+        list.records()[0].derived.banner_source_id.as_deref(),
         Some("ForkLottery_NotInMaps")
     );
-    assert_eq!(list.records[0].banner_source.title.as_deref(), Some("NotInMaps"));
+    assert_eq!(list.records()[0].banner_source.title.as_deref(), Some("NotInMaps"));
 }
 
 #[test]

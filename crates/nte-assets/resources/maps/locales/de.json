@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "Menge",
     "item_name": "Gegenstand-Name",
+    "origin": "Quelle",
     "pool_group": "Pool Typ",
     "pool_name": "Pool",
     "roll_label": "Würfelergebnis",

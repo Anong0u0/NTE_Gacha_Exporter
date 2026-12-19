@@ -2,9 +2,11 @@
 import { provideAppContext } from "./app/context";
 import { useApp } from "./app/useApp";
 import AppSidebar from "./components/AppSidebar.vue";
+import AppToast from "./components/AppToast.vue";
 import CaptureRecoveryDialog from "./components/CaptureRecoveryDialog.vue";
 import DashboardView from "./components/DashboardView.vue";
 import DiagnosticDialog from "./components/DiagnosticDialog.vue";
+import ManualDialog from "./components/manual/ManualDialog.vue";
 import RecordsView from "./components/RecordsView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import TopBar from "./components/TopBar.vue";
@@ -26,5 +28,7 @@ provideAppContext(app);
     <UpdateDialog />
     <CaptureRecoveryDialog />
     <DiagnosticDialog />
+    <ManualDialog />
+    <AppToast />
   </div>
 </template>

@@ -1,183 +1,261 @@
 pub fn list_records(
-    records: &[InternalRecord],
+    data: ProfileData<'_>,
     map: &MapData,
     filter: &RecordFilter,
 ) -> Result<RecordList, GuiError> {
-    let display_records = display_records(records, map)?;
-    Ok(record_page_from_display_records(&display_records, filter))
+    Ok(record_page_from_timeline(&build_timeline(data, map)?, filter))
 }
 
-fn record_page_from_display_records(
-    display_records: &[DisplayRecord],
+pub fn record_position(
+    data: ProfileData<'_>,
+    map: &MapData,
     filter: &RecordFilter,
-) -> RecordList {
-    let search = filter
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_ascii_lowercase);
+    row_id: &str,
+) -> Result<Option<usize>, GuiError> {
+    let timeline = build_timeline(data, map)?;
+    let page = PageItems::new(&timeline, filter);
+    if page.head.iter().any(|row| row.id() == row_id) {
+        return Ok(Some(0));
+    }
+    Ok(page.items.iter().position(|(record, attached)| {
+        std::iter::once(record)
+            .chain(attached)
+            .any(|row| row.id() == row_id)
+    }))
+}
+
+enum PageRow<'a> {
+    Record(&'a DisplayRecord),
+    NoDetail(&'a NoDetailRow),
+    CurrentPity(&'a PoolState),
+}
+
+impl PageRow<'_> {
+    fn id(&self) -> Cow<'_, str> {
+        match self {
+            Self::Record(record) => Cow::Borrowed(&record.record_id),
+            Self::NoDetail(row) => Cow::Borrowed(&row.id),
+            Self::CurrentPity(pool) => Cow::Owned(current_row_id(pool.pool_kind)),
+        }
+    }
+}
+
+struct PageItems<'a> {
+    head: Vec<PageRow<'a>>,
+    items: Vec<(PageRow<'a>, Vec<PageRow<'a>>)>,
+}
+
+impl<'a> PageItems<'a> {
+    fn new(timeline: &'a Timeline, filter: &RecordFilter) -> Self {
+        let matcher = RecordMatcher::new(filter);
+        let mut body = Vec::new();
+        let mut gaps = timeline.gaps.iter().peekable();
+        for (index, record) in timeline.records.iter().enumerate() {
+            while let Some(gap) = gaps.next_if(|gap| gap.before == index) {
+                if matcher.matches_no_detail(&gap.row) {
+                    body.push(PageRow::NoDetail(&gap.row));
+                }
+            }
+            if matcher.matches(record) {
+                body.push(PageRow::Record(record));
+            }
+        }
+        let current = timeline
+            .pools
+            .values()
+            .filter(|pool| {
+                !matcher.has_item_conditions()
+                    && filter.banner_occurrence_ids.is_empty()
+                    && pool.set.is_some()
+                    && filter.pool_kind.is_none_or(|kind| kind == pool.pool_kind)
+            })
+            .map(PageRow::CurrentPity);
+        let ordered = match filter.sort_direction.unwrap_or_default() {
+            SortDirection::Asc => body.into_iter().chain(current).collect::<Vec<_>>(),
+            SortDirection::Desc => current.chain(body.into_iter().rev()).collect(),
+        };
+        let mut page = Self {
+            head: Vec::new(),
+            items: Vec::new(),
+        };
+        for row in ordered {
+            match (row, page.items.last_mut()) {
+                (row @ PageRow::Record(_), _) => page.items.push((row, Vec::new())),
+                (row, Some((_, attached))) => attached.push(row),
+                (row, None) => page.head.push(row),
+            }
+        }
+        page
+    }
+}
+
+fn record_page_from_timeline(timeline: &Timeline, filter: &RecordFilter) -> RecordList {
+    let PageItems { head, items } = PageItems::new(timeline, filter);
     let limit = filter.limit.unwrap_or(200).min(1000) as usize;
     let offset = filter.offset.unwrap_or(0) as usize;
-
-    let mut matching = Vec::new();
-    let date_from = filter
-        .date_from
-        .as_deref()
-        .map(date_start)
-        .filter(|value| !value.is_empty());
-    let date_to = filter
-        .date_to
-        .as_deref()
-        .map(date_end)
-        .filter(|value| !value.is_empty());
-
-    for display in display_records {
-        if filter
-            .pool_kind
-            .is_some_and(|expected| expected != display.pool_kind)
-        {
-            continue;
-        }
-        if !filter.banner_occurrence_ids.is_empty()
-            && !display
-                .derived
-                .banner_occurrence_id
-                .as_ref()
-                .is_some_and(|occurrence_id| {
-                    filter
-                        .banner_occurrence_ids
-                        .iter()
-                        .any(|id| id == occurrence_id)
-                })
-        {
-            continue;
-        }
-        if !filter.rarities.is_empty()
-            && !filter
-                .rarities
-                .iter()
-                .any(|rarity| display.rarity == Some(*rarity))
-        {
-            continue;
-        }
-        if !filter.focused_rarities.is_empty()
-            && !filter
-                .focused_rarities
-                .iter()
-                .any(|rarity| matches_focused_rarity(display, *rarity))
-        {
-            continue;
-        }
-        if !filter.rate_up_results.is_empty()
-            && !filter
-                .rate_up_results
-                .contains(&display.derived.rate_up_result)
-        {
-            continue;
-        }
-        if !filter.roll_buckets.is_empty()
-            && !filter.roll_buckets.contains(&display.roll_bucket)
-        {
-            continue;
-        }
-        if !filter.item_kinds.is_empty()
-            && !filter.item_kinds.contains(&display.item_kind)
-        {
-            continue;
-        }
-        if !filter.fork_result_marks.is_empty()
-            && !display
-                .fork_result_mark
-                .as_ref()
-                .is_some_and(|mark| filter.fork_result_marks.contains(mark))
-        {
-            continue;
-        }
-        if !filter.fork_pity_badges.is_empty()
-            && !display
-                .derived
-                .pity_badge
-                .as_ref()
-                .is_some_and(|badge| filter.fork_pity_badges.contains(badge))
-        {
-            continue;
-        }
-        if date_from.is_some() || date_to.is_some() {
-            let Some(time) = display.time.as_deref() else {
-                continue;
-            };
-            if date_from
-                .as_deref()
-                .is_some_and(|date_from| time < date_from)
-            {
-                continue;
-            }
-            if date_to.as_deref().is_some_and(|date_to| time > date_to) {
-                continue;
-            }
-        }
-        if let Some(search) = &search {
-            let pool_label = display.pool_label.to_ascii_lowercase();
-            let banner_source_id = display
-                .derived
-                .banner_source_id
-                .as_deref()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let banner_occurrence_id = display
-                .derived
-                .banner_occurrence_id
-                .as_deref()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let banner_title = display
-                .banner_source
-                .title
-                .as_deref()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let rule_id = display
-                .derived
-                .rule
-                .rule_id
-                .as_deref()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let haystack = format!(
-                "{} {} {} {} {} {} {} {} {} {} {}",
-                display.record_id.to_ascii_lowercase(),
-                display.record_type.to_ascii_lowercase(),
-                display.item_id.to_ascii_lowercase(),
-                display.item_name.to_ascii_lowercase(),
-                display.pool_id.to_ascii_lowercase(),
-                pool_label,
-                banner_source_id,
-                banner_occurrence_id,
-                banner_title,
-                rate_up_result_key(display.derived.rate_up_result),
-                rule_id
-            );
-            if !haystack.contains(search) {
-                continue;
-            }
-            matching.push(display.clone());
-            continue;
-        }
-        matching.push(display.clone());
-    }
-
-    sort_display_records(&mut matching, filter.sort_direction.unwrap_or_default());
-    let total = matching.len() as u64;
-    let page = matching
+    let total = items.len() as u64;
+    let page = items
         .into_iter()
         .skip(offset)
         .take(limit)
-        .collect::<Vec<_>>();
+        .flat_map(|(record, attached)| std::iter::once(record).chain(attached));
     RecordList {
         total,
-        records: page,
+        rows: (offset == 0)
+            .then_some(head)
+            .into_iter()
+            .flatten()
+            .chain(page)
+            .map(|row| match row {
+                PageRow::Record(record) => RecordRow::Record {
+                    record: Box::new(record.clone()),
+                },
+                PageRow::NoDetail(row) => RecordRow::NoDetail(Box::new((*row).clone())),
+                PageRow::CurrentPity(pool) => RecordRow::CurrentPity(pool.current_row()),
+            })
+            .collect(),
     }
+}
+
+struct RecordMatcher<'a> {
+    filter: &'a RecordFilter,
+    search: Option<String>,
+    date_from: Option<String>,
+    date_to: Option<String>,
+}
+
+impl<'a> RecordMatcher<'a> {
+    fn new(filter: &'a RecordFilter) -> Self {
+        Self {
+            filter,
+            search: filter
+                .search
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_ascii_lowercase),
+            date_from: filter
+                .date_from
+                .as_deref()
+                .map(date_start)
+                .filter(|value| !value.is_empty()),
+            date_to: filter
+                .date_to
+                .as_deref()
+                .map(date_end)
+                .filter(|value| !value.is_empty()),
+        }
+    }
+
+    fn matches_scope(
+        &self,
+        pool_kind: PoolKind,
+        occurrence_id: Option<&str>,
+        time: Option<&str>,
+    ) -> bool {
+        let filter = self.filter;
+        if filter.pool_kind.is_some_and(|expected| expected != pool_kind) {
+            return false;
+        }
+        if !filter.banner_occurrence_ids.is_empty()
+            && !occurrence_id.is_some_and(|occurrence_id| {
+                filter
+                    .banner_occurrence_ids
+                    .iter()
+                    .any(|id| id == occurrence_id)
+            })
+        {
+            return false;
+        }
+        if self.date_from.is_none() && self.date_to.is_none() {
+            return true;
+        }
+        let Some(time) = time.map(date_start) else {
+            return false;
+        };
+        self.date_from.as_deref().is_none_or(|from| time.as_str() >= from)
+            && self.date_to.as_deref().is_none_or(|to| time.as_str() <= to)
+    }
+
+    fn has_item_conditions(&self) -> bool {
+        let filter = self.filter;
+        !(filter.rarities.is_empty()
+            && filter.focused_rarities.is_empty()
+            && filter.rate_up_results.is_empty()
+            && filter.roll_buckets.is_empty()
+            && filter.item_kinds.is_empty()
+            && filter.fork_result_marks.is_empty()
+            && filter.fork_pity_badges.is_empty()
+            && filter.origins.is_empty()
+            && self.search.is_none())
+    }
+
+    fn matches_no_detail(&self, row: &NoDetailRow) -> bool {
+        !self.has_item_conditions()
+            && self.matches_scope(
+                row.pool_kind,
+                row.banner_occurrence.occurrence_id.as_deref(),
+                row.time.as_deref(),
+            )
+    }
+
+    fn matches(&self, display: &DisplayRecord) -> bool {
+        let filter = self.filter;
+        self.matches_scope(
+            display.pool_kind,
+            display.derived.banner_occurrence_id.as_deref(),
+            display.time.as_deref(),
+        ) && (filter.rarities.is_empty()
+            || filter
+                .rarities
+                .iter()
+                .any(|rarity| display.rarity == Some(*rarity)))
+            && (filter.focused_rarities.is_empty()
+                || filter
+                    .focused_rarities
+                    .iter()
+                    .any(|rarity| matches_focused_rarity(display, *rarity)))
+            && (filter.rate_up_results.is_empty()
+                || filter
+                    .rate_up_results
+                    .contains(&display.derived.rate_up_result))
+            && (filter.roll_buckets.is_empty() || filter.roll_buckets.contains(&display.roll_bucket))
+            && (filter.item_kinds.is_empty() || filter.item_kinds.contains(&display.item_kind))
+            && (filter.origins.is_empty() || filter.origins.contains(&display.origin))
+            && (filter.fork_result_marks.is_empty()
+                || display
+                    .fork_result_mark
+                    .as_ref()
+                    .is_some_and(|mark| filter.fork_result_marks.contains(mark)))
+            && (filter.fork_pity_badges.is_empty()
+                || display
+                    .derived
+                    .pity_badge
+                    .as_ref()
+                    .is_some_and(|badge| filter.fork_pity_badges.contains(badge)))
+            && self
+                .search
+                .as_deref()
+                .is_none_or(|search| record_search_text(display).contains(search))
+    }
+}
+
+fn record_search_text(display: &DisplayRecord) -> String {
+    let lower = |value: Option<&str>| value.unwrap_or_default().to_ascii_lowercase();
+    format!(
+        "{} {} {} {} {} {} {} {} {} {} {}",
+        display.record_id.to_ascii_lowercase(),
+        display.record_type.to_ascii_lowercase(),
+        display.item_id.to_ascii_lowercase(),
+        display.item_name.to_ascii_lowercase(),
+        display.pool_id.to_ascii_lowercase(),
+        display.pool_label.to_ascii_lowercase(),
+        lower(display.derived.banner_source_id.as_deref()),
+        lower(display.derived.banner_occurrence_id.as_deref()),
+        lower(display.banner_source.title.as_deref()),
+        rate_up_result_key(display.derived.rate_up_result),
+        lower(display.derived.rule.rule_id.as_deref())
+    )
 }
 
 fn matches_focused_rarity(display: &DisplayRecord, rarity: u8) -> bool {
@@ -189,12 +267,11 @@ fn matches_focused_rarity(display: &DisplayRecord, rarity: u8) -> bool {
 }
 
 pub fn record_filter_options(
-    records: &[InternalRecord],
+    data: ProfileData<'_>,
     map: &MapData,
 ) -> Result<RecordFilterOptions, GuiError> {
-    let display_records = display_records(records, map)?;
     Ok(record_filter_options_from_display_records(
-        &display_records,
+        &build_timeline(data, map)?.records,
         map,
     ))
 }
@@ -277,52 +354,6 @@ fn record_filter_options_from_display_records(
     }
 }
 
-pub fn display_records(
-    records: &[InternalRecord],
-    map: &MapData,
-) -> Result<Vec<DisplayRecord>, GuiError> {
-    let mut occurrences_by_id = map.resolve_banner_occurrences(records);
-    let mut derived_by_id = derive_records(records, map)?
-        .into_iter()
-        .map(|derived| (derived.record_id.clone(), derived))
-        .collect::<HashMap<_, _>>();
-    records
-        .iter()
-        .map(|record| {
-            let derived = derived_by_id.remove(&record.record_id).ok_or_else(|| {
-                GuiError::InvalidDocument(format!(
-                    "record derived state missing: {}",
-                    record.record_id
-                ))
-            })?;
-            let occurrence = occurrences_by_id.remove(&record.record_id).ok_or_else(|| {
-                GuiError::InvalidDocument(format!(
-                    "record occurrence state missing: {}",
-                    record.record_id
-                ))
-            })?;
-            display_record(record, map, derived, occurrence)
-        })
-        .collect()
-}
-
-fn roll_bucket_from_fields(roll_label_id: Option<&str>, roll_points: Option<i64>) -> RollBucket {
-    match roll_label_id {
-        Some("BPUI_LotteryResult_jidianzengli") => return RollBucket::Gift,
-        Some("BPUI_LotteryResult_chenmiandi") => return RollBucket::Sleep,
-        _ => {}
-    }
-    match roll_points {
-        Some(1) => RollBucket::One,
-        Some(2) => RollBucket::Two,
-        Some(3) => RollBucket::Three,
-        Some(4) => RollBucket::Four,
-        Some(5) => RollBucket::Five,
-        Some(6) => RollBucket::Six,
-        _ => RollBucket::NotApplicable,
-    }
-}
-
 fn roll_bucket_order() -> &'static [RollBucket] {
     &[
         RollBucket::Gift,
@@ -337,28 +368,6 @@ fn roll_bucket_order() -> &'static [RollBucket] {
     ]
 }
 
-fn fork_result_mark_from_fields(
-    pool_kind: PoolKind,
-    derived: &RecordDerived,
-) -> Option<ForkResultMark> {
-    if pool_kind != PoolKind::ForkLottery || derived.hit_rarity != Some(5) {
-        return None;
-    }
-    match derived.rate_up_result {
-        RateUpResult::Up if fork_up_guarantee_hit(derived) => Some(ForkResultMark::Guaranteed),
-        RateUpResult::Up => Some(ForkResultMark::Win),
-        RateUpResult::OffRate => Some(ForkResultMark::Lose),
-        RateUpResult::NotApplicable | RateUpResult::Unknown => None,
-    }
-}
-
-fn fork_up_guarantee_hit(derived: &RecordDerived) -> bool {
-    derived
-        .fork_up_pity_before
-        .zip(derived.rule.hard_up_pity_5)
-        .is_some_and(|(before, hard)| before + 1 == hard)
-}
-
 fn item_kind_order() -> &'static [ItemKind] {
     &[
         ItemKind::Character,
@@ -369,68 +378,6 @@ fn item_kind_order() -> &'static [ItemKind] {
         ItemKind::VehicleModule,
         ItemKind::Unknown,
     ]
-}
-
-fn display_record(
-    record: &InternalRecord,
-    map: &MapData,
-    derived: RecordDerived,
-    banner_occurrence: ResolvedBannerOccurrence,
-) -> Result<DisplayRecord, GuiError> {
-    let pool_kind = classify_pool_id(&record.pool_id)?;
-    let item_id = map.canonical_item_id(&record.item_id).to_string();
-    let item_kind = map.item_kind(&item_id);
-    let roll_bucket =
-        roll_bucket_from_fields(record.roll_label_id.as_deref(), record.roll_points);
-    let fork_result_mark = fork_result_mark_from_fields(pool_kind, &derived);
-    let secondary_item_id = record
-        .secondary_item_id
-        .as_deref()
-        .map(|value| map.canonical_item_id(value).to_string());
-    let resolve_input = crate::BannerResolveInput {
-        pool_id: &record.pool_id,
-        lottery_id: record.lottery_id.as_deref(),
-    };
-    let banner_source = map.resolve_banner_source(resolve_input);
-    let item_asset_refs = map
-        .item(&item_id)
-        .map(|(_, item)| item.asset_refs.clone())
-        .unwrap_or_default();
-    let secondary_item_asset_refs = secondary_item_id
-        .as_deref()
-        .and_then(|item_id| map.item(item_id))
-        .map(|(_, item)| item.asset_refs.clone())
-        .unwrap_or_default();
-    Ok(DisplayRecord {
-        record_id: record.record_id.clone(),
-        source_order: record.source_order,
-        record_type: record.record_type.clone(),
-        time: record.time.clone(),
-        pool_kind,
-        pool_id: record.pool_id.clone(),
-        lottery_id: record.lottery_id.clone(),
-        pool_label: map.pool_label(resolve_input),
-        banner_source,
-        banner_occurrence,
-        item_id: item_id.clone(),
-        item_name: map.item_name(&item_id),
-        item_asset_refs,
-        item_kind,
-        rarity: map.item_rarity(&item_id),
-        count: record.count,
-        roll_points: record.roll_points,
-        roll_label_id: record.roll_label_id.clone(),
-        roll_label: record_label(record, map),
-        roll_bucket,
-        fork_result_mark,
-        secondary_item_name: secondary_item_id
-            .as_deref()
-            .map(|item_id| map.item_name(item_id)),
-        secondary_item_id,
-        secondary_item_asset_refs,
-        secondary_count: record.secondary_count,
-        derived,
-    })
 }
 
 fn banner_occurrence_title(record: &DisplayRecord) -> String {
@@ -447,28 +394,6 @@ fn banner_occurrence_title(record: &DisplayRecord) -> String {
         .as_deref()
         .and_then(|value| value.get(..10))
         .map_or(base.clone(), |date| format!("{base} · {date}"))
-}
-
-fn sort_display_records(records: &mut [DisplayRecord], sort_direction: SortDirection) {
-    records.sort_by(|left, right| match sort_direction {
-        SortDirection::Asc => compare_record_page_oldest_first(left, right),
-        SortDirection::Desc => compare_display_newest_first(left, right),
-    });
-}
-
-fn compare_record_page_oldest_first(
-    left: &DisplayRecord,
-    right: &DisplayRecord,
-) -> std::cmp::Ordering {
-    compare_display_newest_first(right, left)
-}
-
-fn record_label(record: &InternalRecord, map: &MapData) -> Option<String> {
-    record
-        .roll_label_id
-        .as_deref()
-        .map(|label_id| map.label(label_id))
-        .or_else(|| record.roll_points.map(|value| value.to_string()))
 }
 
 fn rate_up_result_key(result: RateUpResult) -> &'static str {

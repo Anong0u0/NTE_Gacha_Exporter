@@ -1,5 +1,9 @@
 pub fn read_raw_capture(path: &Path) -> Result<RawReadResult> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
+    parse_raw_capture(BufReader::new(file))
+}
+
+pub fn parse_raw_capture(reader: impl BufRead) -> Result<RawReadResult> {
     let mut assembler = ProtocolAssembler::default();
     let mut warnings = Vec::new();
     let mut session_index: i64 = -1;
@@ -7,7 +11,7 @@ pub fn read_raw_capture(path: &Path) -> Result<RawReadResult> {
     let mut in_session = false;
     let mut saw_session = false;
 
-    for (line_index, line) in BufReader::new(file).lines().enumerate() {
+    for (line_index, line) in reader.lines().enumerate() {
         let line_no = line_index as u64 + 1;
         let line = line?;
         if line.trim().is_empty() {

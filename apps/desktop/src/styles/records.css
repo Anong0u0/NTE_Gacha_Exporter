@@ -149,6 +149,10 @@
   overflow: hidden;
 }
 
+.toolbar.dense .segmented {
+  flex: none;
+}
+
 .segmented button {
   min-width: 70px;
   border: 0;
@@ -183,13 +187,9 @@
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(140px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
-}
-
-.filter-grid.basic {
-  grid-template-columns: repeat(4, minmax(140px, 1fr));
 }
 
 .filter-grid.advanced {

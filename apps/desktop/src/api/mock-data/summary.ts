@@ -1,4 +1,4 @@
-import type { CaptureMode, CaptureStartOptions, PoolKindSummary, TimeStats } from "../types";
+import type { CaptureMode, CaptureStartOptions, PoolKind, PoolKindSummary, TimeStats } from "../types";
 import { mockScenario, type MockScenario } from "./common";
 import {
   mockLatestFiveCostDistanceForkRecords,
@@ -10,12 +10,12 @@ import {
 export function mockSummaryForScenario(scenario: MockScenario = mockScenario()) {
   if (scenario === "latest-five-cost-distance") return mockLatestFiveCostDistanceSummary();
   if (scenario === "latest-five-cross-banner") return mockLatestFiveCrossBannerSummary();
+  if (scenario === "empty") return mockSummary.map((summary) => mockEmptyPoolSummary(summary.pool_kind, summary.label, summary.hard_pity));
   if (scenario !== "unknown-banners") return mockSummary;
   return mockSummary.map((summary) => {
     if (summary.pool_kind === "monopoly_limited") {
       return {
         ...summary,
-        total_pulls: summary.total_pulls + 1,
         roll_points_total: summary.roll_points_total + 1,
         known_roll_point_records: summary.known_roll_point_records + 1,
         unknown_rate_up_count: summary.unknown_rate_up_count + 1,
@@ -24,7 +24,6 @@ export function mockSummaryForScenario(scenario: MockScenario = mockScenario()) 
     if (summary.pool_kind === "fork_lottery") {
       return {
         ...summary,
-        total_pulls: summary.total_pulls + 1,
         roll_points_total: summary.roll_points_total + 1,
         known_roll_point_records: summary.known_roll_point_records + 1,
         unknown_rate_up_count: summary.unknown_rate_up_count + 1,
@@ -40,14 +39,11 @@ function mockLatestFiveCostDistanceSummary(): PoolKindSummary[] {
     const latestForkHit = mockLatestFiveCostDistanceForkRecords[0];
     return {
       ...summary,
-      total_pulls: 300,
       roll_points_total: 300,
       known_roll_point_records: 300,
       missing_roll_point_records: 0,
       hit_count: 12,
       five_star_item_count: 12,
-      current_pity: 12,
-      current_ten_pull_progress: 0,
       current_guarantee: false,
       average_5star_pity: 24,
       average_4star_pity: null,
@@ -81,12 +77,10 @@ function mockLatestFiveCrossBannerSummary(): PoolKindSummary[] {
     if (summary.pool_kind === "monopoly_limited") {
       return {
         ...summary,
-        total_pulls: 60,
         roll_points_total: 60,
         known_roll_point_records: 60,
         hit_count: 1,
         five_star_item_count: 1,
-        current_pity: 0,
         latest_5star: mockLatestFiveCrossBannerCharacterRecord,
         latest_5star_any: mockLatestFiveCrossBannerCharacterRecord,
       };
@@ -94,12 +88,10 @@ function mockLatestFiveCrossBannerSummary(): PoolKindSummary[] {
     if (summary.pool_kind === "fork_lottery") {
       return {
         ...summary,
-        total_pulls: 60,
         roll_points_total: 60,
         known_roll_point_records: 60,
         hit_count: 2,
         five_star_item_count: 2,
-        current_pity: 0,
         up_count: 1,
         off_rate_count: 1,
         latest_5star: mockLatestFiveCrossBannerForkRecord,
@@ -109,6 +101,48 @@ function mockLatestFiveCrossBannerSummary(): PoolKindSummary[] {
     return summary;
   });
 }
+
+export function mockEmptyPoolSummary(pool_kind: PoolKind, label: string, hard_pity: number): PoolKindSummary {
+  return { ...mockEmptySummary, pool_kind, label, hard_pity };
+}
+
+const mockEmptySummary: PoolKindSummary = {
+  pool_kind: "monopoly_limited",
+  label: "",
+  total_pulls: 0,
+  roll_points_total: 0,
+  known_roll_point_records: 0,
+  missing_roll_point_records: 0,
+  hit_count: 0,
+  five_star_item_count: 0,
+  current_pity: 0,
+  current_ten_pull_progress: null,
+  current_guarantee: false,
+  hard_pity: 90,
+  average_5star_pity: null,
+  average_4star_pity: null,
+  min_5star_pity: null,
+  max_5star_pity: null,
+  early_hit_count: 0,
+  up_count: 0,
+  off_rate_count: 0,
+  not_applicable_rate_up_count: 0,
+  unknown_rate_up_count: 0,
+  observed_up_rate: null,
+  fork_win_count: 0,
+  fork_loss_count: 0,
+  fork_forced_up_count: 0,
+  fork_observed_25_75_win_rate: null,
+  latest_5star: null,
+  latest_5star_any: null,
+  four_star_count: 0,
+  rate_up_4_count: 0,
+  off_rate_4_count: 0,
+  not_applicable_rate_up_4_count: 0,
+  unknown_rate_up_4_count: 0,
+  average_roll_points_to_5star: null,
+  roll_point_cost_samples_5star: 0,
+};
 
 export const mockCaptureSessions = new Map<
   string,

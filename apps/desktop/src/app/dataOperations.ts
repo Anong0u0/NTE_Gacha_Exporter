@@ -3,15 +3,13 @@ import type { Ref } from "vue";
 
 import { api, type BackupReport, type ImportReport, type RestoreReport, type Settings } from "../api";
 import type { I18nKey } from "./i18n";
-import type { ExportMode, ImportMode } from "./options";
+import type { ExportMode } from "./options";
 
 export type DataOperationKind = "import" | "export" | "backup" | "restore";
 
 type DataOperationDeps = {
   activeProfileName: Ref<string>;
   locale: Ref<string>;
-  importPath: Ref<string>;
-  importMode: Ref<ImportMode>;
   exportPath: Ref<string>;
   exportMode: Ref<ExportMode>;
   backupPath: Ref<string>;
@@ -29,30 +27,9 @@ type DataOperationDeps = {
 };
 
 export function createDataOperations(deps: DataOperationDeps) {
-  async function pickImportFile(mode: ImportMode) {
-    deps.importMode.value = mode;
-    const selected = await open({
-      title: mode === "raw" ? deps.t("import.rawJsonl") : deps.t("import.publicJson"),
-      multiple: false,
-      filters:
-        mode === "raw"
-          ? [{ name: "Raw JSONL", extensions: ["jsonl"] }]
-          : [{ name: "Public JSON", extensions: ["json"] }],
-    });
-    if (typeof selected === "string") {
-      deps.importPath.value = selected;
-      await runImport();
-    }
-  }
-
-  async function runImport() {
-    const path = deps.importPath.value.trim();
-    if (!path) return;
-    await deps.runTask(deps.t("status.importCompleted"), async () => {
-      deps.lastReport.value =
-        deps.importMode.value === "raw"
-          ? await api.importRawJsonl(deps.activeProfileName.value, path, deps.locale.value)
-          : await api.importPublicJson(deps.activeProfileName.value, path);
+  function finishImport(report: ImportReport) {
+    return deps.runTask(deps.t("status.importCompleted"), async () => {
+      deps.lastReport.value = report;
       deps.lastDataOperation.value = "import";
       await deps.refreshAll();
     });
@@ -134,8 +111,7 @@ export function createDataOperations(deps: DataOperationDeps) {
   }
 
   return {
-    pickImportFile,
-    runImport,
+    finishImport,
     pickExportFile,
     runExport,
     pickBackupFile,

@@ -1,10 +1,12 @@
 import type { DashboardSelectionDetail, PullRarityBucketKey } from "../api";
 import type { I18nKey } from "./i18n";
+import { noDetailColor, rarityColor } from "./rarityColors";
 
 export type RaritySlice = {
   key: string;
   rarity?: number | null;
   className: string;
+  color: string;
   label: string;
   count: number;
   percent: number;
@@ -22,6 +24,7 @@ const bucketLabels: Record<PullRarityBucketKey, I18nKey> = {
   four_hit: "rarityBucket.fourHit",
   four_item: "rarityBucket.fourItem",
   three: "rarityBucket.three",
+  no_detail: "rarityBucket.noDetail",
   unknown: "rarityBucket.unknown",
 };
 
@@ -34,6 +37,7 @@ const bucketClasses: Record<PullRarityBucketKey, string> = {
   four_hit: "rarity-4-hit",
   four_item: "rarity-4-item",
   three: "rarity-3",
+  no_detail: "rarity-no-detail",
   unknown: "rarity-unknown",
 };
 
@@ -45,6 +49,7 @@ export function dashboardRaritySlices(detail?: DashboardSelectionDetail | null, 
       key: bucket.key,
       rarity: bucket.rarity,
       className: bucketClasses[bucket.key] ?? "rarity-unknown",
+      color: bucket.key === "no_detail" ? noDetailColor : rarityColor(bucket.rarity),
       label: t ? t(bucketLabels[bucket.key]) : fallbackBucketLabel(bucket.key),
       count: bucket.count,
       percent,
@@ -71,6 +76,8 @@ function fallbackBucketLabel(key: PullRarityBucketKey) {
       return "4★ Item";
     case "three":
       return "3★";
+    case "no_detail":
+      return "No details";
     case "unknown":
       return "Unknown";
   }

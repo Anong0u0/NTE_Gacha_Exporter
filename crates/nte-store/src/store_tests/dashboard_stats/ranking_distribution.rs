@@ -385,7 +385,7 @@ fn dashboard_pity_keeps_existing_same_timestamp_analysis_order() {
         .unwrap();
 
     assert_eq!(limited.current_pity, 8);
-    assert_eq!(limited.current_ten_pull_progress, Some(0));
+    assert_eq!(limited.current_ten_pull_progress, None);
     assert_eq!(fork.current_pity, 9);
     assert_eq!(fork.current_ten_pull_progress, Some(8));
 }

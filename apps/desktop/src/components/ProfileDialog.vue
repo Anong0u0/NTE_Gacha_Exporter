@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Check, Plus, Trash2, X } from "lucide-vue-next";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { Profile } from "../api";
 import { useAppContext } from "../app/context";
+import { useModalKeys } from "../app/modalKeys";
 
 type ProfileDialogMode = "create" | "rename" | "delete" | null;
 
@@ -77,29 +78,7 @@ async function submit() {
   else submitted.value = true;
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key !== "Tab" || !dialogEl.value) return;
-  const focusable = [...dialogEl.value.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")];
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
-function onDocumentKeydown(event: KeyboardEvent) {
-  if (!props.mode || event.key !== "Escape") return;
-  event.preventDefault();
-  close();
-}
-
-onMounted(() => document.addEventListener("keydown", onDocumentKeydown));
-onBeforeUnmount(() => document.removeEventListener("keydown", onDocumentKeydown));
+useModalKeys(dialogEl, close);
 </script>
 
 <template>
@@ -112,7 +91,6 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onDocumentKeydown)
         aria-modal="true"
         aria-labelledby="profile-dialog-title"
         @submit.prevent="submit"
-        @keydown="onKeydown"
       >
         <header class="update-dialog-head">
           <h2 id="profile-dialog-title">{{ title }}</h2>

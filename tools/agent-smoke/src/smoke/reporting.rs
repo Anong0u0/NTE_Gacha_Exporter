@@ -15,8 +15,7 @@ pub(super) fn capture_final_snapshot(addr: &str, logs: &Path, report: &mut Repor
     assert_agent_ids(
         &final_snapshot,
         &[
-            "settings-import-raw",
-            "settings-import-public",
+            "settings-import",
             "settings-export-json",
             "settings-export-csv",
             "settings-backup-create",

@@ -1,0 +1,249 @@
+.records-history-head {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.records-history-title {
+  flex: none;
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.records-history-view {
+  flex: 1 1 320px;
+  max-width: 370px;
+}
+
+.records-history-view .record-column-select {
+  flex: 1;
+}
+
+.history-line,
+.current-pity-line {
+  position: relative;
+}
+
+.history-line:hover,
+.current-pity-line:hover {
+  background: var(--surface-raised);
+}
+
+.row-actions {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  border-radius: 6px;
+  padding-left: 8px;
+  background: var(--surface-raised);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.record-line:hover .row-actions,
+.row-actions:focus-within {
+  opacity: 1;
+}
+
+.row-actions button {
+  width: 32px;
+  padding: 0;
+}
+
+.history-line.is-hidden > span:not(.row-actions) {
+  opacity: 0.45;
+}
+
+.history-line.is-hidden .history-item-name {
+  text-decoration: line-through;
+}
+
+.origin-mark {
+  display: inline-flex;
+  margin-right: 4px;
+  color: var(--accent);
+  vertical-align: -2px;
+}
+
+button.origin-mark {
+  min-height: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px;
+  background: transparent;
+  color: var(--accent);
+}
+
+button.origin-mark:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-hover);
+}
+
+.five-progress-cell .origin-mark {
+  margin: 0 0 0 4px;
+}
+
+.record-period > span {
+  white-space: nowrap;
+}
+
+.record-line.hot {
+  animation: record-hot 2s ease-out;
+}
+
+@keyframes record-hot {
+  0%,
+  50% {
+    background: #d5ece6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-line.hot {
+    animation: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pulls-fill {
+  min-height: 26px;
+  gap: 4px;
+  border-color: #b98a1c;
+  padding: 0 7px;
+  color: #5c4103;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.no-detail-line,
+.no-detail-line .history-item-name {
+  color: var(--text-muted);
+}
+
+.no-detail-line .history-item-name {
+  font-weight: 500;
+}
+
+.history-item-thumb.empty {
+  border: 1px dashed #c9d3cf;
+  background: none;
+}
+
+.current-pity-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  background: var(--surface-raised);
+  color: var(--text-body);
+  font-size: 13px;
+}
+
+.empty-start {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--surface-muted);
+  padding: 48px 16px;
+  color: var(--text-muted);
+}
+
+.empty-start strong {
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+.empty-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+@media (hover: none) {
+  .row-actions {
+    opacity: 1;
+  }
+}
+
+.five-wall-pity.partial {
+  border: 1.5px solid #b98a1c;
+  background: var(--surface-panel);
+  box-shadow: none;
+  color: #5c4103;
+}
+
+button.five-wall-item {
+  font: inherit;
+  cursor: pointer;
+}
+
+button.five-wall-item:hover .five-wall-pity {
+  text-decoration: underline;
+}
+
+.rarity-no-detail .rarity-dot {
+  background: #d9e0dd;
+}
+
+.rarity-share-row.rarity-no-detail {
+  color: var(--text-muted);
+}
+
+.data-groups {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.data-group {
+  display: contents;
+}
+
+.data-group > strong {
+  color: var(--text-strong);
+  font-size: 14px;
+}
+
+.app-toast {
+  position: fixed;
+  z-index: 60;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 32px);
+  border-radius: 8px;
+  padding: 9px 10px 9px 16px;
+  background: #18211f;
+  box-shadow: 0 12px 34px rgb(0 0 0 / 28%);
+  color: #ffffff;
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
+.app-toast button {
+  border-color: #5b6b64;
+  background: transparent;
+  color: #ffffff;
+}
+
+.app-toast button:hover:not(:disabled) {
+  border-color: #ffffff;
+  color: #ffffff;
+}

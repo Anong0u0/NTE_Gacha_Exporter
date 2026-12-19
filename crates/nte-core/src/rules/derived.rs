@@ -217,7 +217,7 @@ fn unsupported_scope(rule: &MapGachaRule) -> bool {
             .is_some_and(|value| !valid(value))
 }
 
-fn pool_kind_from_str(value: &str) -> Option<PoolKind> {
+pub(crate) fn pool_kind_from_str(value: &str) -> Option<PoolKind> {
     match value {
         "monopoly_limited" => Some(PoolKind::MonopolyLimited),
         "monopoly_standard" => Some(PoolKind::MonopolyStandard),

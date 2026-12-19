@@ -176,7 +176,9 @@ pub struct FiveStarRecord {
     pub pity_distance: u64,
     pub five_star_distance: u64,
     pub focused_distance: Option<u64>,
+    pub focused_state: Option<PityState>,
     pub result: FiveStarResult,
+    pub pity_state: PityState,
     pub guarantee_before: Option<bool>,
     pub guarantee_after: Option<bool>,
 }
@@ -209,6 +211,7 @@ pub enum PullRarityBucketKey {
     FourItem,
     Three,
     Unknown,
+    NoDetail,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -8,19 +8,21 @@ import type {
   DashboardSelection,
   DiagnosticStatus,
   DiagnosticMode,
+  ImportSource,
   PoolKind,
   RecordFilter,
   SettingsPatch,
   UpdatePackage,
 } from "./types";
-import { mockOverview, mockRecordPage, mockReport, mockSelectionDetail } from "./mock/analysis";
+import { mockOverview, mockPoolKindDetail, mockReport, mockSelectionDetail } from "./mock/analysis";
+import { mockRecordPage, mockRecordPosition } from "./mock/timeline";
+import { mockUserApi } from "./mock/user";
 import {
   mockCaptureSessions,
   mockFilterOptionsForScenario,
   mockProfile,
   mockScenario,
   mockRecordsForScenario,
-  mockSummaryForScenario,
 } from "./mock-data";
 
 const MOCK_APP_VERSION = __NTE_APP_VERSION__;
@@ -49,7 +51,6 @@ function validateMockProfileName(name: string) {
   }
   return profileName;
 }
-
 
 function mockSettings() {
   return {
@@ -83,6 +84,7 @@ function mockWindDivertStatus() {
 }
 
 export const mockApi: AppApi = {
+  ...mockUserApi,
   async getSettings() {
     return mockSettings();
   },
@@ -130,43 +132,39 @@ export const mockApi: AppApi = {
     if (mockActiveProfileName === profileName) mockActiveProfileName = mockProfiles[0].name;
     return mockSettings();
   },
-  async importPublicJson(profileName: string, path: string) {
-    return mockReport(profileName, "public_json", path);
+  async importData(profileName: string, source: ImportSource) {
+    const json = /^\s*\{/.test(source.text) || /\.json$/i.test(source.path ?? "");
+    const jsonl = /\.jsonl$/i.test(source.path ?? "");
+    return json || jsonl ? mockReport(profileName, jsonl ? "raw_jsonl" : "public_json", source.path ?? "") : null;
   },
-  async importRawJsonl(profileName: string, path: string) {
-    return mockReport(profileName, "raw_jsonl", path);
-  },
-  async profileAnalysisView(_profileName: string, selection: DashboardSelection, recordFilter: RecordFilter) {
+  async profileAnalysisView(_profileName: string, selection: DashboardSelection, recordFilter: RecordFilter, locale?: string) {
     return {
-      overview: await mockOverview(),
-      selected_detail: mockSelectionDetail(selection),
+      overview: await mockOverview(locale),
+      selected_detail: mockSelectionDetail(selection, locale),
       record_filter_options: mockFilterOptionsForScenario(),
-      record_page: mockRecordPage(recordFilter),
+      record_page: mockRecordPage(recordFilter, locale),
     };
   },
-  async dashboardOverview() {
-    return mockOverview();
+  async dashboardOverview(_profileName: string, locale?: string) {
+    return mockOverview(locale);
   },
-  async poolKindDetail(_profileName: string, poolKind: PoolKind) {
-    const summary = mockSummaryForScenario().find((item) => item.pool_kind === poolKind) ?? mockSummaryForScenario()[0];
-    const detail = mockSelectionDetail({ kind: "pool_kind", pool_kind: poolKind });
-    return {
-      summary,
-      five_star_history: detail.five_star_history,
-      five_star_wall_history: detail.five_star_wall_history,
-    };
+  async poolKindDetail(_profileName: string, poolKind: PoolKind, locale?: string) {
+    return mockPoolKindDetail(poolKind, locale);
   },
-  async dashboardSelectionDetail(_profileName: string, selection: DashboardSelection) {
-    return mockSelectionDetail(selection);
+  async dashboardSelectionDetail(_profileName: string, selection: DashboardSelection, locale?: string) {
+    return mockSelectionDetail(selection, locale);
   },
-  async dashboardScopeDetail(_profileName: string, selection: DashboardSelection) {
-    return mockSelectionDetail(selection);
+  async dashboardScopeDetail(_profileName: string, selection: DashboardSelection, locale?: string) {
+    return mockSelectionDetail(selection, locale);
   },
-  async listRecords(_profileName: string, filter: RecordFilter) {
-    return mockRecordPage(filter);
+  async listRecords(_profileName: string, filter: RecordFilter, locale?: string) {
+    return mockRecordPage(filter, locale);
   },
-  async recordPage(_profileName: string, filter: RecordFilter) {
-    return mockRecordPage(filter);
+  async recordPage(_profileName: string, filter: RecordFilter, locale?: string) {
+    return mockRecordPage(filter, locale);
+  },
+  async recordPosition(_profileName: string, filter: RecordFilter, recordId: string, locale?: string) {
+    return mockRecordPosition(filter, recordId, locale);
   },
   async recordFilterOptions() {
     return mockFilterOptionsForScenario();
@@ -182,6 +180,7 @@ export const mockApi: AppApi = {
       path: path ?? "data/backups/backup-mock.zip",
       profile_count: 1,
       record_count: mockRecordsForScenario().length,
+      manual_count: 0,
       created_at: String(Date.now()),
     };
   },
@@ -194,6 +193,8 @@ export const mockApi: AppApi = {
       records_seen: mockRecordsForScenario().length,
       records_inserted: 1,
       records_skipped: 1,
+      manual_added: 1,
+      user_entries_added: 0,
       settings_restored: true,
       completed_at: String(Date.now()),
     };

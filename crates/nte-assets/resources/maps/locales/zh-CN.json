@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "数量",
     "item_name": "道具名称",
+    "origin": "来源",
     "pool_group": "卡池类型",
     "pool_name": "卡池",
     "roll_label": "投掷点数",

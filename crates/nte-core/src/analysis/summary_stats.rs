@@ -3,7 +3,7 @@ struct BannerSummarySortRow {
     latest_item_time: Option<String>,
 }
 
-fn banner_summaries(records: &[DisplayRecord]) -> Vec<BannerSummary> {
+fn banner_summaries(records: &[DisplayRecord], gaps: &[TimelineGap]) -> Vec<BannerSummary> {
     let mut grouped: BTreeMap<String, Vec<&DisplayRecord>> = BTreeMap::new();
     for record in records {
         if let Some(occurrence_id) = record.derived.banner_occurrence_id.as_ref() {
@@ -32,10 +32,9 @@ fn banner_summaries(records: &[DisplayRecord]) -> Vec<BannerSummary> {
                 .iter()
                 .copied()
                 .filter(|record| matches!(record.derived.hit_rarity, Some(5 | 4)))
-                .max_by(|left, right| {
-                    compare_scoped_analysis(left, right, Some(&occurrence_id))
-                })
+                .max_by_key(|record| record.derived.pull_no_in_banner_occurrence)
                 .cloned();
+            let no_detail_pulls = no_detail_pulls_in(gaps, &occurrence_id);
 
             Some(BannerSummarySortRow {
                 latest_item_time,
@@ -60,10 +59,10 @@ fn banner_summaries(records: &[DisplayRecord]) -> Vec<BannerSummary> {
                     active_from: first.banner_occurrence.active_from.clone(),
                     active_until: first.banner_occurrence.active_until.clone(),
                     asset_refs: first.banner_source.asset_refs.clone(),
-                    total_pulls: count_pulls(&banner_records),
+                    total_pulls: count_pulls(&banner_records) + no_detail_pulls,
                     roll_points_total: resource.total,
                     known_roll_point_records: resource.known,
-                    missing_roll_point_records: resource.missing,
+                    missing_roll_point_records: resource.missing + no_detail_pulls,
                     five_star_count: count_hits(&banner_records, 5),
                     four_star_count: count_hits(&banner_records, 4),
                     current_5star_pity: latest
@@ -220,17 +219,15 @@ fn roll_point_costs_to_5star<'a>(
     records: impl IntoIterator<Item = &'a DisplayRecord>,
     banner_id: Option<&str>,
 ) -> Vec<i64> {
-    let mut ordered = records.into_iter().collect::<Vec<_>>();
-    ordered.sort_by(|left, right| compare_scoped_analysis(left, right, banner_id));
-
     let mut costs = Vec::new();
     let mut five_star_interval = RollPointCostInterval::default();
-    for record in ordered {
-        if !record.derived.counts_as_pull {
-            continue;
-        }
+    for (record, after_gap) in scoped_pulls(records, banner_id) {
+        five_star_interval.has_missing |= after_gap;
         five_star_interval.add(record.roll_points);
         if record.derived.hit_rarity == Some(5) {
+            if record.derived.pity_5_state != PityState::Exact {
+                five_star_interval.has_missing = true;
+            }
             five_star_interval.close_into(&mut costs);
         }
     }
@@ -241,13 +238,14 @@ fn average_4star_pity_from_display_refs<'a>(
     records: impl IntoIterator<Item = &'a DisplayRecord>,
     banner_id: Option<&str>,
 ) -> Option<f64> {
-    let mut ordered = records.into_iter().collect::<Vec<_>>();
-    ordered.sort_by(|left, right| compare_scoped_analysis(left, right, banner_id));
-
     let mut intervals = Vec::new();
     let mut current = 0;
-    for record in ordered {
-        if !record.derived.counts_as_pull {
+    for (record, after_gap) in scoped_pulls(records, banner_id) {
+        if after_gap {
+            current = 0;
+        }
+        if !record.detail {
+            current = 0;
             continue;
         }
         current += 1;
@@ -286,7 +284,9 @@ impl BucketAccumulator {
         match record.derived.hit_rarity {
             Some(5) => {
                 self.five_star_count += 1;
-                self.five_star_pity.push(record.derived.pity_5_before + 1);
+                if record.derived.pity_5_state == PityState::Exact {
+                    self.five_star_pity.push(record.derived.pity_5_before + 1);
+                }
             }
             Some(4) => {
                 self.four_star_count += 1;
@@ -348,7 +348,8 @@ fn count_hit_rate_up(records: &[&DisplayRecord], rarity: u8, result: RateUpResul
 }
 
 fn is_focused_five_star_wall_record(record: &DisplayRecord) -> bool {
-    match record.pool_kind {
+    record.origin != RecordOrigin::Hidden
+        && match record.pool_kind {
         PoolKind::ForkLottery => {
             record.derived.hit_rarity == Some(5)
                 && record.derived.rate_up_result == RateUpResult::Up
@@ -367,7 +368,9 @@ fn hit_pity_distance(record: &DisplayRecord, rarity: u8) -> Option<u64> {
         return None;
     }
     match rarity {
-        5 => Some(record.derived.pity_5_before + 1),
+        5 if record.derived.pity_5_state == PityState::Exact => {
+            Some(record.derived.pity_5_before + 1)
+        }
         _ => None,
     }
 }
@@ -387,10 +390,7 @@ fn latest_countable_record<'a>(
         .iter()
         .copied()
         .filter(|record| record.derived.counts_as_pull)
-        .max_by_key(|record| match banner_id {
-            Some(_) => record.derived.pull_no_in_banner_occurrence,
-            None => record.derived.pull_no_in_pool_kind,
-        })
+        .max_by_key(|record| scoped_pull_no(record, banner_id))
 }
 
 fn current_5star_pity_after_record(record: &DisplayRecord) -> u64 {
@@ -401,22 +401,29 @@ fn current_5star_pity_after_record(record: &DisplayRecord) -> u64 {
     }
 }
 
-fn compare_scoped_analysis(
-    left: &DisplayRecord,
-    right: &DisplayRecord,
-    banner_id: Option<&str>,
-) -> std::cmp::Ordering {
+fn scoped_pull_no(record: &DisplayRecord, banner_id: Option<&str>) -> Option<u64> {
     match banner_id {
-        Some(_) => left
-            .derived
-            .pull_no_in_banner_occurrence
-            .cmp(&right.derived.pull_no_in_banner_occurrence),
-        None => left
-            .derived
-            .pull_no_in_pool_kind
-            .cmp(&right.derived.pull_no_in_pool_kind),
+        Some(_) => record.derived.pull_no_in_banner_occurrence,
+        None => record.derived.pull_no_in_pool_kind,
     }
-    .then_with(|| compare_display_chronological(left, right))
+}
+
+fn scoped_pulls<'a>(
+    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    banner_id: Option<&str>,
+) -> impl Iterator<Item = (&'a DisplayRecord, bool)> {
+    let mut ordered = records
+        .into_iter()
+        .filter(|record| record.derived.counts_as_pull)
+        .collect::<Vec<_>>();
+    ordered.sort_by_key(|record| scoped_pull_no(record, banner_id));
+    let mut previous = None;
+    ordered.into_iter().map(move |record| {
+        let pull_no = scoped_pull_no(record, banner_id);
+        let after_gap = pull_no.is_some_and(|pull_no| pull_no > previous.unwrap_or(0) + 1);
+        previous = pull_no;
+        (record, after_gap)
+    })
 }
 
 fn average_u64(values: &[u64]) -> Option<f64> {

@@ -54,7 +54,7 @@ CLI Examples:
 
 ## 輸出
 
-Public JSON 只包含匯出資訊與 `nte.list` 紀錄：
+Public JSON 包含匯出資訊、`nte.list` 紀錄與 `nte.user` 使用者資料：
 
 ```json
 {
@@ -81,7 +81,26 @@ Public JSON 只包含匯出資訊與 `nte.list` 紀錄：
         "roll_points": 2,
         "roll_label": "2"
       }
-    ]
+    ],
+    "user": {
+      "manual": [
+        {
+          "id": "m1797636549016861",
+          "pool_kind": "monopoly_limited",
+          "occurrence_id": "Lottery_AnHunQu@2026-05",
+          "item_id": "1004",
+          "time": null,
+          "pulls": 64,
+          "roll_points": null,
+          "count": null,
+          "detail": false
+        }
+      ],
+      "edits": { "5f0c1a7e...": { "item_id": "1071", "time": null } },
+      "hidden": ["9b2d44c1..."],
+      "five_pulls": { "c41e09ab...": 70 },
+      "current_pity": { "monopoly_limited": { "five": 12, "four": 3 } }
+    }
   }
 }
 ```

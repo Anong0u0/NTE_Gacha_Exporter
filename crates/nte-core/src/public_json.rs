@@ -1,12 +1,20 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::timeline::NON_PULL_ROLLS;
 use crate::{
-    GuiError, InternalRecord, MapData, PoolKind, assign_stable_record_ids, classify_pool_id,
+    GuiError, InternalRecord, MapData, PoolKind, UserData, assign_stable_record_ids,
+    classify_pool_id,
 };
 
 pub const PUBLIC_JSON_SCHEMA: &str = "nte-gacha-export";
 pub const PUBLIC_JSON_SCHEMA_VERSION: &str = "2.2";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicDocument {
+    pub records: Vec<InternalRecord>,
+    pub user: Option<UserData>,
+}
 
 pub fn is_valid_lottery_id(value: &str) -> bool {
     value.strip_prefix("Lottery_").is_some_and(|tail| {
@@ -26,7 +34,7 @@ pub fn public_record_id_from_material(material: &[String]) -> String {
 pub fn parse_public_document(
     document_text: &str,
     map: &MapData,
-) -> Result<Vec<InternalRecord>, GuiError> {
+) -> Result<PublicDocument, GuiError> {
     let document: Value = serde_json::from_str(document_text)?;
     let info = document
         .get("info")
@@ -60,7 +68,16 @@ pub fn parse_public_document(
         result.push(parse_record(record, schema_version, map)?);
     }
     assign_stable_record_ids(&mut result);
-    Ok(result)
+    let user = match document.get("nte").and_then(|nte| nte.get("user")) {
+        Some(user) if schema_version == PUBLIC_JSON_SCHEMA_VERSION => {
+            Some(serde_json::from_value(user.clone())?)
+        }
+        _ => None,
+    };
+    Ok(PublicDocument {
+        records: result,
+        user,
+    })
 }
 
 fn parse_record(
@@ -160,14 +177,13 @@ fn optional_roll_label_id(value: &Value) -> Option<String> {
     })
 }
 
-fn is_roll_point_sentinel(value: i64) -> bool {
-    matches!(value, 0 | 4_294_967_295)
+pub(crate) fn is_roll_point_sentinel(value: i64) -> bool {
+    roll_label_id_from_sentinel(value).is_some()
 }
 
-fn roll_label_id_from_sentinel(value: i64) -> Option<&'static str> {
-    match value {
-        0 => Some("BPUI_LotteryResult_jidianzengli"),
-        4_294_967_295 => Some("BPUI_LotteryResult_chenmiandi"),
-        _ => None,
-    }
+pub(crate) fn roll_label_id_from_sentinel(value: i64) -> Option<&'static str> {
+    NON_PULL_ROLLS
+        .iter()
+        .find(|(_, points)| *points == value)
+        .map(|(label_id, _)| *label_id)
 }

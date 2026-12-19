@@ -20,6 +20,9 @@ fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> 
             if let Some(last_run) = profile.last_run.as_ref() {
                 self.write_last_run(&name, last_run)?;
             }
+            if let Some(user) = profile.user.as_ref() {
+                self.write_user(&name, user)?;
+            }
         }
         self.write_settings(&snapshot.settings)?;
         Ok(())

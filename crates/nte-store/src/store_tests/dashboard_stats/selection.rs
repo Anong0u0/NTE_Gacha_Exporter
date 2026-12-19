@@ -392,13 +392,13 @@ fn profile_analysis_view_matches_detail_options_and_record_page_contracts() {
     assert_eq!(view.record_filter_options, options);
     assert_eq!(view.record_page, page);
     assert_eq!(view.record_page.total, 1);
-    assert_eq!(view.record_page.records[0].item_id, "fork_Rose");
+    assert_eq!(view.record_page.records()[0].item_id, "fork_Rose");
     assert_eq!(
-        view.record_page.records[0].fork_result_mark,
+        view.record_page.records()[0].fork_result_mark,
         Some(ForkResultMark::Win)
     );
-    assert_eq!(view.record_page.records[0].item_kind, ItemKind::Fork);
-    assert_eq!(view.record_page.records[0].roll_bucket, RollBucket::One);
+    assert_eq!(view.record_page.records()[0].item_kind, ItemKind::Fork);
+    assert_eq!(view.record_page.records()[0].roll_bucket, RollBucket::One);
     assert!(
         view.selected_detail
             .five_star_history

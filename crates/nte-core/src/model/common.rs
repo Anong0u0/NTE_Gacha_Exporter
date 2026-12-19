@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -71,6 +71,12 @@ pub struct ImportReport {
     pub records_seen: u64,
     pub records_inserted: u64,
     pub records_skipped: u64,
+    #[serde(default)]
+    pub manual_added: u64,
+    #[serde(default)]
+    pub manual_replaced: u64,
+    #[serde(default)]
+    pub user_entries_added: u64,
     pub completed_at: String,
 }
 
@@ -79,6 +85,7 @@ pub struct BackupReport {
     pub path: String,
     pub profile_count: u64,
     pub record_count: u64,
+    pub manual_count: u64,
     pub created_at: String,
 }
 
@@ -91,6 +98,8 @@ pub struct RestoreReport {
     pub records_seen: u64,
     pub records_inserted: u64,
     pub records_skipped: u64,
+    pub manual_added: u64,
+    pub user_entries_added: u64,
     pub settings_restored: bool,
     pub completed_at: String,
 }

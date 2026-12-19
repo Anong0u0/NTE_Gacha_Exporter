@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "Количество",
     "item_name": "Название предмета",
+    "origin": "Источник",
     "pool_group": "Баннер Тип",
     "pool_name": "Баннер",
     "roll_label": "Результат броска",

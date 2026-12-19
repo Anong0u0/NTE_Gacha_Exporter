@@ -39,7 +39,35 @@ pub struct RecordDerived {
     pub fork_up_pity_before: Option<u64>,
     pub fork_up_pity_after: Option<u64>,
     pub fork_forced_up: Option<bool>,
+    pub pity_5_state: PityState,
     pub rule: GachaRuleView,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordOrigin {
+    Game,
+    Manual,
+    Edited,
+    Hidden,
+}
+
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PityState {
+    #[default]
+    Exact,
+    AtLeast,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OriginalRecord {
+    pub item_id: String,
+    pub item_name: String,
+    pub time: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -69,6 +97,10 @@ pub struct DisplayRecord {
     pub secondary_item_name: Option<String>,
     pub secondary_item_asset_refs: BTreeMap<String, serde_json::Value>,
     pub secondary_count: Option<i64>,
+    pub origin: RecordOrigin,
+    pub original: Option<OriginalRecord>,
+    pub pulls_set_by_user: bool,
+    pub detail: bool,
     pub derived: RecordDerived,
 }
 
@@ -91,6 +123,8 @@ pub struct RecordFilter {
     pub fork_result_marks: Vec<ForkResultMark>,
     #[serde(default)]
     pub fork_pity_badges: Vec<PityBadge>,
+    #[serde(default)]
+    pub origins: Vec<RecordOrigin>,
     pub date_from: Option<String>,
     pub date_to: Option<String>,
     pub search: Option<String>,
@@ -102,7 +136,36 @@ pub struct RecordFilter {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RecordList {
     pub total: u64,
-    pub records: Vec<DisplayRecord>,
+    pub rows: Vec<RecordRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecordRow {
+    Record { record: Box<DisplayRecord> },
+    NoDetail(Box<NoDetailRow>),
+    CurrentPity(CurrentPityRow),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NoDetailRow {
+    pub id: String,
+    pub pool_kind: PoolKind,
+    pub pulls: u64,
+    pub pull_no_from: u64,
+    pub pull_no_to: u64,
+    pub banner_occurrence: ResolvedBannerOccurrence,
+    pub banner_source: ResolvedBannerSource,
+    pub time: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CurrentPityRow {
+    pub id: String,
+    pub pool_kind: PoolKind,
+    pub five: u64,
+    pub hard_pity: u64,
+    pub four: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

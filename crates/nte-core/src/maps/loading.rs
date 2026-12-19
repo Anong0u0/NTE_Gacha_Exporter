@@ -249,10 +249,34 @@ fn assemble_map(
         items,
         item_aliases: core.item_aliases.clone(),
         pools,
+        banner_occurrences: with_fork_occurrences(&catalog.occurrences, &banner_sources),
         banner_sources,
-        banner_occurrences: catalog.occurrences.clone(),
         gacha_rules: core.gacha_rules.clone(),
     })
+}
+
+/// A fork banner without its own periods runs in those of the limited banner of the same name.
+fn with_fork_occurrences(
+    occurrences: &[MapBannerOccurrence],
+    sources: &BTreeMap<String, MapBannerSource>,
+) -> Vec<MapBannerOccurrence> {
+    let forks = occurrences
+        .iter()
+        .filter_map(|occurrence| {
+            let fork_id = format!("ForkLottery_{}", occurrence.source_id.strip_prefix("Lottery_")?);
+            let source_id = sources.keys().find(|id| id.eq_ignore_ascii_case(&fork_id))?;
+            if occurrences.iter().any(|own| own.source_id == *source_id) {
+                return None;
+            }
+            let (_, suffix) = occurrence.occurrence_id.split_once('@')?;
+            Some(MapBannerOccurrence {
+                occurrence_id: format!("{source_id}@{suffix}"),
+                source_id: source_id.clone(),
+                ..occurrence.clone()
+            })
+        })
+        .collect::<Vec<_>>();
+    occurrences.iter().cloned().chain(forks).collect()
 }
 
 fn validate_schema(

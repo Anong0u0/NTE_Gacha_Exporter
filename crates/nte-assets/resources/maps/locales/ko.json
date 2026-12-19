@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "수량",
     "item_name": "아이템 이름",
+    "origin": "출처",
     "pool_group": "뽑기 유형",
     "pool_name": "뽑기",
     "roll_label": "주사위 숫자",

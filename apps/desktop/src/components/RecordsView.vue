@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronLeft, ChevronRight, Search, SkipBack, SkipForward, SlidersHorizontal, X } from "lucide-vue-next";
+import { ChevronDown, ChevronLeft, ChevronRight, History, Plus, RadioTower, Search, SkipBack, SkipForward, SlidersHorizontal, X } from "lucide-vue-next";
 import { useAppContext } from "../app/context";
+import { openManualDialog } from "../app/manualDialog";
 import MultiSelectDropdown from "./MultiSelectDropdown.vue";
+import RecordHistoryRow from "./RecordHistoryRow.vue";
 
 const app = useAppContext();
 </script>
@@ -78,6 +80,17 @@ const app = useAppContext();
                 :options="app.focusedRarityOptions"
               />
             </label>
+            <label class="field">
+              <span>{{ app.t("common.source") }}</span>
+              <MultiSelectDropdown
+                v-model="app.origins"
+                data-agent-id="records-origin-filter"
+                :label="app.t('common.source')"
+                :all-label="app.t('records.allOrigins')"
+                :selected-label="app.t('records.selectedCount')"
+                :options="app.originOptions"
+              />
+            </label>
           </div>
 
           <div v-if="app.recordAdvancedFiltersOpen" class="filter-grid advanced">
@@ -143,11 +156,15 @@ const app = useAppContext();
         </section>
 
         <section class="panel" data-agent-id="records-history">
-          <div class="panel-head">
-            <div>
+          <div class="panel-head records-history-head">
+            <div class="records-history-title">
               <h2>{{ app.t("records.history") }}</h2>
+              <button type="button" data-agent-id="records-add" :disabled="app.isWorkflowBusy" @click="openManualDialog({ mode: 'add' })">
+                <Plus :size="16" />
+                <span>{{ app.t("records.addRecord") }}</span>
+              </button>
             </div>
-            <div class="pager">
+            <div class="pager records-history-view">
               <MultiSelectDropdown
                 v-model="app.visibleRecordColumns"
                 class="record-column-select"
@@ -165,6 +182,8 @@ const app = useAppContext();
               <select v-model.number="app.pageSize">
                 <option v-for="size in app.recordPageSizes" :key="size" :value="size">{{ size }}</option>
               </select>
+            </div>
+            <div class="pager">
               <button type="button" class="page-button" :disabled="!app.canFirstPage || app.isWorkflowBusy" :title="app.t('records.firstPage')" :aria-label="app.t('records.firstPage')" @click="app.goToFirstRecordPage">
                 <SkipBack :size="16" />
               </button>
@@ -200,55 +219,22 @@ const app = useAppContext();
               <span v-if="app.isRecordColumnVisible('tenPullProgress')">{{ app.t("records.tenPullProgress") }}</span>
               <span v-if="app.isRecordColumnVisible('rolls')">{{ app.t("records.rolls") }}</span>
             </div>
-            <div
-              v-for="record in app.records"
-              :key="record.record_id"
-              class="record-line history-line"
-              :data-record-id="record.record_id"
-              :data-item-id="record.item_id"
-              :data-pool-kind="record.pool_kind"
-              :data-item-kind="record.item_kind"
-              :data-rarity="record.rarity ?? ''"
-              :data-rate-up-result="record.derived.rate_up_result"
-              :style="{ '--history-grid-template': app.visibleRecordGridTemplate }"
-            >
-              <span v-if="app.isRecordColumnVisible('index')">{{ app.formatPoolKindPullNo(record) }}</span>
-              <span v-if="app.isRecordColumnVisible('time')">{{ app.formatTime(record.time) }}</span>
-              <span v-if="app.isRecordColumnVisible('banner')" class="history-banner-cell">
-                <span v-if="app.hasBannerVisual(record.banner_source)" class="banner-row-thumb">
-                  <img :src="app.bannerVisualUrl(record.banner_source)" alt="" />
-                </span>
-                <span v-else class="banner-row-thumb empty">{{ app.bannerTitle(record.banner_source).slice(0, 1) }}</span>
-                <span>
-                  <strong>{{ app.bannerTitle(record.banner_source) }}</strong>
-                  <small v-if="app.bannerMeta(record.banner_occurrence)">{{ app.bannerMeta(record.banner_occurrence) }}</small>
-                </span>
+            <RecordHistoryRow v-for="row in app.recordRows" :key="row.kind === 'record' ? row.record.record_id : row.id" :row="row" />
+            <div v-if="app.recordRows.length === 0 && app.activeRecordFilterCount === 0" class="empty-start" data-agent-id="records-empty">
+              <History :size="30" />
+              <strong>{{ app.t("records.noRecords") }}</strong>
+              <span class="empty-start-actions">
+                <button type="button" class="primary" :disabled="app.isWorkflowBusy" @click="app.startPreferredCapture">
+                  <RadioTower :size="17" />
+                  <span>{{ app.t("import.updateData") }}</span>
+                </button>
+                <button type="button" :disabled="app.isWorkflowBusy" @click="openManualDialog({ mode: 'add' })">
+                  <Plus :size="17" />
+                  <span>{{ app.t("records.addRecord") }}</span>
+                </button>
               </span>
-              <span v-if="app.isRecordColumnVisible('item')" class="history-item-cell">
-                <span v-if="app.hasRecordVisual(record)" class="history-item-thumb">
-                  <img :src="app.itemVisualUrl(record)" alt="" />
-                </span>
-                <span class="history-item-text">
-                  <span v-if="app.primaryRecordBadge(record) || app.formatPityBadge(record)" class="record-badge-strip">
-                    <span
-                      v-if="app.primaryRecordBadge(record)"
-                      :class="app.isHitBadgeLabel(app.primaryRecordBadge(record)) ? ['hit-badge', `hit-${app.primaryRecordBadge(record).toLowerCase()}`] : 'derived-chip'"
-                    >
-                      {{ app.primaryRecordBadge(record) }}
-                    </span>
-                    <small v-if="app.formatPityBadge(record)" class="record-guarantee-badge">{{ app.formatPityBadge(record) }}</small>
-                  </span>
-                  <strong class="history-item-name" :class="app.recordRarityClass(record)">{{ app.formatQuantityName(record.item_name, record.count) }}</strong>
-                  <small v-if="record.secondary_item_name">{{ app.formatQuantityName(record.secondary_item_name, record.secondary_count) }}</small>
-                </span>
-              </span>
-              <span v-if="app.isRecordColumnVisible('rarity')" class="record-rarity" :class="app.recordRarityClass(record)">{{ record.rarity ? `${record.rarity}★` : "-" }}</span>
-              <span v-if="app.isRecordColumnVisible('pullNo')">{{ app.formatPullNo(record) }}</span>
-              <span v-if="app.isRecordColumnVisible('fiveStarProgress')">{{ app.formatPity(record) }}</span>
-              <span v-if="app.isRecordColumnVisible('tenPullProgress')">{{ app.formatTenPullProgress(record) }}</span>
-              <span v-if="app.isRecordColumnVisible('rolls')">{{ app.formatRolls(record) }}</span>
             </div>
-            <div v-if="app.records.length === 0" class="empty-row">{{ app.t("records.empty") }}</div>
+            <div v-else-if="app.recordRows.length === 0" class="empty-row">{{ app.t("records.empty") }}</div>
           </div>
         </section>
         <div v-if="app.recordPageJumpOpen" class="page-jump-dialog-backdrop" @click.self="app.closeRecordPageJump">

@@ -5,6 +5,7 @@
   "csv_headers": {
     "count": "Cantidad",
     "item_name": "Nombre de objeto",
+    "origin": "Origen",
     "pool_group": "Banner Tipo",
     "pool_name": "Banner",
     "roll_label": "Resultado de tirada",

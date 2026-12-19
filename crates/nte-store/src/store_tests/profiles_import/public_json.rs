@@ -30,7 +30,7 @@ fn public_json_accepts_exact_supported_versions() {
             .is_ok()
     );
 
-    for version in ["1.7", "2.3", "3.0", "4.0", "5.0", "6.0"] {
+    for version in ["1.7", "2.4", "3.0", "4.0", "5.0", "6.0"] {
         let document = serde_json::json!({
             "info": {
                 "schema": nte_core::PUBLIC_JSON_SCHEMA,
@@ -57,13 +57,13 @@ fn public_json_accepts_exact_supported_versions() {
     let list = store
         .list_records("default", "zh-Hant", &RecordFilter::default())
         .unwrap();
-    assert_eq!(list.records.len(), 1);
-    assert_eq!(list.records[0].record_id, expected_record_id(&v2_record));
+    assert_eq!(list.records().len(), 1);
+    assert_eq!(list.records()[0].record_id, expected_record_id(&v2_record));
     assert_eq!(
-        list.records[0].derived.banner_source_id.as_deref(),
+        list.records()[0].derived.banner_source_id.as_deref(),
         Some("Lottery_Nanali")
     );
-    assert_eq!(list.records[0].rarity, Some(3));
+    assert_eq!(list.records()[0].rarity, Some(3));
 }
 
 #[test]
@@ -85,8 +85,8 @@ fn public_json_v20_prefers_explicit_banner_id_over_time_fallback() {
     let records = store
         .list_records("default", "zh-Hant", &RecordFilter::default())
         .unwrap();
-    assert_eq!(records.records.len(), 1);
-    assert_eq!(records.records[0].lottery_id.as_deref(), Some("Lottery_Xun"));
+    assert_eq!(records.records().len(), 1);
+    assert_eq!(records.records()[0].lottery_id.as_deref(), Some("Lottery_Xun"));
 }
 
 #[test]

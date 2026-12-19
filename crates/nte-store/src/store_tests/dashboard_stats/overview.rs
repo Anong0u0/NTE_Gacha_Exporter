@@ -107,7 +107,7 @@ fn analysis_computes_pity_distribution_and_fork_guarantee() {
     assert_eq!(fork.summary.missing_roll_point_records, 0);
     assert_eq!(fork.summary.off_rate_count, 1);
     assert_eq!(fork.summary.up_count, 1);
-    assert_eq!(fork.summary.early_hit_count, 2);
+    assert_eq!(fork.summary.early_hit_count, 1);
     assert_eq!(fork.five_star_history[0].guarantee_after, Some(true));
     assert_eq!(fork.five_star_history[1].guarantee_before, Some(true));
     assert_eq!(fork.five_star_history[1].guarantee_after, Some(false));

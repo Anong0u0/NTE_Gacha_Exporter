@@ -1,4 +1,5 @@
 import type { AssetRefs, PoolKind, SortDirection } from "./base";
+import type { PityState, RecordOrigin, RecordRow } from "./user";
 
 export type DisplayRecord = {
   record_id: string;
@@ -26,6 +27,10 @@ export type DisplayRecord = {
   secondary_item_name?: string | null;
   secondary_item_asset_refs: AssetRefs;
   secondary_count?: number | null;
+  origin: RecordOrigin;
+  original: { item_id: string; item_name: string; time: string | null } | null;
+  pulls_set_by_user: boolean;
+  detail: boolean;
   derived: RecordDerived;
 };
 
@@ -98,6 +103,7 @@ export type RecordDerived = {
   pull_no_in_banner_occurrence?: number | null;
   pity_5_before: number;
   pity_5_after: number;
+  pity_5_state: PityState;
   ten_pull_progress_before?: number | null;
   ten_pull_progress_after?: number | null;
   hit_rarity?: number | null;
@@ -121,6 +127,7 @@ export type RecordFilter = {
   item_kinds?: ItemKind[] | null;
   fork_result_marks?: ForkResultMark[] | null;
   fork_pity_badges?: PityBadge[] | null;
+  origins?: RecordOrigin[] | null;
   date_from?: string | null;
   date_to?: string | null;
   search?: string | null;
@@ -131,7 +138,7 @@ export type RecordFilter = {
 
 export type RecordList = {
   total: number;
-  records: DisplayRecord[];
+  rows: RecordRow[];
 };
 
 type RecordBannerOption = {
