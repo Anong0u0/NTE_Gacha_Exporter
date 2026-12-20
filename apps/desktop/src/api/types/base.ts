@@ -36,6 +36,7 @@ export type Profile = {
 };
 
 export type ImportReport = {
+  warnings?: string[];
   profile_name: string;
   source_kind: string;
   source_path?: string | null;
@@ -51,6 +52,7 @@ export type ImportReport = {
 };
 
 export type BackupReport = {
+  warnings?: string[];
   path: string;
   profile_count: number;
   record_count: number;
@@ -59,6 +61,7 @@ export type BackupReport = {
 };
 
 export type RestoreReport = {
+  warnings?: string[];
   source_path: string;
   profiles_seen: number;
   profiles_created: number;

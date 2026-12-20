@@ -345,7 +345,9 @@ pub fn prepare_export_path(path: &Path) -> Result<(), GuiError> {
         name(p) == "profiles" && p.parent().is_some_and(|root| name(root) == "data")
     });
     if (profile && PROFILE_FILES.contains(&file.as_str()))
-        || (name(&dir) == "data" && file == "settings.json" && dir.join("profiles").is_dir())
+        || (name(&dir) == "data"
+            && matches!(file.as_str(), "settings.json" | ".pending.json")
+            && dir.join("profiles").is_dir())
     {
         return Err(GuiError::InvalidDocument(format!(
             "cannot overwrite application data: {}",

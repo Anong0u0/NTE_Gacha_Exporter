@@ -68,6 +68,8 @@ pub struct Profile {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ImportReport {
+    #[serde(default,skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     pub profile_name: String,
     pub source_kind: String,
     pub source_path: Option<String>,
@@ -89,6 +91,8 @@ pub struct ImportReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupReport {
+    #[serde(default,skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     pub path: String,
     pub profile_count: u64,
     pub record_count: u64,
@@ -98,6 +102,8 @@ pub struct BackupReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RestoreReport {
+    #[serde(default,skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     pub source_path: String,
     pub profiles_seen: u64,
     pub profiles_created: u64,

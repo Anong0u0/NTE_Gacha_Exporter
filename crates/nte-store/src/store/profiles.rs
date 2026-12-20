@@ -23,6 +23,7 @@ impl JsonStore {
             last_records: Mutex::default(),
             table_importer: Mutex::default(),
         };
+        store.recover_pending()?;
         store.bootstrap(&defaults)?;
         Ok(store)
     }
@@ -114,15 +115,17 @@ impl JsonStore {
         let name = validate_profile_name(name)?;
         self.ensure_profile_absent(&name)?;
         let now = now_stamp();
-        fs::create_dir_all(self.profile_dir(&name))?;
+
         let profile = DiskProfile {
             schema_version: 1,
             name: name.clone(),
             created_at: now.clone(),
             updated_at: now,
         };
-        self.write_profile(&profile)?;
-        self.write_records(&name, &[])?;
+        let mut changes = Changes::default();
+        changes.json(self.profile_path(&name), &profile)?;
+        changes.records(self.records_path(&name), Vec::new())?;
+        self.commit_changes(changes)?;
         Ok(Profile {
             name,
             created_at: profile.created_at,
@@ -145,19 +148,20 @@ impl JsonStore {
             let active = self.read_settings()?.active_profile;
             return Ok(self.read_profile(&old_name)?.into_api(&active));
         }
-        self.read_profile(&old_name)?;
+        let mut profile = self.read_profile(&old_name)?;
         self.ensure_profile_absent(&new_name)?;
 
         let mut settings = self.read_settings()?;
-        fs::rename(self.profile_dir(&old_name), self.profile_dir(&new_name))?;
-        let mut profile = self.read_profile(&new_name)?;
+        let mut changes = Changes::default();
         profile.name = new_name.clone();
         profile.updated_at = now_stamp();
-        self.write_profile(&profile)?;
+        changes.json(self.profile_path(&old_name), &profile)?;
         if settings.active_profile == old_name {
             settings.active_profile = new_name.clone();
-            self.write_settings(&settings)?;
+            changes.json(self.settings_path(), &settings)?;
         }
+        changes.rename = Some((old_name, new_name));
+        self.commit_changes(changes)?;
         Ok(profile.into_api(&settings.active_profile))
     }
 
@@ -179,11 +183,25 @@ impl JsonStore {
             .ok_or_else(|| {
                 GuiError::InvalidProfile("cannot delete the last profile".to_string())
             })?;
-        remove_profile_dir_known_files_strict(self.profile_dir(&name))?;
+        let mut changes = Changes::default();
+        for entry in fs::read_dir(self.profile_dir(&name))? {
+            let entry = entry?;
+            if !entry.file_type()?.is_file()
+                || !PROFILE_FILES.contains(&entry.file_name().to_string_lossy().as_ref())
+            {
+                return Err(GuiError::InvalidProfile(format!(
+                    "profile directory contains unsupported path: {}",
+                    entry.path().display()
+                )));
+            }
+            changes.files.push((entry.path(), None));
+        }
         if settings.active_profile == name {
             settings.active_profile = replacement;
-            self.write_settings(&settings)?;
+            changes.json(self.settings_path(), &settings)?;
         }
+        changes.delete = Some(name);
+        self.commit_changes(changes)?;
         self.settings()
     }
 
@@ -213,11 +231,11 @@ impl JsonStore {
         let profile_name = &loaded.profile.name;
         let map = bundled_map(&loaded.locale)?;
         canonicalize_items(self.records_for_merge(&mut loaded.records), map);
-        let old_last_run = self.read_last_run(profile_name)?;
+        self.read_last_run(profile_name)?;
         let ImportedProfile {
             records: merged,
             user,
-            report,
+            mut report,
         } = merge_document(
             profile_name,
             loaded.data(),
@@ -225,29 +243,16 @@ impl JsonStore {
             input,
             (source_kind, source_path),
         )?;
-        let saved = self
-            .write_normalized_records(profile_name, merged)
-            .and_then(|()| {
-                if user != loaded.user {
-                    self.write_user(profile_name, &user)?;
-                }
-                self.write_last_run(profile_name, &report)?;
-                self.touch_profile(profile_name)
-            });
-        if let Err(error) = saved {
-            let _ = self.write_records(profile_name, &loaded.records);
-            if user != loaded.user {
-                let _ = self.write_user(profile_name, &loaded.user);
-            }
-            match old_last_run {
-                Some(old) => {
-                    let _ = self.write_last_run(profile_name, &old);
-                }
-                None => {
-                    let _ = fs::remove_file(self.last_run_path(profile_name));
-                }
-            }
-            return Err(error);
+        let mut changes = Changes::default();
+        if merged != *loaded.records {
+            changes.records(self.records_path(profile_name), merged)?;
+        }
+        if user != loaded.user {
+            changes.user(self.user_path(profile_name), &user)?;
+        }
+        self.commit_changes(changes)?;
+        if let Err(error) = self.write_last_run(profile_name, &report) {
+            report.warnings.push(format!("last-run.json: {error}"));
         }
         Ok(report)
     }
@@ -260,16 +265,9 @@ impl JsonStore {
         source_path: Option<&str>,
     ) -> Result<ImportReport, GuiError> {
         let backup = self.create_generated_data_backup()?;
-        match self.import_document(profile_name, input, source_kind, source_path) {
-            Ok(report) => {
-                self.cleanup_generated_backups_keep_latest(&backup)?;
-                Ok(report)
-            }
-            Err(error) => {
-                let _ = self.replace_data_from_backup(&backup);
-                Err(error)
-            }
-        }
+        let mut report = self.import_document(profile_name, input, source_kind, source_path)?;
+        self.finish_backup(&backup, &mut report.warnings);
+        Ok(report)
     }
 
     pub fn profile_record_ids(&self, profile_name: &str) -> Result<Vec<String>, GuiError> {

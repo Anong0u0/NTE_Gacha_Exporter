@@ -38,8 +38,25 @@ pub fn run() {
         instance::AcquireResult::Existing => return,
     };
     let _ = nte_update::cleanup_update_artifacts_after_success(&root);
-    let store = JsonStore::open_with_defaults(root.clone(), system_commands::store_defaults())
-        .expect("failed to open JSON store");
+    let defaults = system_commands::store_defaults();
+    let store = match JsonStore::open_with_defaults(root.clone(), defaults.clone()) {
+        Ok(store) => store,
+        Err(error) => {
+            let help = match defaults.ui_locale.as_str() {
+                "zh-Hant" => "無法開啟資料。請保留原檔，檢查下列檔案後重新啟動。",
+                "zh-CN" => "无法打开数据。请保留原文件，检查下列文件后重新启动。",
+                _ => {
+                    "Could not open data. Keep the original files, check the file below and restart."
+                }
+            };
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("NTE Gacha Exporter")
+                .set_description(format!("{help}\n\n{error}"))
+                .show();
+            return;
+        }
+    };
     let state = AppState::new(store, pending_admin_capture, pending_admin_diagnostic);
     window::run(root, state, instance);
 }

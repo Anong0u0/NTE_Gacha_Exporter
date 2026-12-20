@@ -65,6 +65,7 @@
   "status.dashboardUpdated": "Dashboard updated",
   "status.doctorCompleted": "Doctor completed",
   "status.exportCompleted": "Export completed",
+  "status.savedWithWarnings": "Data saved. Additional operations failed ({details})",
   "status.importCompleted": "Import completed",
   "status.profileCreated": "Profile created",
   "status.profileDeleted": "Profile deleted",

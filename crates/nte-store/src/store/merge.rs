@@ -79,6 +79,7 @@ pub fn merge_document(
     normalize_records(&mut merged);
     let matches = manual_matches(ProfileData { records: &merged, user: &user, ..data }, map);
     let report = ImportReport {
+        warnings: Vec::new(),
         profile_name: profile_name.to_string(),
         source_kind: source.0.to_string(),
         source_path: source.1.map(str::to_string),

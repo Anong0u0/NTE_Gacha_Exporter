@@ -154,7 +154,7 @@ impl JsonStore {
         fs::create_dir_all(self.profiles_dir())?;
         fs::create_dir_all(self.root.join("data/backups"))?;
         fs::create_dir_all(self.root.join("data/runs"))?;
-        if !self.settings_path().exists() {
+        if !self.settings_path().try_exists()? {
             validate_locale(&defaults.locale)?;
             validate_ui_locale(&defaults.ui_locale)?;
             self.write_settings(&DiskSettings {
@@ -170,8 +170,9 @@ impl JsonStore {
                 capture_windivert_backend_enabled: false,
             })?;
         } else {
-            let previous = fs::read_to_string(self.settings_path())?;
-            let mut settings: DiskSettings = serde_json::from_str(&previous)?;
+            let path = self.settings_path();
+            let previous = fs::read_to_string(&path).map_err(|e| file_error(&path, e))?;
+            let mut settings: DiskSettings = parse_json(&path, &previous)?;
             if settings.locale.trim().is_empty() {
                 settings.locale = defaults.locale.clone();
             }

@@ -65,6 +65,7 @@
   "status.dashboardUpdated": "总览已更新",
   "status.doctorCompleted": "诊断完成",
   "status.exportCompleted": "导出完成",
+  "status.savedWithWarnings": "数据已保存，部分后续操作失败（{details}）",
   "status.importCompleted": "导入完成",
   "status.profileCreated": "个人文件已创建",
   "status.profileDeleted": "个人文件已删除",

@@ -3,7 +3,7 @@ import type { Ref } from "vue";
 
 import { api, type BackupReport, type ImportReport, type RestoreReport, type Settings } from "../api";
 import type { I18nKey } from "./i18n";
-import { manualSummary } from "./viewHelpers";
+import { manualSummary, saveWarning } from "./viewHelpers";
 import type { ExportMode } from "./options";
 
 export type DataOperationKind = "import" | "export" | "backup" | "restore";
@@ -20,7 +20,7 @@ type DataOperationDeps = {
   lastRestore: Ref<RestoreReport | null>;
   lastDataOperation: Ref<DataOperationKind | null>;
   applySettings(settings: Settings): void;
-  runTask(done: string, task: () => Promise<unknown>): Promise<void>;
+  runTask(done: string | (() => string), task: () => Promise<unknown>): Promise<void>;
   t(key: I18nKey, params?: Record<string, string | number | boolean | null | undefined>): string;
   saveRecordViewPrefs(profileName?: string): void;
   loadProfiles(): Promise<void>;
@@ -29,7 +29,7 @@ type DataOperationDeps = {
 
 export function createDataOperations(deps: DataOperationDeps) {
   function finishImport(report: ImportReport) {
-    return deps.runTask(deps.t("status.importCompleted") + manualSummary(deps.t, report), async () => {
+    return deps.runTask(deps.t("status.importCompleted") + manualSummary(deps.t, report) + saveWarning(deps.t, report.warnings), async () => {
       deps.lastReport.value = report;
       deps.lastDataOperation.value = "import";
       await deps.refreshAll();
@@ -79,7 +79,8 @@ export function createDataOperations(deps: DataOperationDeps) {
 
   async function runBackup() {
     const path = deps.backupPath.value.trim();
-    await deps.runTask(deps.t("status.backupCreated"), async () => {
+    const done = () => deps.t("status.backupCreated") + saveWarning(deps.t, deps.lastBackup.value?.warnings);
+    await deps.runTask(done, async () => {
       deps.lastBackup.value = await api.createBackup(path || null);
       deps.lastDataOperation.value = "backup";
     });
@@ -99,7 +100,8 @@ export function createDataOperations(deps: DataOperationDeps) {
   async function runRestore() {
     const path = deps.restorePath.value.trim();
     if (!path) return;
-    await deps.runTask(deps.t("status.backupRestored"), async () => {
+    const done = () => deps.t("status.backupRestored") + saveWarning(deps.t, deps.lastRestore.value?.warnings);
+    await deps.runTask(done, async () => {
       deps.lastRestore.value = await api.restoreBackup(path);
       deps.lastDataOperation.value = "restore";
       const settings = await api.getSettings();

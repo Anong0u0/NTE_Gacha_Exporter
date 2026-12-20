@@ -74,17 +74,19 @@ fn merge_capture_document_with_store(
     } else {
         nte_store::JsonStore::import_document
     };
-    let report = import(
+    let mut report = import(
         store,
         &meta.profile_name,
         nte_core::RecordInput::Capture(records),
         &meta.source_kind,
         meta.source_path.as_deref(),
     )?;
-    meta.import_report = Some(report.clone());
-    if meta.source_path.is_some() {
-        store.cleanup_generated_raw_runs_keep_latest()?;
+    if meta.source_path.is_some()
+        && let Err(error) = store.cleanup_generated_raw_runs_keep_latest()
+    {
+        report.warnings.push(format!("raw capture cleanup: {error}"));
     }
+    meta.import_report = Some(report.clone());
     status.import_report = Some(report);
     Ok(())
 }

@@ -1,4 +1,5 @@
 include!("store/types.rs");
+include!("store/recovery.rs");
 include!("store/profiles.rs");
 include!("store/backup_create.rs");
 include!("store/queries.rs");

@@ -25,6 +25,10 @@ export function manualSummary(t: Translator, report: ImportReport) {
   ]);
 }
 
+export function saveWarning(t: Translator, warnings?: string[]) {
+  return warnings?.length ? ` · ${t("status.savedWithWarnings", { details: warnings.join(", ") })}` : "";
+}
+
 export function percent(value?: number | null) {
   if (value === null || value === undefined) return "-";
   return `${(value * 100).toFixed(1)}%`;

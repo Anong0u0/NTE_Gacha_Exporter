@@ -9,7 +9,7 @@ import type {
   Profile,
 } from "../api";
 import type { I18nKey } from "./i18n";
-import { formatCaptureMode, manualSummary } from "./viewHelpers";
+import { formatCaptureMode, manualSummary, saveWarning } from "./viewHelpers";
 
 type PoolKindFilter = PoolKind | "all";
 
@@ -121,7 +121,7 @@ export function createAppComputed(deps: ComputedDeps) {
   });
   function importSummary(report: ImportReport) {
     const summary = deps.t("capture.summary", { inserted: report.records_inserted, skipped: report.records_skipped });
-    return summary + manualSummary(deps.t, report);
+    return summary + manualSummary(deps.t, report) + saveWarning(deps.t, report.warnings);
   }
   const captureModeLabel = computed(() =>
     formatCaptureMode(deps.captureStatus.value?.mode ?? deps.captureMode.value, deps.t),

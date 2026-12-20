@@ -117,6 +117,7 @@ impl JsonStore {
         mut snapshot: BackupSnapshot,
         source_path: &str,
     ) -> Result<RestoreReport, GuiError> {
+        let mut changes = Changes::default();
         let mut profiles_created = 0_u64;
         let mut profiles_merged = 0_u64;
         let mut records_seen = 0_u64;
@@ -138,44 +139,55 @@ impl JsonStore {
                 let mut records = self.read_records(&target_name, &local_locale)?;
                 let merged = self.records_for_merge(&mut records);
                 canonicalize_items(merged, map);
-                let (inserted, skipped) =
-                    merge_record_sets(merged, &mut snapshot_profile.records, snapshot_profile.user.as_mut())?;
+                let (inserted, skipped) = merge_record_sets(
+                    merged,
+                    &mut snapshot_profile.records,
+                    snapshot_profile.user.as_mut(),
+                )?;
                 records_inserted += inserted;
                 records_skipped += skipped;
                 sort_records(merged);
-                self.write_records(&target_name, merged)?;
-                if let Some(last_run) = snapshot_profile.last_run.as_ref() {
-                    self.write_last_run(&target_name, last_run)?;
-                }
-                if let Some(backup_user) = snapshot_profile.user.clone() {
+                if let Some(backup_user) = snapshot_profile.user.take() {
                     let mut user = self.read_user(&target_name)?;
                     user_counts += restore_user_data(&mut user, backup_user.clone());
                     let backup = (snapshot_profile.records.as_slice(), &backup_user);
                     user = carry_pulls(backup, (merged, &user), map)?;
-                    self.write_user(&target_name, &user)?;
+                    changes.user(self.user_path(&target_name), &user)?;
                 }
-                self.touch_profile(&target_name)?;
+                normalize_records(merged);
+                changes.records(self.records_path(&target_name), std::mem::take(merged))?;
             } else {
                 profiles_created += 1;
-                fs::create_dir_all(self.profile_dir(&target_name))?;
-                self.write_profile(&snapshot_profile.profile)?;
-                self.write_records(&target_name, &snapshot_profile.records)?;
-                if let Some(last_run) = snapshot_profile.last_run.as_ref() {
-                    self.write_last_run(&target_name, last_run)?;
-                }
-                if let Some(backup_user) = snapshot_profile.user.clone() {
+                changes.json(self.profile_path(&target_name), &snapshot_profile.profile)?;
+                records_inserted += snapshot_profile.records.len() as u64;
+                normalize_records(&mut snapshot_profile.records);
+                changes.records(
+                    self.records_path(&target_name),
+                    std::mem::take(&mut snapshot_profile.records),
+                )?;
+                if let Some(backup_user) = snapshot_profile.user.take() {
                     let mut user = UserData::default();
                     user_counts += restore_user_data(&mut user, backup_user);
-                    self.write_user(&target_name, &user)?;
+                    changes.user(self.user_path(&target_name), &user)?;
                 }
-                records_inserted += snapshot_profile.records.len() as u64;
+            }
+            if let Some(report) = snapshot_profile.last_run.as_ref() {
+                changes.json(
+                    self.last_run_path(&target_name),
+                    &DiskLastRun {
+                        schema_version: 1,
+                        report,
+                    },
+                )?;
             }
         }
         if let Some(active_profile) = target_names.get(&snapshot.settings.active_profile) {
             snapshot.settings.active_profile = active_profile.clone();
         }
-        self.write_settings(&snapshot.settings)?;
+        changes.json(self.settings_path(), &snapshot.settings)?;
+        self.commit_changes(changes)?;
         Ok(RestoreReport {
+            warnings: Vec::new(),
             source_path: source_path.to_string(),
             profiles_seen: snapshot.profiles.len() as u64,
             profiles_created,

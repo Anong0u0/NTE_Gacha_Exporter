@@ -717,3 +717,124 @@ fn duplicate_edits_follow_the_same_row_after_partial_capture_and_round_trips() {
     target.restore_data_backup(&backup).unwrap();
     check(&target);
 }
+
+#[cfg(windows)]
+#[test]
+fn locked_files_leave_reopenable_imports_and_restores() {
+    use std::os::windows::fs::OpenOptionsExt;
+    for restore in [false, true] {
+        for name in ["records.json", "user.json", "last-run.json"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (store, _) = store_with_records(tmp.path());
+            apply(&store, "default", put("1019", Some("2026-05-05 10:00:20")));
+            let before = user_json(&store, "default");
+            let old = store.profile_record_ids("default").unwrap();
+            let doc = public_document(vec![record(
+                "new",
+                "CardPool_Character",
+                "1019",
+                "2026-05-05 10:00:20",
+            )]);
+            let source = JsonStore::open(tmp.path().join("source")).unwrap();
+            source
+                .import_public_document("default", &doc, "json", None)
+                .unwrap();
+            apply(&source, "default", put("1020", Some("2026-05-08 11:00")));
+            let backup = source.create_data_backup().unwrap();
+            let path = tmp.path().join("new.json");
+            source
+                .export_public_json("default", "zh-Hant", &path)
+                .unwrap();
+            let doc = std::fs::read_to_string(path).unwrap();
+            let path = tmp.path().join("data/profiles/default").join(name);
+            let lock = std::fs::File::options()
+                .read(true)
+                .share_mode(1)
+                .open(path)
+                .unwrap();
+            let result = if restore {
+                store.restore_data_backup(&backup)
+            } else {
+                store
+                    .import_document_with_backup(
+                        "default",
+                        nte_core::RecordInput::PublicJson(&doc),
+                        "full",
+                        None,
+                    )
+                    .map(|report| {
+                        assert_eq!(report.warnings.len(), usize::from(name == "last-run.json"));
+                    })
+            };
+            drop(lock);
+            let reopened = JsonStore::open(tmp.path()).unwrap();
+            if !restore && name == "last-run.json" {
+                result.unwrap();
+                assert_eq!(
+                    reopened.profile_record_ids("default").unwrap().len(),
+                    old.len() + 1
+                );
+                let manual = user_json(&reopened, "default").unwrap();
+                assert_eq!(manual["manual"].as_array().unwrap().len(), 2);
+                assert_eq!(manual["manual"][0], before.as_ref().unwrap()["manual"][0]);
+            } else {
+                assert!(result.is_err(), "{name} restore={restore}");
+                assert_eq!(reopened.profile_record_ids("default").unwrap(), old);
+                assert_eq!(user_json(&reopened, "default"), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_json_names_the_file_and_preserves_the_original() {
+    for name in [
+        "settings.json",
+        "profiles/default/records.json",
+        "profiles/default/profile.json",
+        "profiles/default/user.json",
+        "profiles/default/last-run.json",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        JsonStore::open(tmp.path()).unwrap();
+        let path = tmp.path().join("data").join(name);
+        std::fs::write(&path, b"{").unwrap();
+        let result =
+            JsonStore::open(tmp.path()).and_then(|s| s.dashboard_overview("default", "en"));
+        let error = result.unwrap_err().to_string();
+        assert!(
+            error.contains(path.file_name().unwrap().to_str().unwrap()),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(path).unwrap(), b"{");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn manual_edits_succeed_with_locked_profile_metadata() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let (store, _) = store_with_records(tmp.path());
+    let path = tmp.path().join("data/profiles/default/profile.json");
+    let lock = std::fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(path)
+        .unwrap();
+    let undo = apply(&store, "default", put("1019", Some("2026-05-05 10:00")));
+    assert_eq!(
+        user_json(&store, "default").unwrap()["manual"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    apply(&store, "default", undo);
+    drop(lock);
+    let reopened = JsonStore::open(tmp.path()).unwrap();
+    assert_eq!(
+        user_json(&reopened, "default").unwrap()["manual"],
+        json!([])
+    );
+}

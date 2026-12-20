@@ -40,10 +40,10 @@ impl JsonStore {
 
     fn read_user(&self, profile_name: &str) -> Result<UserData, GuiError> {
         let path = self.user_path(profile_name);
-        if !path.exists() {
-            return Ok(UserData::default());
+        match read_optional(&path)? {
+            Some(text) => disk_user_data(&text).map_err(|e| file_error(&path, e)),
+            None => Ok(UserData::default()),
         }
-        disk_user_data(&fs::read_to_string(&path)?)
     }
 
     fn write_user(&self, profile_name: &str, user: &UserData) -> Result<(), GuiError> {
@@ -102,7 +102,6 @@ impl JsonStore {
         let loaded = self.load_profile(profile_name)?;
         let applied = apply_user_change(loaded.data(), bundled_map(locale)?, change)?;
         self.write_user(&loaded.profile.name, &applied.user)?;
-        self.touch_profile(&loaded.profile.name)?;
         Ok(UserApplyResult {
             undo: applied.undo,
             focus: applied.focus,

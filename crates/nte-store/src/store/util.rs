@@ -103,19 +103,13 @@ fn migrate_disk_records(mut disk: DiskRecords, map: &MapData) -> Result<DiskReco
     }
 }
 
-fn migrate_legacy_records(
-    records: &mut [InternalRecord],
-    map: &MapData,
-) -> Result<(), GuiError> {
+fn migrate_legacy_records(records: &mut [InternalRecord], map: &MapData) -> Result<(), GuiError> {
     for record in records {
         if record.record_type != "monopoly" || record.lottery_id.is_some() {
             continue;
         }
-        record.lottery_id = map.resolve_legacy_lottery_id(
-            &record.pool_id,
-            record.time.as_deref(),
-            None,
-        )?;
+        record.lottery_id =
+            map.resolve_legacy_lottery_id(&record.pool_id, record.time.as_deref(), None)?;
     }
     Ok(())
 }
@@ -153,8 +147,14 @@ fn merge_record_sets(
         let occurrence = group.get().seen;
         group.get_mut().seen += 1;
         // An edited partial export can refer to a later copy of the same reward.
-        if user.is_some() && group.get().existing.len() > 1
-            && let Some((position, _)) = group.get().existing.iter().enumerate().skip(occurrence)
+        if user.is_some()
+            && group.get().existing.len() > 1
+            && let Some((position, _)) = group
+                .get()
+                .existing
+                .iter()
+                .enumerate()
+                .skip(occurrence)
                 .find(|(_, i)| merged[**i].source_order == record.source_order)
         {
             group.get_mut().existing.swap(occurrence, position);
@@ -175,7 +175,8 @@ fn merge_record_sets(
             (existing.record_id != record.record_id).then(|| existing.record_id.clone())
         } else {
             inserted += 1;
-            (!group.get().existing.is_empty()).then(||stable_record_id_from_key(group.key(), occurrence as u64))
+            (!group.get().existing.is_empty())
+                .then(|| stable_record_id_from_key(group.key(), occurrence as u64))
         };
         if let Some(target) = target {
             let old = std::mem::replace(&mut record.record_id, target);
@@ -199,8 +200,19 @@ fn normalize_records(records: &mut [InternalRecord]) {
     }
 }
 
+fn file_error(path: &Path, error: impl std::fmt::Display) -> GuiError {
+    GuiError::InvalidDocument(format!("{}: {error}", path.display()))
+}
+
+fn parse_json<T: for<'de> Deserialize<'de>>(path: &Path, text: &str) -> Result<T, GuiError> {
+    serde_json::from_str(text).map_err(|e| file_error(path, e))
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, GuiError> {
-    Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
+    parse_json(
+        path,
+        &fs::read_to_string(path).map_err(|e| file_error(path, e))?,
+    )
 }
 
 fn read_zip_json<T: for<'de> Deserialize<'de>>(
@@ -306,50 +318,16 @@ fn is_supported_profile_backup_path(name: &str) -> bool {
     parts.next().is_none() && !profile_name.is_empty() && PROFILE_FILES.contains(&file_name)
 }
 
-fn remove_profile_dir_known_files(path: PathBuf) -> Result<(), GuiError> {
-    for file_name in PROFILE_FILES {
-        let file = path.join(file_name);
-        if file.exists() {
-            fs::remove_file(file)?;
-        }
-    }
-    let _ = fs::remove_dir(path);
-    Ok(())
-}
-
-fn remove_profile_dir_known_files_strict(path: PathBuf) -> Result<(), GuiError> {
-    for entry in fs::read_dir(&path)? {
-        let entry = entry?;
-        let file_name = entry.file_name();
-        let file_name = file_name.to_string_lossy();
-        if !entry.file_type()?.is_file() || !PROFILE_FILES.contains(&file_name.as_ref()) {
-            return Err(GuiError::InvalidProfile(format!(
-                "profile directory contains unsupported path: {}",
-                entry.path().display()
-            )));
-        }
-    }
-    for file_name in PROFILE_FILES {
-        let file = path.join(file_name);
-        if file.exists() {
-            fs::remove_file(file)?;
-        }
-    }
-    fs::remove_dir(path)?;
-    Ok(())
-}
-
 impl JsonStore {
     fn migrate_record_files(&self, profiles: &[Profile]) -> Result<(), GuiError> {
         let locale = self.read_settings()?.locale;
         let mut migrations = Vec::new();
         for profile in profiles {
             let path = self.records_path(&profile.name);
-            if !path.exists() {
+            let Some(source) = read_optional(&path)? else {
                 continue;
-            }
-            let source = fs::read_to_string(&path)?;
-            let disk: DiskRecords = serde_json::from_str(&source)?;
+            };
+            let disk: DiskRecords = parse_json(&path, &source)?;
             if disk.schema_version == RECORDS_SCHEMA_VERSION {
                 if profile.active {
                     self.last_records
@@ -359,21 +337,36 @@ impl JsonStore {
                 }
                 continue;
             }
-            let disk = migrate_disk_records(disk, bundled_map(&locale)?)?;
+            let disk = migrate_disk_records(disk, bundled_map(&locale)?)
+                .map_err(|e| file_error(&path, e))?;
             migrations.push((&profile.name, disk.records));
         }
         if migrations.is_empty() {
             return Ok(());
         }
         let backup = self.create_generated_data_backup()?;
-        for (profile_name, records) in migrations {
-            self.write_records(profile_name, &records)?;
+        let mut changes = Changes::default();
+        for (profile_name, mut records) in migrations {
+            normalize_records(&mut records);
+            changes.records(self.records_path(profile_name), records)?;
         }
-        self.cleanup_generated_backups_keep_latest(&backup)
+        self.commit_changes(changes)?;
+        if let Err(e) = self.cleanup_generated_backups_keep_latest(&backup) {
+            eprintln!("migration completed. Backup cleanup failed: {e}");
+        }
+        Ok(())
     }
 
-    pub(crate) fn cleanup_generated_backups_keep_latest(&self, backup: &DataBackup) -> Result<(), GuiError> {
-        prune_generated_artifacts_keep_latest(&self.root.join("data/backups"), "backup-", ".zip", Some(&backup.path))
+    pub(crate) fn cleanup_generated_backups_keep_latest(
+        &self,
+        backup: &DataBackup,
+    ) -> Result<(), GuiError> {
+        prune_generated_artifacts_keep_latest(
+            &self.root.join("data/backups"),
+            "backup-",
+            ".zip",
+            Some(&backup.path),
+        )
     }
 
     pub fn cleanup_generated_raw_runs_keep_latest(&self) -> Result<(), GuiError> {
@@ -421,7 +414,7 @@ fn prune_generated_artifacts_keep_latest(
 
     candidates.sort_by(|left, right| right.0.cmp(&left.0));
     // If the clock moved backwards, the newest filename isn't the ZIP we verified.
-    if verified.is_some_and(|keep| candidates.first().is_none_or(|(_,path)| path != keep)) {
+    if verified.is_some_and(|keep| candidates.first().is_none_or(|(_, path)| path != keep)) {
         return Ok(());
     }
     for (_, path) in candidates.into_iter().skip(1) {

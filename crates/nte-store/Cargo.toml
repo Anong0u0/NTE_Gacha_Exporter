@@ -15,6 +15,7 @@ nte-core = { path = "../nte-core" }
 semver.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sha2.workspace = true
 zip = { workspace = true, default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

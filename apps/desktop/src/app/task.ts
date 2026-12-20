@@ -8,12 +8,12 @@ type TaskRunnerDeps = {
 };
 
 export function createTaskRunner(deps: TaskRunnerDeps) {
-  return async function runTask(done: string, task: () => Promise<unknown>) {
+  return async function runTask(done: string | (() => string), task: () => Promise<unknown>) {
     deps.busy.value = true;
     deps.errorText.value = "";
     try {
       await task();
-      deps.statusText.value = done;
+      deps.statusText.value = typeof done === "function" ? done() : done;
     } catch (error) {
       deps.errorText.value = deps.formatError(error);
     } finally {

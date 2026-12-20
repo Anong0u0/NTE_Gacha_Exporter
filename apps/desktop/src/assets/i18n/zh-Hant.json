@@ -65,6 +65,7 @@
   "status.dashboardUpdated": "總覽已更新",
   "status.doctorCompleted": "診斷完成",
   "status.exportCompleted": "匯出完成",
+  "status.savedWithWarnings": "資料已儲存，部分後續操作失敗（{details}）",
   "status.importCompleted": "匯入完成",
   "status.profileCreated": "個人檔案已建立",
   "status.profileDeleted": "個人檔案已刪除",
