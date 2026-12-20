@@ -4,16 +4,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::error::{AutomationError, AutomationResult};
-use crate::matcher::ImageTemplateMatcher;
+use crate::matcher::{ImageTemplateMatcher, MatchFrame};
 use crate::model::{
     AUTO_PAGE_INCREMENTAL_DUPLICATE_RECORD_THRESHOLD, AutoPageControlContext,
     AutoPageControlDecision, AutoPageDiagnostics, AutoPageOptions, AutoPageResult, AutoPageStatus,
     AutoPageStopReason, AutoPageWindowDiagnostics, MouseClickDiagnostics,
-    PageTransitionDiagnostics, Point, RecordSnapshot, Size, TemplateMatch,
+    PageTransitionDiagnostics, Point, RecordSnapshot, Rect, Size, TemplateMatch,
     TemplateTransitionDiagnostics,
 };
 use crate::ocr::{PageFingerprint, PageNumberReader, PageObservation, PageReadConstraint};
-use crate::profile::{AutomationProfile, WorkflowStep, load_profile};
+use crate::profile::{AutomationProfile, WorkflowStep};
 use crate::screenshot::WindowCaptureClient;
 use crate::tooltip::AutomationTooltip;
 use crate::window::{self, GameWindow};
@@ -72,24 +72,25 @@ impl AutoPager {
     }
 }
 
-fn failed_result(
-    error: AutomationError,
-    diagnostics: AutoPageDiagnostics,
-) -> AutoPageResult {
-    AutoPageResult::failed_with_diagnostics(
-        error.to_string(),
-        Vec::new(),
-        Vec::new(),
-        diagnostics,
-    )
+fn failed_result(error: AutomationError, diagnostics: AutoPageDiagnostics) -> AutoPageResult {
+    AutoPageResult::failed_with_diagnostics(error.to_string(), Vec::new(), Vec::new(), diagnostics)
+}
+
+struct PageSample {
+    image: image::RgbaImage,
+    constraint: PageReadConstraint,
+    observation: PageObservation,
 }
 
 struct AutoPager {
     options: AutoPageOptions,
     window: GameWindow,
-    profile: AutomationProfile,
+    points: BTreeMap<&'static str, Point>,
+    rects: BTreeMap<&'static str, Rect>,
+    workflow: Vec<WorkflowStep>,
     capture: WindowCaptureClient,
     page_reader: PageNumberReader,
+    last_sample: Option<PageSample>,
     matcher: ImageTemplateMatcher,
     tooltip: AutomationTooltip,
     started_at: Instant,
@@ -156,7 +157,6 @@ impl StablePageTotal {
             .flatten()
     }
 }
-
 
 struct PageClickRequest<'a> {
     page_rect: crate::model::Rect,

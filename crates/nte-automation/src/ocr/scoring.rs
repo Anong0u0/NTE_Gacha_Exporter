@@ -2,96 +2,123 @@ fn scaled_len(value: u32, scale: f32) -> i32 {
     (value as f32 * scale).round().max(1.0) as i32
 }
 
-impl GlyphClassifier for PageNumberReader {
-    fn classify_glyph(&self, target: &TargetMask, slot: GlyphSlot) -> GlyphScores {
-        let mut scores = Vec::new();
-        for &ch in self.template_indices_by_char.keys() {
-            let best = self.score_glyph(target, slot, ch);
-            if best >= MIN_GLYPH_SCORE {
-                scores.push(GlyphCandidate { ch, score: best });
+impl GlyphClassifier<'_> {
+    fn score_field(
+        &mut self,
+        target: &TargetMask,
+        components: &[TextComponent],
+    ) -> Vec<FieldCandidate> {
+        let mut by_value = HashMap::<u32, FieldCandidate>::new();
+        for slots in slot_sequences(components, target.width, target.height, MAX_FIELD_DIGITS) {
+            let slot_scores = slots
+                .iter()
+                .map(|slot| {
+                    self.classify_glyph(target, *slot)
+                        .iter()
+                        .copied()
+                        .filter(|candidate| candidate.ch.is_ascii_digit())
+                        .collect::<GlyphScores>()
+                })
+                .collect::<Vec<_>>();
+            if slot_scores.iter().any(Vec::is_empty) {
+                continue;
+            }
+            for candidate in number_candidates(&slot_scores) {
+                by_value
+                    .entry(candidate.value)
+                    .and_modify(|current| {
+                        if candidate.score > current.score {
+                            *current = candidate;
+                        }
+                    })
+                    .or_insert(candidate);
             }
         }
-        scores.sort_by(|left, right| {
-            right
-                .score
-                .total_cmp(&left.score)
-                .then_with(|| left.ch.cmp(&right.ch))
-        });
-        scores.truncate(5);
-        scores
+        by_value.into_values().collect()
     }
 
-    fn score_glyph(&self, target: &TargetMask, slot: GlyphSlot, ch: char) -> f32 {
-        self.template_indices_by_char
-            .get(&ch)
-            .into_iter()
-            .flatten()
-            .map(|index| score_template_slot(&self.templates[*index], target, slot))
-            .fold(0.0_f32, f32::max)
+    fn classify_glyph(&mut self, target: &TargetMask, slot: GlyphSlot) -> &[GlyphCandidate] {
+        // Thresholds change segmentation, but the scores only depend on the original pixels.
+        let absolute = GlyphSlot {
+            left: target.left + slot.left,
+            top: target.top + slot.top,
+            ..slot
+        };
+        self.scores.entry(absolute).or_insert_with(|| {
+            let templates = self.templates.entry(slot.height).or_insert_with(|| {
+                self.reader
+                    .templates
+                    .iter()
+                    .map(|template| {
+                        let scale = slot.height as f32 / template.height.max(1) as f32;
+                        scaled_template(template, scale)
+                    })
+                    .collect()
+            });
+            let mut scores = Vec::new();
+            for (&ch, indices) in &self.reader.template_indices_by_char {
+                let score = indices
+                    .iter()
+                    .map(|&index| score_template_slot(&templates[index], target, slot))
+                    .fold(0.0_f32, f32::max);
+                if score >= MIN_GLYPH_SCORE {
+                    scores.push(GlyphCandidate { ch, score });
+                }
+            }
+            scores.sort_by(|left, right| {
+                right
+                    .score
+                    .total_cmp(&left.score)
+                    .then_with(|| left.ch.cmp(&right.ch))
+            });
+            scores.truncate(5);
+            scores
+        })
     }
 }
 
-fn score_template_slot(template: &GlyphTemplate, target: &TargetMask, slot: GlyphSlot) -> f32 {
-    if slot.width == 0 || slot.height == 0 {
-        return 0.0;
-    }
-    let scale = slot.height as f32 / template.height.max(1) as f32;
-    let scaled = scaled_template(template, scale);
-    let base_x = slot.left as i32 + (slot.width as i32 - scaled.width as i32) / 2;
-    let base_y = slot.top as i32 + (slot.height as i32 - scaled.height as i32) / 2;
-    let mut best = 0.0_f32;
-    for x_offset in SEQUENCE_X_OFFSETS {
-        for y_offset in [-1_i32, 0, 1] {
-            best = best.max(score_rendered_slot(
-                target,
-                slot,
-                base_x + x_offset,
-                base_y + y_offset,
-                &scaled,
-            ));
-        }
-    }
-    best
-}
-
-fn score_rendered_slot(
-    target: &TargetMask,
-    slot: GlyphSlot,
-    template_left: i32,
-    template_top: i32,
-    template: &ScaledTemplate,
-) -> f32 {
-    let mut rendered = vec![false; (slot.width * slot.height) as usize];
-    for &(x, y) in &template.points {
-        let slot_x = template_left + x as i32 - slot.left as i32;
-        let slot_y = template_top + y as i32 - slot.top as i32;
-        if slot_x >= 0 && slot_y >= 0 && slot_x < slot.width as i32 && slot_y < slot.height as i32 {
-            rendered[(slot_y as u32 * slot.width + slot_x as u32) as usize] = true;
-        }
-    }
-
-    let mut true_positive = 0.0_f32;
-    let mut false_positive = 0.0_f32;
-    let mut false_negative = 0.0_f32;
-    let mut true_negative = 0.0_f32;
+fn score_template_slot(template: &ScaledTemplate, target: &TargetMask, slot: GlyphSlot) -> f32 {
+    let left = (slot.width as i32 - template.width as i32) / 2;
+    let top = (slot.height as i32 - template.height as i32) / 2;
+    let stride = template.width as usize + 2;
+    let mut tp = [0.0; GLYPH_OFFSETS];
+    let mut fp = [0.0; GLYPH_OFFSETS];
+    let mut tn = [0.0; GLYPH_OFFSETS];
+    let mut miss = [0.0; GLYPH_OFFSETS];
     for y in 0..slot.height {
-        for x in 0..slot.width {
-            let rendered = rendered[(y * slot.width + x) as usize];
-            let target_weight =
-                target_weight_at(target, slot.left as i32 + x as i32, slot.top as i32 + y as i32);
-            match (rendered, target_weight) {
-                (true, weight) => {
-                    true_positive += weight;
-                    false_positive += 1.0 - weight;
-                }
-                (false, weight) => {
-                    false_negative += weight;
-                    true_negative += 1.0 - weight;
-                }
+        let row = ((slot.top + y) * target.width + slot.left) as usize;
+        let weights = &target.weights[row..row + slot.width as usize];
+        let source_y = (y as i32 + 1 - top) as usize;
+        let masks = &template.masks[source_y * stride..(source_y + 1) * stride];
+        for (x, &weight) in weights.iter().enumerate() {
+            let source_x = (x as i32 + 1 - left) as usize;
+            let mask = masks.get(source_x).copied().unwrap_or(0);
+            let inverse = 1.0 - weight;
+            for i in 0..GLYPH_OFFSETS {
+                let on = mask & (1 << i) != 0;
+                tp[i] += if on { weight } else { 0.0 };
+                fp[i] += if on { inverse } else { 0.0 };
+                miss[i] += if on { 0.0 } else { weight };
+                tn[i] += if on { 0.0 } else { inverse };
             }
         }
     }
+    let width_fit = 1.0
+        - ((slot.width as f32 - template.width as f32).abs()
+            / slot.width.max(template.width) as f32)
+            .clamp(0.0, 1.0);
+    (0..GLYPH_OFFSETS)
+        .map(|i| glyph_score(tp[i], fp[i], miss[i], tn[i], width_fit))
+        .fold(0.0, f32::max)
+}
 
+fn glyph_score(
+    true_positive: f32,
+    false_positive: f32,
+    false_negative: f32,
+    true_negative: f32,
+    width_fit: f32,
+) -> f32 {
     let rendered_mass = true_positive + false_positive;
     let target_mass = true_positive + false_negative;
     if rendered_mass == 0.0 || target_mass == 0.0 {
@@ -105,17 +132,15 @@ fn score_rendered_slot(
     } else {
         true_negative / specificity_denominator
     };
-    let width_fit = 1.0
-        - ((slot.width as f32 - template.width as f32).abs()
-            / slot.width.max(template.width) as f32)
-            .clamp(0.0, 1.0);
     dice * 0.58 + recall * 0.22 + specificity * 0.10 + width_fit * 0.10
 }
 
 fn scaled_template(template: &GlyphTemplate, scale: f32) -> ScaledTemplate {
     let width = scaled_len(template.width, scale).max(1) as u32;
     let height = scaled_len(template.height, scale).max(1) as u32;
-    let mut points = Vec::new();
+    // One bit for each translation in the 3×3 neighborhood, with a one-pixel border.
+    let stride = width + 2;
+    let mut masks = vec![0; (stride * (height + 2)) as usize];
     for y in 0..height {
         for x in 0..width {
             if sample_mask(
@@ -127,22 +152,19 @@ fn scaled_template(template: &GlyphTemplate, scale: f32) -> ScaledTemplate {
                 y,
                 |sx, sy| template.get(sx, sy),
             ) {
-                points.push((x, y));
+                for dy in 0..3 {
+                    for dx in 0..3 {
+                        masks[((y + dy) * stride + x + dx) as usize] |= 1 << (dy * 3 + dx);
+                    }
+                }
             }
         }
     }
     ScaledTemplate {
         width,
         height,
-        points,
+        masks,
     }
-}
-
-fn target_weight_at(target: &TargetMask, x: i32, y: i32) -> f32 {
-    if x < 0 || y < 0 || x >= target.width as i32 || y >= target.height as i32 {
-        return 0.0;
-    }
-    target.weights[(y as u32 * target.width + x as u32) as usize]
 }
 
 fn sample_mask(
@@ -173,9 +195,8 @@ fn load_digit_templates() -> Vec<GlyphTemplate> {
     DIGIT_TEMPLATE_BYTES
         .iter()
         .map(|(ch, bytes)| {
-            let image = image::load_from_memory(bytes)
-                .expect("bundled page digit template must decode")
-                .to_rgba8();
+            let image = nte_image::decode_png(bytes)
+                .expect("bundled page digit template must decode");
             let (left, top, right, bottom) = template_alpha_bounds(&image)
                 .expect("bundled page digit template must contain alpha mask");
             let width = right - left + 1;

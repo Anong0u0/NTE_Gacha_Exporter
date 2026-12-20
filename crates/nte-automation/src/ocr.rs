@@ -17,7 +17,7 @@ const MIN_UNHINTED_MARGIN: f32 = 0.025;
 const MIN_GLYPH_SCORE: f32 = 0.28;
 const MAX_RANKED_CANDIDATES: usize = 8;
 const THRESHOLDS: [u8; 7] = [125, 135, 145, 155, 165, 175, 185];
-const SEQUENCE_X_OFFSETS: [i32; 3] = [-1, 0, 1];
+const GLYPH_OFFSETS: usize = 9;
 const FINGERPRINT_WIDTH: u32 = 64;
 const FINGERPRINT_HEIGHT: u32 = 32;
 

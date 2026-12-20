@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{ParseWarning, ParsedRow};
+use crate::protocol::{CaptureRows, ParseWarning, ParsedRow};
 
 pub struct CaptureOptions {
     pub pid: u32,
@@ -191,11 +191,11 @@ pub struct CaptureResult {
 }
 
 #[derive(Debug, Clone)]
-pub struct CaptureProgress {
+pub struct CaptureProgress<'a> {
     pub target: CaptureTarget,
     pub counters: CaptureCounters,
-    pub new_rows: Vec<ParsedRow>,
-    pub rows_snapshot: Vec<ParsedRow>,
+    pub new_rows: &'a [ParsedRow],
+    pub rows: CaptureRows<'a>,
     pub row_count: usize,
     pub warning_count: usize,
 }

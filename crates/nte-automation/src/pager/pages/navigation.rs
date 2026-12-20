@@ -127,15 +127,15 @@ impl AutoPager {
             last_observation = Some(observation);
         }
 
-        let (observed_current, observed_total) = last_observation.as_ref().map_or(
-            (None, None),
-            |observation| {
-                (
-                    observation.current.confident_value(),
-                    observation.total.confident_value(),
-                )
-            },
-        );
+        let (observed_current, observed_total) =
+            last_observation
+                .as_ref()
+                .map_or((None, None), |observation| {
+                    (
+                        observation.current.confident_value(),
+                        observation.total.confident_value(),
+                    )
+                });
         self.record_page_transition(PageTransitionDiagnostics {
             pool: pool.to_string(),
             from_page: previous.current,
@@ -231,24 +231,28 @@ impl AutoPager {
         Ok(())
     }
 
-    fn try_template(&mut self, name: &str) -> AutomationResult<TemplateMatch> {
+    fn template_frame(&mut self, name: &str) -> AutomationResult<(MatchFrame, crate::model::Rect)> {
         self.focus_window()?;
-        let search_rect = self.matcher.search_rect(name, self.window.client_size())?;
-        let image = self.capture.capture_rect(search_rect)?;
-        let matched = self.matcher.verify_in_rect(name, &image, search_rect)?;
+        let rect = self.matcher.search_rect(name, self.window.client_size())?;
+        let pixels = self.capture.capture_bgra(rect)?;
+        Ok((MatchFrame::from_bgra(pixels, rect, rect), rect))
+    }
+
+    fn try_template(&mut self, name: &str) -> AutomationResult<TemplateMatch> {
+        let (frame, rect) = self.template_frame(name)?;
+        let matched = self.matcher.verify_in_frame(name, &frame, rect)?;
         self.record_template_match(matched.clone());
         Ok(matched)
     }
 
     fn observe_template(&mut self, name: &str) -> AutomationResult<Option<TemplateMatch>> {
-        self.focus_window()?;
-        let search_rect = self.matcher.search_rect(name, self.window.client_size())?;
-        let image = self.capture.capture_rect(search_rect)?;
-        let matched = self.matcher.observe_in_rect(name, &image, search_rect)?;
-        if let Some(matched) = &matched {
-            self.record_template_match(matched.clone());
+        let (frame, rect) = self.template_frame(name)?;
+        let result = self.matcher.best_in_frame(name, &frame, rect)?;
+        if !result.matched {
+            return Ok(None);
         }
-        Ok(matched)
+        self.record_template_match(result.clone());
+        Ok(Some(result))
     }
 
     fn observe_page(
@@ -258,10 +262,28 @@ impl AutoPager {
     ) -> AutomationResult<PageObservation> {
         self.focus_window()?;
         let image = self.capture.capture_rect(page_rect)?;
-        let (observation, diagnostics) = self
-            .page_reader
-            .observe_page_number(&image, constraint)?;
+        self.read_sample(image, constraint)
+    }
+
+    fn read_sample(
+        &mut self,
+        image: image::RgbaImage,
+        constraint: PageReadConstraint,
+    ) -> AutomationResult<PageObservation> {
+        if let Some(last) = &self.last_sample
+            && last.constraint == constraint
+            && last.image == image
+        {
+            return Ok(last.observation.clone());
+        }
+        let (observation, diagnostics) =
+            self.page_reader.observe_page_number(&image, constraint)?;
         self.diagnostics.ocr = Some(diagnostics);
+        self.last_sample = Some(PageSample {
+            image,
+            constraint,
+            observation: observation.clone(),
+        });
         Ok(observation)
     }
 }

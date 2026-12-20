@@ -98,7 +98,7 @@ fn merge_gate_accepts_completed_and_partial_only() {
 fn capture_import_failure_is_terminal_without_saved_document() {
     let mut status = test_status("partial-import-failure", crate::lifecycle::STATE_PARTIAL, 1.0);
     status.records_count = 155;
-    status.latest_records = vec![json!({ "record_id": "latest" })];
+    status.latest_records = vec![Arc::new(json!({ "record_id": "latest" }))];
     status.counters.decoded_packets = 155;
     status.target = Some(json!({ "interface": "pktmon" }));
     status.auto_page = Some(json!({ "state": "partial" }));
@@ -191,8 +191,8 @@ fn partial_merge_imports_only_safe_pool_records_and_is_idempotent() {
             )
         })
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known_keys);
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&snapshots));
+    let coordinator = AutoPageCoordinator::new(false, known_keys);
+    coordinator.add_progress(&progress_with_rows(&[]), snapshots);
     assert_eq!(
         coordinator.decision(control_context("standard", 5)),
         AutoPageControlDecision::Continue

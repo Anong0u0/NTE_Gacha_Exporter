@@ -8,10 +8,15 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
-image = { workspace = true, default-features = false, features = ["png"] }
+[build-dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+uneval = "0.2.4"
+
+[dependencies]
+image.workspace = true
+nte-image = { path = "../nte-image" }
+serde = { workspace = true, features = ["derive"] }
 thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]

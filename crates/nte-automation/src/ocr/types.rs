@@ -129,16 +129,17 @@ struct GlyphCandidate {
 
 type GlyphScores = Vec<GlyphCandidate>;
 
-trait GlyphClassifier {
-    fn classify_glyph(&self, target: &TargetMask, slot: GlyphSlot) -> GlyphScores;
-    fn score_glyph(&self, target: &TargetMask, slot: GlyphSlot, ch: char) -> f32;
+struct GlyphClassifier<'a> {
+    reader: &'a PageNumberReader,
+    scores: HashMap<GlyphSlot, GlyphScores>,
+    templates: HashMap<u32, Vec<ScaledTemplate>>,
 }
 
 #[derive(Debug, Clone)]
 struct ScaledTemplate {
     width: u32,
     height: u32,
-    points: Vec<(u32, u32)>,
+    masks: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]

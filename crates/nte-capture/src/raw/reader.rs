@@ -65,8 +65,8 @@ pub fn parse_raw_capture(reader: impl BufRead) -> Result<RawReadResult> {
     if !saw_session {
         anyhow::bail!("raw capture has no capture_start records");
     }
-    let mut rows = assembler.rows();
-    warnings.extend(assembler.warnings);
+    let (mut rows, assembly_warnings) = assembler.finish();
+    warnings.extend(assembly_warnings);
     rows.shrink_to_fit();
     Ok(RawReadResult { rows, warnings })
 }

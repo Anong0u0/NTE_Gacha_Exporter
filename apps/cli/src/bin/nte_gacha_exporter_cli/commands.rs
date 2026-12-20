@@ -109,7 +109,7 @@ fn progress_callback(
         if verbose && !progress.new_rows.is_empty() {
             if let Ok(mut guard) = builder.lock() {
                 if let Some(builder) = guard.as_mut() {
-                    for record in builder.build_records(&progress.new_rows) {
+                    for record in builder.build_records(progress.new_rows) {
                         println!("{}", record.value);
                     }
                 }

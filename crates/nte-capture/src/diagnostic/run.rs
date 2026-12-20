@@ -213,7 +213,7 @@ pub fn run_diagnostic_capture(
                         continue;
                     }
                     counters.decoded_packets += 1;
-                    let _ = assembler.add_blocks_with_update(blocks);
+                    assembler.add_blocks(blocks);
                     maybe_emit_progress(
                         &options,
                         &target,
@@ -287,10 +287,10 @@ pub fn run_diagnostic_capture(
         Ok(())
     };
     combine_diagnostic_capture_results(capture_result, raw_finalize, dropped_finalize)?;
-    let assembler_warnings = std::mem::take(&mut assembler.warnings);
+    let (rows, assembler_warnings) = assembler.finish();
     add_warning_summary(&mut summary, &assembler_warnings);
     warnings.extend(assembler_warnings);
-    summary.rows_count = assembler.rows().len() as u64;
+    summary.rows_count = rows.len() as u64;
     summary.warning_count = warnings.len() as u64;
     emit_progress(
         &options,

@@ -84,19 +84,12 @@ fn capture_progress_callback(
     locale: String,
     coordinator: Option<Arc<AutoPageCoordinator>>,
 ) -> Arc<dyn Fn(nte_capture::CaptureProgress) + Send + Sync + 'static> {
-    let progress_state = Arc::new(Mutex::new(LiveProgressState::new(&locale)));
+    let progress_state = Mutex::new(LiveProgressState::new(&locale));
     Arc::new(move |progress: nte_capture::CaptureProgress| {
         let update = progress_state
             .lock()
-            .map(|mut state| state.apply(&progress))
-            .unwrap_or_else(|_| LiveProgressUpdate {
-                records_count: progress.row_count as u64,
-                latest: Vec::new(),
-                automation_snapshot: None,
-            });
-        if let Some(coordinator) = &coordinator {
-            coordinator.add_progress(&progress, update.automation_snapshot.as_deref());
-        }
+            .expect("capture progress lock")
+            .apply(&progress, coordinator.as_deref());
         if let Ok(mut status) = runtime.status.lock() {
             status.state = if status.state == crate::lifecycle::STATE_STOPPING {
                 crate::lifecycle::STATE_STOPPING.to_string()
@@ -104,7 +97,9 @@ fn capture_progress_callback(
                 crate::lifecycle::STATE_RUNNING.to_string()
             };
             status.records_count = update.records_count;
-            status.latest_records = update.latest;
+            if let Some(latest) = update.latest {
+                status.latest_records = latest;
+            }
             status.counters = CaptureCounters::from(progress.counters);
             status.attempts = progress.target.attempts.clone();
             status.target = serde_json::to_value(&progress.target).ok();

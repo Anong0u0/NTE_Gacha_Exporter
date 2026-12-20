@@ -6,6 +6,7 @@ members = [
     "crates/nte-automation",
     "crates/nte-capture",
     "crates/nte-core",
+    "crates/nte-image",
     "crates/nte-store",
     "crates/nte-update",
     "tools/browser-backend",
@@ -50,6 +51,9 @@ webp = "0.3.1"
 windows = "0.61"
 windows-sys = "0.61"
 zip = { version = "0.6", default-features = false }
+
+[profile.release.package.nte-image]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

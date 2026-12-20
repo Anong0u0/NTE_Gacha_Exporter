@@ -25,5 +25,5 @@ pub use net::{
     CaptureDoctorReport, PppoeDetection, PppoeDetectionSource, candidate_ports, capture_doctor,
     detect_pppoe, find_process_pid, find_process_pids, is_admin,
 };
-pub use protocol::{ParseWarning, ParsedRow, RecordType, SourceRef};
+pub use protocol::{CaptureRows, ParseWarning, ParsedRow, RecordType, SourceRef};
 pub use raw::{parse_raw_capture, read_raw_capture};

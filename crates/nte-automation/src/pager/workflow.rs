@@ -1,8 +1,9 @@
 impl AutoPager {
     fn new(options: AutoPageOptions) -> AutomationResult<Self> {
         window::require_windows()?;
-        let profile = load_profile()?;
-        let window = window::resolve_game_window(options.pid, &profile.window.class_name)?;
+        let profile = AutomationProfile::default();
+        let window = window::resolve_game_window(options.pid, profile.window.class_name)?;
+        let profile_base_size = profile.base_client_size;
         let scaled_profile = profile.scaled(window.client_size())?;
         let pager = Self {
             tooltip: AutomationTooltip::new(options.tooltip),
@@ -10,8 +11,11 @@ impl AutoPager {
             window: window.clone(),
             capture: WindowCaptureClient::new(window.hwnd),
             page_reader: PageNumberReader::default(),
-            matcher: ImageTemplateMatcher::new(scaled_profile.clone()),
-            profile: scaled_profile,
+            last_sample: None,
+            matcher: ImageTemplateMatcher::new(scaled_profile.templates),
+            points: scaled_profile.points,
+            rects: scaled_profile.rects,
+            workflow: scaled_profile.workflow,
             started_at: Instant::now(),
             completed_pools: Vec::new(),
             skipped_pools: Vec::new(),
@@ -24,7 +28,7 @@ impl AutoPager {
                     class_name: window.class_name.clone(),
                     title: window.title.clone(),
                     client_size: window.client_size(),
-                    profile_base_size: profile.base_client_size,
+                    profile_base_size,
                 }),
                 ..AutoPageDiagnostics::default()
             },
@@ -44,7 +48,7 @@ impl AutoPager {
     fn run(&mut self) -> AutomationResult<AutoPageResult> {
         self.status(StatusEvent::new("auto page started", "started").step("started"));
         self.focus_window()?;
-        for step in self.profile.workflow.clone() {
+        for step in std::mem::take(&mut self.workflow) {
             if self.should_stop() {
                 return Err(AutomationError::message("auto page stopped"));
             }
@@ -102,13 +106,13 @@ impl AutoPager {
 
     fn run_step(&mut self, step: &WorkflowStep) -> AutomationResult<Option<PoolPageRun>> {
         if !step.status.is_empty() {
-            self.status(StatusEvent::new(&step.status, "step").step(&step.status));
+            self.status(StatusEvent::new(step.status, "step").step(step.status));
         }
-        match step.action.as_str() {
+        match step.action {
             "verifyTemplate" => {
                 self.verify_template(
-                    required(step.template.as_deref(), "template")?,
-                    &step.status,
+                    required(step.template, "template")?,
+                    step.status,
                 )?;
                 if let Some(settle) = step.settle {
                     thread::sleep(Duration::from_secs_f64(settle));
@@ -116,7 +120,7 @@ impl AutoPager {
                 Ok(None)
             }
             "click" => {
-                let point = self.point(required(step.point.as_deref(), "point")?)?;
+                let point = self.point(required(step.point, "point")?)?;
                 self.click(point, Duration::ZERO, step.settle)?;
                 Ok(None)
             }
@@ -194,11 +198,11 @@ impl AutoPager {
     }
 
     fn click_template(&mut self, step: &WorkflowStep) -> AutomationResult<()> {
-        self.click_template_transition(step, step.target_template.as_deref())
+        self.click_template_transition(step, step.target_template)
     }
 
     fn click_until_template(&mut self, step: &WorkflowStep) -> AutomationResult<()> {
-        let template = required(step.template.as_deref(), "template")?;
+        let template = required(step.template, "template")?;
         if step.point_sequence.is_empty() {
             return Err(AutomationError::message(
                 "workflow step missing pointSequence",
@@ -228,7 +232,7 @@ impl AutoPager {
                     Ok(matched) => {
                         self.status(
                             StatusEvent::new("template verified", "template")
-                                .step(&step.status)
+                                .step(step.status)
                                 .technical_detail(&format!(
                                 "{template} edge={:.3} gray={:.3} at={},{} wait={:.2}s clicks={clicks}",
                                 matched.edge_score,
@@ -258,7 +262,7 @@ impl AutoPager {
     }
 
     fn click_template_until_template(&mut self, step: &WorkflowStep) -> AutomationResult<()> {
-        let target_template = required(step.target_template.as_deref(), "targetTemplate")?;
+        let target_template = required(step.target_template, "targetTemplate")?;
         self.click_template_transition(step, Some(target_template))
     }
 
@@ -267,7 +271,7 @@ impl AutoPager {
         step: &WorkflowStep,
         target_template: Option<&str>,
     ) -> AutomationResult<()> {
-        let source_template = required(step.template.as_deref(), "template")?;
+        let source_template = required(step.template, "template")?;
         let first_click_settle = step.first_click_settle.unwrap_or(0.0);
         let post_click_settle = step.settle.unwrap_or(0.1);
         let mut deadline = Instant::now() + self.template_verify_wait();
@@ -356,7 +360,7 @@ impl AutoPager {
                         });
                     self.status(
                         StatusEvent::new("template transition verified", "template")
-                            .step(&step.status)
+                            .step(step.status)
                             .technical_detail(&detail),
                     );
                     return Ok(());

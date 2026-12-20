@@ -1,35 +1,23 @@
 use image::RgbaImage;
 
-#[cfg(windows)]
-use crate::error::AutomationError;
 use crate::error::AutomationResult;
-#[cfg(windows)]
-use crate::model::Point;
 use crate::model::{Rect, Size};
 use crate::window;
 
 #[cfg(windows)]
-#[derive(Debug, Clone)]
-pub struct WindowCaptureClient {
-    hwnd: usize,
-}
+pub use windows::WindowCaptureClient;
 
 #[cfg(not(windows))]
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct WindowCaptureClient;
 
 impl WindowCaptureClient {
-    #[cfg(windows)]
-    pub fn new(hwnd: usize) -> Self {
-        Self { hwnd }
-    }
-
     #[cfg(not(windows))]
     pub fn new(_hwnd: usize) -> Self {
         Self
     }
 
-    pub fn capture_client(&self, size: Size) -> AutomationResult<RgbaImage> {
+    pub fn capture_client(&mut self, size: Size) -> AutomationResult<RgbaImage> {
         self.capture_rect(Rect {
             x: 0,
             y: 0,
@@ -38,101 +26,175 @@ impl WindowCaptureClient {
         })
     }
 
+    pub fn capture_rect(&mut self, rect: Rect) -> AutomationResult<RgbaImage> {
+        let rgba = self
+            .capture_bgra(rect)?
+            .iter()
+            .map(|&[b, g, r, _]| [r, g, b, 255])
+            .collect::<Vec<_>>();
+        Ok(RgbaImage::from_raw(rect.width, rect.height, rgba.into_flattened()).unwrap())
+    }
+
     #[cfg(not(windows))]
-    pub fn capture_rect(&self, _rect: Rect) -> AutomationResult<RgbaImage> {
+    pub(crate) fn capture_bgra(&mut self, _rect: Rect) -> AutomationResult<&[[u8; 4]]> {
         let _ = self;
         window::require_windows()?;
         unreachable!()
     }
+}
 
-    #[cfg(windows)]
-    pub fn capture_rect(&self, rect: Rect) -> AutomationResult<RgbaImage> {
-        use std::mem;
-        use std::ptr::null_mut;
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use crate::error::AutomationError;
+    use crate::model::Point;
 
-        use windows_sys::Win32::Graphics::Gdi::{
-            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap,
-            CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HGDIOBJ,
-            ReleaseDC, SRCCOPY, SelectObject,
-        };
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetDC, HBITMAP, HDC, HGDIOBJ, ReleaseDC,
+        SRCCOPY, SelectObject,
+    };
 
-        if rect.width == 0 || rect.height == 0 {
-            return Err(AutomationError::message("capture rect must be positive"));
+    #[derive(Debug)]
+    pub struct WindowCaptureClient {
+        hwnd: usize,
+        buffer: Option<CaptureBuffer>,
+    }
+
+    impl WindowCaptureClient {
+        pub fn new(hwnd: usize) -> Self {
+            Self { hwnd, buffer: None }
         }
-        let top_left = window::client_to_screen(
-            self.hwnd,
-            Point {
-                x: rect.x,
-                y: rect.y,
-            },
-        )?;
-        let width = rect.width as i32;
-        let height = rect.height as i32;
-        unsafe {
-            let screen_dc = GetDC(null_mut());
-            if screen_dc.is_null() {
+
+        pub(crate) fn capture_bgra(&mut self, rect: Rect) -> AutomationResult<&[[u8; 4]]> {
+            let origin = window::client_to_screen(
+                self.hwnd,
+                Point {
+                    x: rect.x,
+                    y: rect.y,
+                },
+            )?;
+            let screen = unsafe { GetDC(null_mut()) };
+            if screen.is_null() {
                 return Err(AutomationError::message("GetDC failed"));
             }
-            let mem_dc = CreateCompatibleDC(screen_dc);
-            if mem_dc.is_null() {
-                ReleaseDC(null_mut(), screen_dc);
-                return Err(AutomationError::message("CreateCompatibleDC failed"));
+            let result = self.capture(screen, origin, rect.size());
+            unsafe { ReleaseDC(null_mut(), screen) };
+            result
+        }
+
+        fn capture(
+            &mut self,
+            screen: HDC,
+            origin: Point,
+            size: Size,
+        ) -> AutomationResult<&[[u8; 4]]> {
+            if self.buffer.as_ref().is_none_or(|buf| buf.size != size) {
+                self.buffer = Some(CaptureBuffer::new(screen, size)?);
             }
-            let bitmap = CreateCompatibleBitmap(screen_dc, width, height);
-            if bitmap.is_null() {
-                DeleteDC(mem_dc);
-                ReleaseDC(null_mut(), screen_dc);
-                return Err(AutomationError::message("CreateCompatibleBitmap failed"));
+            self.buffer.as_mut().unwrap().read(screen, origin)
+        }
+    }
+
+    #[derive(Debug)]
+    struct CaptureBuffer {
+        size: Size,
+        dc: HDC,
+        bitmap: HBITMAP,
+        previous: HGDIOBJ,
+        pixels: *const [u8; 4],
+    }
+
+    impl CaptureBuffer {
+        fn new(screen: HDC, size: Size) -> AutomationResult<Self> {
+            let Some(bytes) = size
+                .width
+                .checked_mul(size.height)
+                .and_then(|pixels| pixels.checked_mul(4))
+                .filter(|&n| n > 0 && isize::try_from(n).is_ok())
+            else {
+                return Err(AutomationError::message("invalid capture size"));
+            };
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: size.width as i32,
+                    biHeight: -(size.height as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB,
+                    biSizeImage: bytes,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            unsafe {
+                let dc = CreateCompatibleDC(screen);
+                if dc.is_null() {
+                    return Err(AutomationError::message("CreateCompatibleDC failed"));
+                }
+                let mut pixels = null_mut();
+                let bitmap =
+                    CreateDIBSection(screen, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
+                if bitmap.is_null() {
+                    DeleteDC(dc);
+                    return Err(AutomationError::message("CreateDIBSection failed"));
+                }
+                let previous = SelectObject(dc, bitmap);
+                if previous.is_null() {
+                    DeleteObject(bitmap);
+                    DeleteDC(dc);
+                    return Err(AutomationError::message("SelectObject failed"));
+                }
+                Ok(Self {
+                    size,
+                    dc,
+                    bitmap,
+                    previous,
+                    pixels: pixels.cast(),
+                })
             }
-            let old = SelectObject(mem_dc, bitmap as HGDIOBJ);
-            let result = (|| {
+        }
+
+        fn read(&mut self, screen: HDC, origin: Point) -> AutomationResult<&[[u8; 4]]> {
+            let Size { width, height } = self.size;
+            unsafe {
                 if BitBlt(
-                    mem_dc, 0, 0, width, height, screen_dc, top_left.x, top_left.y, SRCCOPY,
+                    self.dc,
+                    0,
+                    0,
+                    width as i32,
+                    height as i32,
+                    screen,
+                    origin.x,
+                    origin.y,
+                    SRCCOPY,
                 ) == 0
                 {
                     return Err(AutomationError::message("BitBlt failed"));
                 }
-                let mut info = BITMAPINFO {
-                    bmiHeader: BITMAPINFOHEADER {
-                        biSize: mem::size_of::<BITMAPINFOHEADER>() as u32,
-                        biWidth: width,
-                        biHeight: -height,
-                        biPlanes: 1,
-                        biBitCount: 32,
-                        biCompression: BI_RGB,
-                        biSizeImage: 0,
-                        biXPelsPerMeter: 0,
-                        biYPelsPerMeter: 0,
-                        biClrUsed: 0,
-                        biClrImportant: 0,
-                    },
-                    bmiColors: [Default::default()],
-                };
-                let mut bgra = vec![0_u8; rect.width as usize * rect.height as usize * 4];
-                let lines = GetDIBits(
-                    mem_dc,
-                    bitmap,
-                    0,
-                    rect.height,
-                    bgra.as_mut_ptr().cast(),
-                    &mut info,
-                    DIB_RGB_COLORS,
-                );
-                if lines == 0 {
-                    return Err(AutomationError::message("GetDIBits failed"));
+                if GdiFlush() == 0 {
+                    return Err(AutomationError::message("GdiFlush failed"));
                 }
-                for pixel in bgra.chunks_exact_mut(4) {
-                    pixel.swap(0, 2);
-                    pixel[3] = 255;
-                }
-                RgbaImage::from_raw(rect.width, rect.height, bgra)
-                    .ok_or_else(|| AutomationError::message("invalid capture buffer"))
-            })();
-            SelectObject(mem_dc, old);
-            DeleteObject(bitmap as HGDIOBJ);
-            DeleteDC(mem_dc);
-            ReleaseDC(null_mut(), screen_dc);
-            result
+                // The top-down 32-bit DIB has no row padding. Flushing completes GDI
+                // writes. The exclusive borrow prevents recapture or dropping the DIB
+                // until the caller has finished reading its pixels.
+                Ok(std::slice::from_raw_parts(
+                    self.pixels,
+                    (width * height) as usize,
+                ))
+            }
+        }
+    }
+
+    impl Drop for CaptureBuffer {
+        fn drop(&mut self) {
+            unsafe {
+                SelectObject(self.dc, self.previous);
+                DeleteObject(self.bitmap);
+                DeleteDC(self.dc);
+            }
         }
     }
 }

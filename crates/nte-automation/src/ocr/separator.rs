@@ -1,5 +1,5 @@
-impl PageNumberReader {
-    fn slash_candidates(&self, targets: &[TargetMask]) -> Vec<SlashCandidate> {
+impl GlyphClassifier<'_> {
+    fn slash_candidates(&mut self, targets: &[TargetMask]) -> Vec<SlashCandidate> {
         let mut candidates = Vec::new();
         for (target_index, target) in targets.iter().enumerate() {
             let mut slots = HashSet::new();
@@ -19,7 +19,7 @@ impl PageNumberReader {
                 }
                 // A digit may resemble '/', but must not become the separator
                 // when another glyph explains the same pixels better.
-                let Some(best) = self.classify_glyph(target, slot).into_iter().next() else {
+                let Some(best) = self.classify_glyph(target, slot).first() else {
                     continue;
                 };
                 if best.ch != '/' {

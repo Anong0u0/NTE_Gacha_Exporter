@@ -1,9 +1,9 @@
 use crate::live::{CaptureCounters, CaptureOptions, CaptureProgress, CaptureTarget};
-use crate::protocol::ParsedRow;
+use crate::protocol::{CaptureRows, ParsedRow};
 
 pub(super) struct ProgressPayload<'a> {
     pub new_rows: &'a [ParsedRow],
-    pub rows_snapshot: &'a [ParsedRow],
+    pub rows: CaptureRows<'a>,
     pub row_count: usize,
     pub warning_count: usize,
 }
@@ -20,8 +20,8 @@ pub(super) fn emit_progress(
     callback(CaptureProgress {
         target: target.clone(),
         counters: counters.clone(),
-        new_rows: payload.new_rows.to_vec(),
-        rows_snapshot: payload.rows_snapshot.to_vec(),
+        new_rows: payload.new_rows,
+        rows: payload.rows,
         row_count: payload.row_count,
         warning_count: payload.warning_count,
     });

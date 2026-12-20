@@ -30,7 +30,7 @@ nte-core = { path = "../../../crates/nte-core" }
 nte-store = { path = "../../../crates/nte-store" }
 nte-update = { path = "../../../crates/nte-update" }
 anyhow.workspace = true
-serde = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive", "rc"] }
 serde_json.workspace = true
 semver.workspace = true
 sha2.workspace = true

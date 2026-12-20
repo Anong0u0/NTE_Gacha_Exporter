@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -15,7 +15,7 @@ use nte_automation::{
     run_auto_page,
 };
 use nte_capture::{
-    CaptureAttemptSummary, CaptureBackend, CaptureOptions, CaptureRecordBuilder, CaptureStrategy,
+    CaptureAttemptSummary, CaptureBackend, CaptureOptions, CaptureRecordBuilder, CaptureRows, CaptureStrategy,
     CaptureStrategyKind, CaptureStrategyReason, CaptureTarget, build_capture_document,
     candidate_ports, capture_live, detect_pppoe, find_process_pid,
 };
@@ -126,12 +126,19 @@ struct CaptureCounters {
 struct CapturePageKey {
     stream_key: String,
     generation_index: u32,
-    material_key: String,
+    material_key: PageSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum PageSource {
+    Segment(u32),
+    Page(u32),
+    Packet(u64, String),
 }
 
 #[derive(Debug, Default)]
 struct CapturePageTracker {
-    pages_by_pool: BTreeMap<String, BTreeSet<CapturePageKey>>,
+    pages_by_pool: BTreeMap<&'static str, BTreeSet<CapturePageKey>>,
     last_decoded_at: Option<f64>,
 }
 
@@ -146,11 +153,11 @@ struct CaptureRecordSnapshot {
 
 impl CapturePageTracker {
     fn add_progress(&mut self, progress: &nte_capture::CaptureProgress) {
-        if !progress.rows_snapshot.is_empty() || progress.row_count == 0 {
-            self.replace_rows(&progress.rows_snapshot);
-            return;
+        match progress.rows {
+            CaptureRows::Unchanged => {}
+            CaptureRows::Append(rows) => self.add_rows(rows),
+            CaptureRows::Replace(rows) => self.replace_rows(rows),
         }
-        self.add_rows(&progress.new_rows);
     }
 
     fn replace_rows(&mut self, rows: &[nte_capture::ParsedRow]) {
@@ -185,7 +192,7 @@ impl CapturePageTracker {
     fn counts(&self) -> BTreeMap<String, usize> {
         self.pages_by_pool
             .iter()
-            .map(|(pool, pages)| (pool.clone(), pages.len()))
+            .map(|(pool, pages)| (pool.to_string(), pages.len()))
             .collect()
     }
 }
@@ -194,24 +201,24 @@ struct AutoPageCoordinator {
     state: Mutex<AutoPageCoordinatorState>,
     changed: Condvar,
     full_update: bool,
-    known_counts: BTreeMap<String, u64>,
+    known: HashMap<String, KnownRecord>,
     max_window_pages: u32,
 }
 
 #[derive(Debug, Default)]
 struct AutoPageCoordinatorState {
     page_tracker: CapturePageTracker,
-    duplicate_counts_by_pool: BTreeMap<String, usize>,
+    duplicates: HashMap<String, PoolDuplicates>,
     skipped_pools: BTreeSet<String>,
 }
 
 impl AutoPageCoordinator {
-    fn new(full_update: bool, known_record_keys: &[String]) -> Self {
+    fn new(full_update: bool, known_record_keys: Vec<String>) -> Self {
         Self {
             state: Mutex::new(AutoPageCoordinatorState::default()),
             changed: Condvar::new(),
             full_update,
-            known_counts: record_key_counts(known_record_keys),
+            known: index_known_records(known_record_keys),
             max_window_pages: AUTO_PAGE_CAPTURE_WINDOW_PAGES,
         }
     }
@@ -219,13 +226,30 @@ impl AutoPageCoordinator {
     fn add_progress(
         &self,
         progress: &nte_capture::CaptureProgress,
-        records_snapshot: Option<&[CaptureRecordSnapshot]>,
+        records: impl IntoIterator<Item = CaptureRecordSnapshot>,
     ) {
         if let Ok(mut state) = self.state.lock() {
             state.page_tracker.add_progress(progress);
-            if let Some(records) = records_snapshot {
-                state.duplicate_counts_by_pool =
-                    safe_duplicate_counts_by_pool(records, &self.known_counts);
+            if matches!(progress.rows, CaptureRows::Replace(_)) {
+                state.duplicates.clear();
+            }
+            if !self.full_update && !self.known.is_empty() {
+                for record in records {
+                    let pool = state.duplicates.entry(record.pool).or_default();
+                    let (Some(stream), Some(generation), Some(segment)) = (
+                        record.stream_key,
+                        record.generation_index,
+                        record.segment_index,
+                    ) else {
+                        pool.missing_source = true;
+                        continue;
+                    };
+                    let known = self.known.get(&record.record_key).copied();
+                    pool.streams
+                        .entry(stream)
+                        .or_default()
+                        .push(generation, segment, known);
+                }
             }
             self.changed.notify_all();
         }
@@ -252,9 +276,9 @@ impl AutoPageCoordinator {
     ) -> AutoPageControlDecision {
         if !context.pool_complete {
             let duplicate_records = state
-                .duplicate_counts_by_pool
+                .duplicates
                 .get(&context.pool)
-                .copied()
+                .map(PoolDuplicates::consecutive_known)
                 .unwrap_or_default();
             if !self.full_update
                 && duplicate_records >= AUTO_PAGE_INCREMENTAL_DUPLICATE_RECORD_THRESHOLD
@@ -295,7 +319,7 @@ impl AutoPageCoordinator {
     }
 }
 
-fn capture_page_key(row: &nte_capture::ParsedRow) -> Option<(String, CapturePageKey)> {
+fn capture_page_key(row: &nte_capture::ParsedRow) -> Option<(&'static str, CapturePageKey)> {
     let pool = capture_pool(row.record_type.as_str(), row.pool_id.as_deref())?;
     let stream_key = row.source.stream_key.clone().unwrap_or_else(|| {
         format!(
@@ -305,14 +329,14 @@ fn capture_page_key(row: &nte_capture::ParsedRow) -> Option<(String, CapturePage
         )
     });
     let material_key = if let Some(index) = row.source.segment_index {
-        format!("segment:{index}")
+        PageSource::Segment(index)
     } else if let Some(index) = row.source.page_index {
-        format!("page:{index}")
+        PageSource::Page(index)
     } else {
-        format!("packet:{}:{}", row.source.packet_index, row.source.view)
+        PageSource::Packet(row.source.packet_index, row.source.view.clone())
     };
     Some((
-        pool.to_string(),
+        pool,
         CapturePageKey {
             stream_key,
             generation_index: row.source.generation_index.unwrap_or_default(),
@@ -321,105 +345,89 @@ fn capture_page_key(row: &nte_capture::ParsedRow) -> Option<(String, CapturePage
     ))
 }
 
-fn safe_duplicate_counts_by_pool(
-    records: &[CaptureRecordSnapshot],
-    known_counts: &BTreeMap<String, u64>,
-) -> BTreeMap<String, usize> {
-    let mut unsafe_pools = BTreeSet::<String>::new();
-    let mut records_by_stream = BTreeMap::<
-        (String, String),
-        Vec<(&CaptureRecordSnapshot, u32, u32)>,
-    >::new();
-    for record in records {
-        let (Some(stream_key), Some(generation_index), Some(segment_index)) = (
-            record.stream_key.as_ref(),
-            record.generation_index,
-            record.segment_index,
-        ) else {
-            unsafe_pools.insert(record.pool.clone());
-            continue;
-        };
-        records_by_stream
-            .entry((record.pool.clone(), stream_key.clone()))
-            .or_default()
-            .push((record, generation_index, segment_index));
-    }
+#[derive(Debug, Clone, Copy)]
+struct KnownRecord {
+    index: usize,
+    count: usize,
+}
 
-    let mut duplicate_counts_by_pool = BTreeMap::<String, usize>::new();
-    for ((pool, _), stream_records) in records_by_stream {
-        if unsafe_pools.contains(&pool) {
-            continue;
+fn index_known_records(keys: Vec<String>) -> HashMap<String, KnownRecord> {
+    let mut known = HashMap::with_capacity(keys.len());
+    for (index, key) in keys.into_iter().enumerate() {
+        known
+            .entry(key)
+            .or_insert(KnownRecord { index, count: 0 })
+            .count += 1;
+    }
+    known
+}
+
+#[derive(Debug, Default)]
+struct PoolDuplicates {
+    missing_source: bool,
+    streams: HashMap<String, DuplicateStream>,
+}
+
+impl PoolDuplicates {
+    fn consecutive_known(&self) -> usize {
+        if self.missing_source {
+            return 0;
         }
-        let Some(latest_generation) = stream_records
-            .iter()
-            .map(|(_, generation_index, _)| *generation_index)
+        self.streams
+            .values()
+            .map(DuplicateStream::consecutive_known)
             .max()
-        else {
-            continue;
-        };
-        let segments = stream_records
-            .iter()
-            .filter(|(_, generation_index, _)| *generation_index == latest_generation)
-            .map(|(_, _, segment_index)| *segment_index)
-            .collect::<BTreeSet<_>>();
-        if !segments.contains(&0) {
-            continue;
-        }
-
-        let mut frontier = 0_u32;
-        while let Some(next) = frontier
-            .checked_add(1)
-            .filter(|next| segments.contains(next))
-        {
-            frontier = next;
-        }
-
-        let safe_records = stream_records
-            .into_iter()
-            .filter_map(|(record, generation_index, segment_index)| {
-                (generation_index == latest_generation && segment_index <= frontier)
-                    .then_some(record)
-            })
-            .collect::<Vec<_>>();
-        let duplicate_count = consecutive_known_record_count(&safe_records, known_counts);
-        duplicate_counts_by_pool
-            .entry(pool)
-            .and_modify(|count| *count = (*count).max(duplicate_count))
-            .or_insert(duplicate_count);
+            .unwrap_or_default()
     }
-    for pool in unsafe_pools {
-        duplicate_counts_by_pool.insert(pool, 0);
-    }
-    duplicate_counts_by_pool
 }
 
-fn consecutive_known_record_count(
-    records: &[&CaptureRecordSnapshot],
-    known_counts: &BTreeMap<String, u64>,
-) -> usize {
-    let mut remaining = known_counts.clone();
-    records
-        .iter()
-        .rev()
-        .take_while(|record| {
-            let Some(count) = remaining.get_mut(record.record_key.as_str()) else {
-                return false;
+#[derive(Debug, Default)]
+struct DuplicateStream {
+    generation: u32,
+    next_segment: u64,
+    pending: BTreeSet<u64>,
+    records: Vec<(u32, Option<KnownRecord>)>,
+}
+
+impl DuplicateStream {
+    fn push(&mut self, generation: u32, segment: u32, known: Option<KnownRecord>) {
+        if generation < self.generation {
+            return;
+        }
+        if generation > self.generation {
+            *self = Self {
+                generation,
+                ..Self::default()
             };
-            if *count == 0 {
-                return false;
+        }
+        self.records.push((segment, known));
+        let segment = u64::from(segment);
+        if segment == self.next_segment {
+            self.next_segment += 1;
+            while self.pending.remove(&self.next_segment) {
+                self.next_segment += 1;
             }
-            *count -= 1;
-            true
-        })
-        .count()
-}
-
-fn record_key_counts(keys: &[String]) -> BTreeMap<String, u64> {
-    let mut counts = BTreeMap::new();
-    for key in keys {
-        *counts.entry(key.clone()).or_default() += 1;
+        } else if segment > self.next_segment {
+            self.pending.insert(segment);
+        }
     }
-    counts
+
+    // A gap can hide new pulls. Count only the suffix of the contiguous prefix,
+    // preserving arrival order and the number of copies in the profile.
+    fn consecutive_known(&self) -> usize {
+        let mut used = HashMap::<usize, usize>::new();
+        self.records
+            .iter()
+            .rev()
+            .filter(|(segment, _)| u64::from(*segment) < self.next_segment)
+            .take_while(|(_, known)| {
+                let Some(record) = known else { return false };
+                let count = used.entry(record.index).or_default();
+                *count += 1;
+                *count <= record.count
+            })
+            .count()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -430,7 +438,7 @@ pub(crate) struct CaptureStatus {
     locale: String,
     mode: String,
     records_count: u64,
-    latest_records: Vec<Value>,
+    latest_records: Vec<Arc<Value>>,
     counters: CaptureCounters,
     #[serde(default)]
     attempts: Vec<CaptureAttemptSummary>,

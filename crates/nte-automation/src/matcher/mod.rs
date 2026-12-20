@@ -1,28 +1,33 @@
 mod edge;
+mod frame;
 mod ncc;
 mod scale;
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use image::RgbaImage;
 
 use crate::error::{AutomationError, AutomationResult};
 use crate::model::{Point, Rect, Size, TemplateMatch};
-use crate::profile::{AutomationProfile, TemplateSpec, template_bytes};
+use crate::profile::{TemplateSpec, template_bytes};
 
 use self::edge::gradient_magnitude;
-use self::ncc::{IntegralPlane, Plane, PreparedPlane, normalized_cross_correlation_prepared};
+pub(crate) use self::frame::MatchFrame;
+use self::ncc::{
+    IntegralPlane, Plane, PreparedPlane, SearchGrid, normalized_cross_correlation_prepared,
+};
 use self::scale::{CANDIDATE_SCALES, resize_template, scaled_size};
 
 #[derive(Debug, Clone)]
 pub struct ImageTemplateMatcher {
-    profile: AutomationProfile,
-    templates: BTreeMap<String, PreparedTemplate>,
+    templates: BTreeMap<&'static str, PreparedTemplate>,
 }
 
 #[derive(Debug, Clone)]
 struct PreparedTemplate {
-    scales: Vec<PreparedTemplateScale>,
+    spec: TemplateSpec,
+    scales: OnceLock<Option<Vec<PreparedTemplateScale>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -34,17 +39,21 @@ struct PreparedTemplateScale {
 }
 
 impl ImageTemplateMatcher {
-    pub fn new(profile: AutomationProfile) -> Self {
-        let templates = profile
-            .templates
-            .iter()
-            .filter_map(|(name, spec)| {
-                prepare_template(spec)
-                    .ok()
-                    .map(|template| (name.clone(), template))
+    pub fn new(specs: BTreeMap<&'static str, TemplateSpec>) -> Self {
+        let templates = specs
+            .into_iter()
+            .map(|(name, spec)| {
+                let scales = OnceLock::new();
+                (name, PreparedTemplate { spec, scales })
             })
-            .collect::<BTreeMap<_, _>>();
-        Self { profile, templates }
+            .collect();
+        Self { templates }
+    }
+
+    fn template(&self, name: &str) -> AutomationResult<&PreparedTemplate> {
+        self.templates
+            .get(name)
+            .ok_or_else(|| AutomationError::message(format!("unknown template: {name}")))
     }
 
     pub fn verify(&self, name: &str, screen_image: &RgbaImage) -> AutomationResult<TemplateMatch> {
@@ -56,11 +65,7 @@ impl ImageTemplateMatcher {
     }
 
     pub fn search_rect(&self, name: &str, screen_size: Size) -> AutomationResult<Rect> {
-        let spec = self
-            .profile
-            .templates
-            .get(name)
-            .ok_or_else(|| AutomationError::message(format!("unknown template: {name}")))?;
+        let spec = &self.template(name)?.spec;
         Ok(spec.rect.expand(spec.search_padding).clamp(screen_size))
     }
 
@@ -70,7 +75,32 @@ impl ImageTemplateMatcher {
         screen_image: &RgbaImage,
         screen_rect: Rect,
     ) -> AutomationResult<TemplateMatch> {
-        self.match_template_in_rect(name, screen_image, screen_rect)
+        self.best_in_rect(name, screen_image, screen_rect)
+            .and_then(require_match)
+    }
+
+    pub(crate) fn verify_in_frame(
+        &self,
+        name: &str,
+        frame: &MatchFrame,
+        search: Rect,
+    ) -> AutomationResult<TemplateMatch> {
+        self.best_in_frame(name, frame, search)
+            .and_then(require_match)
+    }
+
+    pub(crate) fn best_in_frame(
+        &self,
+        name: &str,
+        frame: &MatchFrame,
+        search: Rect,
+    ) -> AutomationResult<TemplateMatch> {
+        let local = Rect {
+            x: search.x - frame.origin.x,
+            y: search.y - frame.origin.y,
+            ..search
+        };
+        self.best_match(name, frame, local, search)
     }
 
     pub fn find_in_rect(
@@ -79,30 +109,17 @@ impl ImageTemplateMatcher {
         screen_image: &RgbaImage,
         screen_rect: Rect,
     ) -> AutomationResult<TemplateMatch> {
-        self.match_template_in_rect(name, screen_image, screen_rect)
+        self.best_in_rect(name, screen_image, screen_rect)
+            .and_then(require_match)
     }
+
     pub fn observe_in_rect(
         &self,
         name: &str,
         screen_image: &RgbaImage,
         screen_rect: Rect,
     ) -> AutomationResult<Option<TemplateMatch>> {
-        let local_search_rect = Rect {
-            x: 0,
-            y: 0,
-            width: screen_image.width(),
-            height: screen_image.height(),
-        };
-        let matched = self.best_match_template_with_search(
-            name,
-            screen_image,
-            Point {
-                x: screen_rect.x,
-                y: screen_rect.y,
-            },
-            local_search_rect,
-            screen_rect,
-        )?;
+        let matched = self.best_in_rect(name, screen_image, screen_rect)?;
         Ok(matched.matched.then_some(matched))
     }
 
@@ -115,108 +132,55 @@ impl ImageTemplateMatcher {
             width: screen_image.width(),
             height: screen_image.height(),
         };
-        let search_rect = self.search_rect(name, screen_size)?;
-        self.match_template_with_search(
-            name,
-            screen_image,
-            Point { x: 0, y: 0 },
-            search_rect,
-            search_rect,
-        )
+        let search = self.search_rect(name, screen_size)?;
+        self.verify_in_frame(name, &MatchFrame::new(screen_image, search), search)
     }
 
-    fn match_template_in_rect(
+    fn best_in_rect(
         &self,
         name: &str,
         screen_image: &RgbaImage,
         screen_rect: Rect,
     ) -> AutomationResult<TemplateMatch> {
-        let local_search_rect = Rect {
+        let local = Rect {
             x: 0,
             y: 0,
             width: screen_image.width(),
             height: screen_image.height(),
         };
-        self.match_template_with_search(
+        self.best_match(
             name,
-            screen_image,
-            Point {
-                x: screen_rect.x,
-                y: screen_rect.y,
-            },
-            local_search_rect,
+            &MatchFrame::new(screen_image, local),
+            local,
             screen_rect,
         )
     }
 
-    fn match_template_with_search(
+    fn best_match(
         &self,
         name: &str,
-        screen_image: &RgbaImage,
-        screen_origin: Point,
+        frame: &MatchFrame,
         search_rect: Rect,
         searched_rect: Rect,
     ) -> AutomationResult<TemplateMatch> {
-        let match_result = self.best_match_template_with_search(
-            name,
-            screen_image,
-            screen_origin,
-            search_rect,
-            searched_rect,
-        )?;
-        if match_result.matched {
-            Ok(match_result)
-        } else {
-            Err(AutomationError::message(format!(
-                "screen template not found: {name} edge={:.3} gray={:.3} at={},{} scale={:.2}",
-                match_result.edge_score,
-                match_result.gray_score,
-                match_result.point.x,
-                match_result.point.y,
-                match_result.scale
-            )))
-        }
-    }
-
-    fn best_match_template_with_search(
-        &self,
-        name: &str,
-        screen_image: &RgbaImage,
-        screen_origin: Point,
-        search_rect: Rect,
-        searched_rect: Rect,
-    ) -> AutomationResult<TemplateMatch> {
-        let spec = self
-            .profile
-            .templates
-            .get(name)
-            .ok_or_else(|| AutomationError::message(format!("unknown template: {name}")))?;
-        let prepared = self
-            .templates
-            .get(name)
+        let prepared = self.template(name)?;
+        let spec = &prepared.spec;
+        let scales = prepared
+            .scales
+            .get_or_init(|| prepare_scales(spec).ok())
+            .as_deref()
             .ok_or_else(|| AutomationError::message(format!("template not prepared: {name}")))?;
-        let screen_gray = Plane::from_rgba(screen_image);
-        let screen_edge = gradient_magnitude(&screen_gray);
-        let screen_gray_integral = IntegralPlane::new(&screen_gray);
-        let screen_edge_integral = IntegralPlane::new(&screen_edge);
 
         let mut best: Option<TemplateMatch> = None;
-        for scale in &prepared.scales {
+        for scale in scales {
             if scale.size.width > search_rect.width || scale.size.height > search_rect.height {
                 continue;
             }
-            let (local_point, edge_score, gray_score, candidate_count) = best_position(
-                &screen_edge,
-                &screen_edge_integral,
-                &scale.edge,
-                &screen_gray,
-                &screen_gray_integral,
-                &scale.gray,
-                search_rect,
-            );
+            let (local_point, edge_score, gray_score, candidate_count) =
+                best_position(frame, scale, search_rect);
             let point = Point {
-                x: local_point.x + screen_origin.x,
-                y: local_point.y + screen_origin.y,
+                x: local_point.x + searched_rect.x - search_rect.x,
+                y: local_point.y + searched_rect.y - search_rect.y,
             };
             let matched =
                 edge_score >= spec.edge_threshold(name) && gray_score >= spec.gray_floor(name);
@@ -253,7 +217,23 @@ impl ImageTemplateMatcher {
     }
 }
 
-fn prepare_template(spec: &TemplateSpec) -> AutomationResult<PreparedTemplate> {
+fn require_match(found: TemplateMatch) -> AutomationResult<TemplateMatch> {
+    if found.matched {
+        Ok(found)
+    } else {
+        Err(AutomationError::message(format!(
+            "screen template not found: {} edge={:.3} gray={:.3} at={},{} scale={:.2}",
+            found.name,
+            found.edge_score,
+            found.gray_score,
+            found.point.x,
+            found.point.y,
+            found.scale
+        )))
+    }
+}
+
+fn prepare_scales(spec: &TemplateSpec) -> AutomationResult<Vec<PreparedTemplateScale>> {
     let template = load_template_image(spec)?;
     let scales = CANDIDATE_SCALES
         .iter()
@@ -270,24 +250,21 @@ fn prepare_template(spec: &TemplateSpec) -> AutomationResult<PreparedTemplate> {
             }
         })
         .collect();
-    Ok(PreparedTemplate { scales })
+    Ok(scales)
 }
 
 fn load_template_image(spec: &TemplateSpec) -> AutomationResult<RgbaImage> {
-    let bytes = template_bytes(&spec.file)
+    let bytes = template_bytes(spec.file)
         .ok_or_else(|| AutomationError::message(format!("template not bundled: {}", spec.file)))?;
-    Ok(image::load_from_memory(bytes)?.to_rgba8())
+    Ok(nte_image::decode_png(bytes)?)
 }
 
 fn best_position(
-    screen_edge: &Plane,
-    screen_edge_integral: &IntegralPlane,
-    template_edge: &PreparedPlane,
-    screen_gray: &Plane,
-    screen_gray_integral: &IntegralPlane,
-    template_gray: &PreparedPlane,
+    frame: &MatchFrame,
+    scale: &PreparedTemplateScale,
     search_rect: Rect,
 ) -> (Point, f32, f32, u64) {
+    let template_edge = &scale.edge;
     let step = coarse_step(template_edge.width.min(template_edge.height));
     let max_x = search_rect.right() - template_edge.width as i32;
     let max_y = search_rect.bottom() - template_edge.height as i32;
@@ -298,26 +275,51 @@ fn best_position(
     let mut best_score = -1.0;
     let mut candidate_count = 0_u64;
 
-    for y in positions(search_rect.y, max_y, step) {
-        for x in positions(search_rect.x, max_x, step) {
-            candidate_count += 1;
-            let score = normalized_cross_correlation_prepared(
-                screen_edge,
-                screen_edge_integral,
-                template_edge,
+    let grid = SearchGrid::new(&frame.edge, template_edge, search_rect, step);
+    let columns = positions(search_rect.x, max_x, step);
+    let count = (max_x - search_rect.x) as usize / step + 1;
+    let mut sums = vec![0.0; count];
+    let mut energies = Vec::with_capacity(columns.len());
+
+    'coarse: for y in positions(search_rect.y, max_y, step) {
+        energies.clear();
+        energies.extend(columns.iter().map(|&x| {
+            frame.edge_integral.variance_sum(
                 x as usize,
                 y as usize,
-            );
+                template_edge.width,
+                template_edge.height,
+            )
+        }));
+        if template_edge.energy <= f32::EPSILON || energies.iter().all(|v| *v <= f32::EPSILON) {
+            candidate_count += columns.len() as u64;
+            continue;
+        }
+        grid.numerators((y - search_rect.y) as usize, &mut sums);
+        for (index, (&x, &energy)) in columns.iter().zip(&energies).enumerate() {
+            candidate_count += 1;
+            if energy <= f32::EPSILON {
+                continue;
+            }
+            let score = if let Some(&sum) = sums.get(index) {
+                template_edge.normalize(sum, energy)
+            } else {
+                // The right edge is always searched, even when it is off the grid.
+                normalized_cross_correlation_prepared(
+                    &frame.edge,
+                    &frame.edge_integral,
+                    template_edge,
+                    x as usize,
+                    y as usize,
+                )
+            };
             if score > best_score {
                 best_score = score;
                 best_point = Point { x, y };
                 if best_score >= 0.80 {
-                    break;
+                    break 'coarse;
                 }
             }
-        }
-        if best_score >= 0.80 {
-            break;
         }
     }
 
@@ -326,30 +328,36 @@ fn best_position(
     let refine_right = (best_point.x + step as i32 + 2).min(max_x);
     let refine_bottom = (best_point.y + step as i32 + 2).min(max_y);
     let mut best_gray = normalized_cross_correlation_prepared(
-        screen_gray,
-        screen_gray_integral,
-        template_gray,
+        &frame.gray,
+        &frame.gray_integral,
+        &scale.gray,
         best_point.x as usize,
         best_point.y as usize,
     );
     let mut best_quality = match_quality(best_score, best_gray);
+    let refine = Rect {
+        x: refine_left,
+        y: refine_top,
+        width: (refine_right - refine_left) as u32 + template_edge.width as u32,
+        height: (refine_bottom - refine_top) as u32 + template_edge.height as u32,
+    };
+    let edges = SearchGrid::new(&frame.edge, template_edge, refine, 1);
+    let grays = SearchGrid::new(&frame.gray, &scale.gray, refine, 1);
+    let mut edge_row = vec![0.0; (refine_right - refine_left + 1) as usize];
+    let mut gray_row = vec![0.0; edge_row.len()];
     for y in refine_top..=refine_bottom {
-        for x in refine_left..=refine_right {
+        edges.numerators((y - refine_top) as usize, &mut edge_row);
+        grays.numerators((y - refine_top) as usize, &mut gray_row);
+        for (index, (&edge, &gray)) in edge_row.iter().zip(&gray_row).enumerate() {
             candidate_count += 1;
-            let edge_score = normalized_cross_correlation_prepared(
-                screen_edge,
-                screen_edge_integral,
-                template_edge,
-                x as usize,
-                y as usize,
-            );
-            let gray_score = normalized_cross_correlation_prepared(
-                screen_gray,
-                screen_gray_integral,
-                template_gray,
-                x as usize,
-                y as usize,
-            );
+            let x = refine_left + index as i32;
+            let normalize = |numerator: f32, integral: &IntegralPlane, template: &PreparedPlane| {
+                let energy =
+                    integral.variance_sum(x as usize, y as usize, template.width, template.height);
+                template.normalize(numerator, energy)
+            };
+            let edge_score = normalize(edge, &frame.edge_integral, template_edge);
+            let gray_score = normalize(gray, &frame.gray_integral, &scale.gray);
             let quality = match_quality(edge_score, gray_score);
             if quality > best_quality {
                 best_score = edge_score;
@@ -413,177 +421,4 @@ fn match_quality(edge_score: f32, gray_score: f32) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use image::{Rgba, RgbaImage};
-
-    use super::*;
-    use crate::profile::load_profile;
-
-    #[test]
-    fn matcher_finds_offset_template() {
-        let profile = load_profile().unwrap();
-        let spec = &profile.templates["homeBoardFileIcon"];
-        let template = load_template_image(spec).unwrap();
-        let mut screen = RgbaImage::from_pixel(1920, 1080, Rgba([24, 28, 30, 255]));
-        image::imageops::overlay(&mut screen, &template, 438, 982);
-        let matcher = ImageTemplateMatcher::new(profile);
-        let matched = matcher.find("homeBoardFileIcon", &screen).unwrap();
-        assert!(matched.matched);
-        assert_eq!(matched.point, Point { x: 438, y: 982 });
-    }
-
-    #[test]
-    fn matcher_finds_template_in_cropped_search_rect_with_absolute_point() {
-        let profile = load_profile().unwrap();
-        let spec = &profile.templates["homeBoardFileIcon"];
-        let template = load_template_image(spec).unwrap();
-        let search_rect = spec.rect.expand(spec.search_padding).clamp(Size {
-            width: 1920,
-            height: 1080,
-        });
-        let expected = Point { x: 438, y: 982 };
-        let mut crop = RgbaImage::from_pixel(
-            search_rect.width,
-            search_rect.height,
-            Rgba([24, 28, 30, 255]),
-        );
-        image::imageops::overlay(
-            &mut crop,
-            &template,
-            i64::from(expected.x - search_rect.x),
-            i64::from(expected.y - search_rect.y),
-        );
-        let matcher = ImageTemplateMatcher::new(profile);
-
-        let matched = matcher
-            .find_in_rect("homeBoardFileIcon", &crop, search_rect)
-            .unwrap();
-
-        assert!(matched.matched);
-        assert_eq!(matched.point, expected);
-        assert_eq!(matched.searched_rect, search_rect);
-    }
-
-    #[test]
-    fn matcher_observation_distinguishes_missing_template() {
-        let profile = load_profile().unwrap();
-        let spec = &profile.templates["homeBoardFileIcon"];
-        let search_rect = spec.rect.expand(spec.search_padding).clamp(Size {
-            width: 1920,
-            height: 1080,
-        });
-        let crop = RgbaImage::from_pixel(
-            search_rect.width,
-            search_rect.height,
-            Rgba([24, 28, 30, 255]),
-        );
-        let matcher = ImageTemplateMatcher::new(profile);
-
-        let observed = matcher
-            .observe_in_rect("homeBoardFileIcon", &crop, search_rect)
-            .unwrap();
-
-        assert!(observed.is_none());
-    }
-
-    #[test]
-    fn matcher_observation_keeps_invalid_search_as_error() {
-        let profile = load_profile().unwrap();
-        let matcher = ImageTemplateMatcher::new(profile);
-        let crop = RgbaImage::from_pixel(1, 1, Rgba([24, 28, 30, 255]));
-        let search_rect = Rect {
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-        };
-
-        let error = matcher
-            .observe_in_rect("homeBoardFileIcon", &crop, search_rect)
-            .unwrap_err();
-
-        assert!(
-            error
-                .to_string()
-                .contains("template search area is smaller than template")
-        );
-    }
-
-    #[test]
-    fn matcher_finds_v13_fork_activity_in_bounded_search_rect() {
-        let profile = load_profile().unwrap();
-        let matcher = ImageTemplateMatcher::new(profile);
-        let client_size = Size {
-            width: 1920,
-            height: 1080,
-        };
-        let search_rect = matcher
-            .search_rect("forkActivityTimeIcon", client_size)
-            .unwrap();
-        let crop = image::load_from_memory(include_bytes!(
-            "../../tests/fixtures/templates/fork_activity_v13.png"
-        ))
-        .unwrap()
-        .to_rgba8();
-
-        let matched = matcher
-            .find_in_rect("forkActivityTimeIcon", &crop, search_rect)
-            .unwrap();
-
-        assert_eq!(
-            search_rect,
-            Rect {
-                x: 326,
-                y: 410,
-                width: 186,
-                height: 188,
-            }
-        );
-        assert_eq!(matched.searched_rect, search_rect);
-        assert_eq!(matched.point, Point { x: 406, y: 490 });
-        assert_eq!(
-            matched.size,
-            Size {
-                width: 26,
-                height: 28
-            }
-        );
-        assert_eq!(
-            Point {
-                x: matched.point.x + matched.size.width as i32 / 2,
-                y: matched.point.y + matched.size.height as i32 / 2,
-            },
-            Point { x: 419, y: 504 }
-        );
-    }
-
-    #[test]
-    fn matcher_finds_scaled_4k_template_from_1080_asset() {
-        let profile = load_profile().unwrap();
-        let scaled = profile
-            .scaled(Size {
-                width: 3840,
-                height: 2160,
-            })
-            .unwrap();
-        let spec = &scaled.templates["recordTabSelectedCap"];
-        let base_spec = &profile.templates["recordTabSelectedCap"];
-        let template = resize_template(&load_template_image(base_spec).unwrap(), spec.rect.size());
-        let expected_point = Point {
-            x: spec.rect.x + 4,
-            y: spec.rect.y - 3,
-        };
-        let mut screen = RgbaImage::from_pixel(3840, 2160, Rgba([8, 12, 16, 255]));
-        image::imageops::overlay(
-            &mut screen,
-            &template,
-            i64::from(expected_point.x),
-            i64::from(expected_point.y),
-        );
-        let matcher = ImageTemplateMatcher::new(scaled);
-        let matched = matcher.find("recordTabSelectedCap", &screen).unwrap();
-        assert!(matched.matched);
-        assert!((matched.point.x - expected_point.x).abs() <= 6);
-        assert!((matched.point.y - expected_point.y).abs() <= 6);
-    }
-}
+mod tests;

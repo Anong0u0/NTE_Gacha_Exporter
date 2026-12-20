@@ -1,136 +1,181 @@
 impl ProtocolAssembler {
     pub(crate) fn add_blocks(&mut self, blocks: impl IntoIterator<Item = ParsedBlock>) {
-        let _ = self.apply_blocks(blocks);
+        for block in blocks {
+            self.add_block(block);
+        }
+        self.refresh_rows();
     }
 
     #[cfg(any(windows, test))]
     pub(crate) fn add_blocks_with_update(
         &mut self,
         blocks: impl IntoIterator<Item = ParsedBlock>,
-    ) -> AssemblerUpdate {
-        let (rows, new_rows) = self.apply_blocks_with_optional_rows(blocks);
-        AssemblerUpdate { rows, new_rows }
-    }
-
-    fn apply_blocks(
-        &mut self,
-        blocks: impl IntoIterator<Item = ParsedBlock>,
-    ) -> (Vec<ParsedRow>, Vec<ParsedRow>) {
-        let (rows, new_rows) = self.apply_blocks_with_optional_rows(blocks);
-        (rows.unwrap_or_else(|| self.rows_cache.clone()), new_rows)
-    }
-
-    fn apply_blocks_with_optional_rows(
-        &mut self,
-        blocks: impl IntoIterator<Item = ParsedBlock>,
-    ) -> (Option<Vec<ParsedRow>>, Vec<ParsedRow>) {
+    ) -> AssemblerUpdate<'_> {
         self.refresh_rows();
-        let previous_rows = std::mem::take(&mut self.rows_cache);
+        let previous_len = self.rows.ordered().len();
         let mut changed = false;
         for block in blocks {
             changed |= self.add_block(block);
         }
-        if !changed {
-            self.rows_cache = previous_rows;
-            return (None, Vec::new());
+        let (rows, new_rows) = if !changed {
+            (CaptureRows::Unchanged, Cow::Borrowed(&[][..]))
+        } else if self.rows.dirty {
+            // Earlier blocks in this batch may already have extended the previous snapshot.
+            let previous = self.rows.merged.take();
+            self.refresh_rows();
+            let before = previous.as_deref().unwrap_or(&self.rows.data);
+            let delta = new_prefix_rows(&before[..previous_len], self.rows.ordered());
+            (CaptureRows::Replace(self.rows.ordered()), Cow::Owned(delta))
+        } else {
+            let delta = appended_rows(self.rows.ordered(), previous_len);
+            (
+                CaptureRows::Append(&self.rows.ordered()[previous_len..]),
+                Cow::Borrowed(delta),
+            )
+        };
+        AssemblerUpdate {
+            rows,
+            new_rows,
+            row_count: self.rows.ordered().len(),
         }
-        self.refresh_rows();
-        let rows = self.rows_cache.clone();
-        let new_rows = new_prefix_rows(&previous_rows, &rows);
-        (Some(rows), new_rows)
     }
 
     pub fn add_block(&mut self, block: ParsedBlock) -> bool {
-        let Some(envelope) = block.envelope.clone() else {
+        let Some(envelope) = block.envelope else {
             return self.add_legacy_block(block);
         };
 
-        if !self.streams.contains_key(&envelope.stream_key) {
-            self.streams.insert(
-                envelope.stream_key.clone(),
-                StreamState {
-                    generations: Vec::new(),
-                },
-            );
-            self.order.push(envelope.stream_key.clone());
-        }
-
-        let stream = self
-            .streams
-            .get_mut(&envelope.stream_key)
-            .expect("stream exists");
+        let key = envelope.stream_key;
+        let stream = self.streams.entry(key.clone()).or_insert_with(|| {
+            self.order.push(key.clone());
+            StreamState {
+                generations: Vec::new(),
+            }
+        });
         if stream.generations.is_empty() {
             stream.start_generation();
         }
-        let signature = block_signature(block.record_type, &block.rows);
-        let segment = Segment {
-            index: envelope.segment_index,
-            rows: block.rows,
-            signature,
-        };
-        let current = stream.generations.last_mut().expect("generation exists");
-        if let Some(existing) = current.segments.get(&segment.index) {
-            if existing.signature == segment.signature {
+        let index = envelope.segment_index;
+        let current = stream.generations.last().expect("generation exists");
+        let append = self.order.last() == Some(&key)
+            && stream.generations.len() == 1
+            && current
+                .segments
+                .last_key_value()
+                .is_none_or(|(&last, _)| last < index);
+        if let Some(existing) = current.segments.get(&index) {
+            if existing.record_type == block.record_type
+                && self.rows.data[existing.rows.clone()]
+                    .iter()
+                    .map(row_signature::<&str>)
+                    .eq(block.rows.iter().map(row_signature::<&str>))
+            {
                 return false;
             }
             stream.start_generation();
         }
-        stream
-            .generations
-            .last_mut()
-            .expect("generation exists")
-            .segments
-            .insert(segment.index, segment);
-        self.rows_dirty = true;
+        let generation = stream.generations.last_mut().expect("generation exists");
+        let mut rows = block.rows;
+        for row in &mut rows {
+            row.source.generation_index = Some(generation.index);
+        }
+        generation.segments.insert(
+            index,
+            Segment {
+                record_type: block.record_type,
+                rows: self.rows.push(rows, append),
+            },
+        );
         true
     }
 
-    pub fn rows(&mut self) -> Vec<ParsedRow> {
+    #[cfg(any(windows, test))]
+    pub fn rows(&mut self) -> &[ParsedRow] {
         self.refresh_rows();
-        self.rows_cache.clone()
+        self.rows.ordered()
+    }
+
+    pub(crate) fn finish(mut self) -> (Vec<ParsedRow>, Vec<ParseWarning>) {
+        self.refresh_rows();
+        (
+            self.rows.merged.unwrap_or(self.rows.data),
+            self.warnings.messages,
+        )
     }
 
     fn refresh_rows(&mut self) {
-        if !self.rows_dirty {
+        if !self.rows.dirty {
             return;
         }
         let mut rows = Vec::new();
-        for key in self.order.clone() {
+        for key in &self.order {
             if key == "__legacy__" {
-                rows.extend(self.legacy_rows.clone());
-                continue;
-            }
-            if let Some(stream) = self.streams.get(&key).cloned() {
-                rows.extend(self.assemble_stream(&key, &stream));
+                for range in &self.legacy_rows {
+                    rows.extend_from_slice(&self.rows.data[range.clone()]);
+                }
+            } else if let Some(stream) = self.streams.get(key) {
+                rows.extend(stream.assemble(key, &self.rows.data, &mut self.warnings));
             }
         }
-        self.rows_cache = rows;
-        self.rows_dirty = false;
+        self.rows.merged = Some(rows);
+        self.rows.dirty = false;
     }
 
     fn add_legacy_block(&mut self, block: ParsedBlock) -> bool {
-        let signature = block_signature(block.record_type, &block.rows);
-        if self.legacy_blocks.contains(&signature) {
+        if !self
+            .legacy_blocks
+            .insert(block_signature(block.record_type, &block.rows))
+        {
             return false;
         }
         if self.legacy_rows.is_empty() {
             self.order.push("__legacy__".to_string());
         }
-        self.legacy_blocks.insert(signature);
-        self.legacy_rows.extend(block.rows);
-        self.rows_dirty = true;
+        let append = self.order.last().is_some_and(|key| key == "__legacy__");
+        self.legacy_rows.push(self.rows.push(block.rows, append));
         true
     }
+}
 
-    fn assemble_stream(&mut self, key: &str, stream: &StreamState) -> Vec<ParsedRow> {
+impl RowStore {
+    #[cfg(any(windows, test))]
+    fn ordered(&self) -> &[ParsedRow] {
+        self.merged.as_deref().unwrap_or(&self.data)
+    }
+
+    fn push(&mut self, rows: Vec<ParsedRow>, append: bool) -> Range<usize> {
+        let start = self.data.len();
+        self.dirty |= !append;
+        if !self.dirty
+            && let Some(merged) = &mut self.merged
+        {
+            merged.extend_from_slice(&rows);
+        }
+        self.data.extend(rows);
+        start..self.data.len()
+    }
+}
+
+impl StreamState {
+    fn assemble(
+        &self,
+        key: &str,
+        data: &[ParsedRow],
+        warnings: &mut AssemblyWarnings,
+    ) -> Vec<ParsedRow> {
         let mut result_rows = Vec::new();
         let mut result_max_segment: Option<u32> = None;
 
-        for generation in &stream.generations {
+        for generation in &self.generations {
             if generation.segments.is_empty() {
                 continue;
             }
-            let generation_rows = rows_with_generation(generation);
+            let generation_rows = generation
+                .segments
+                .values()
+                .flat_map(|segment| &data[segment.rows.clone()])
+                .cloned()
+                .collect::<Vec<_>>();
             let generation_min = *generation.segments.keys().next().expect("nonempty");
             let generation_max = *generation.segments.keys().next_back().expect("nonempty");
 
@@ -149,7 +194,8 @@ impl ProtocolAssembler {
                 if let Some(merged) = partial_snapshot_merge(&generation_rows, &result_rows) {
                     result_rows = merged;
                 } else {
-                    self.warn_generation(
+                    warnings.warn_generation(
+                        data,
                         "ambiguous_snapshot_merge",
                         format!("{key}: partial snapshot cannot be merged safely"),
                         generation,
@@ -164,7 +210,8 @@ impl ProtocolAssembler {
                 continue;
             }
 
-            self.warn_generation(
+            warnings.warn_generation(
+                data,
                 "ambiguous_snapshot_merge",
                 format!("{key}: non-zero snapshot reset cannot be merged safely"),
                 generation,
@@ -173,13 +220,21 @@ impl ProtocolAssembler {
 
         result_rows
     }
+}
 
-    fn warn_generation(&mut self, code: &str, message: String, generation: &Generation) {
+impl AssemblyWarnings {
+    fn warn_generation(
+        &mut self,
+        data: &[ParsedRow],
+        code: &str,
+        message: String,
+        generation: &Generation,
+    ) {
         let Some(row) = generation
             .segments
             .values()
             .next()
-            .and_then(|segment| segment.rows.first())
+            .and_then(|segment| data[segment.rows.clone()].first())
         else {
             return;
         };
@@ -188,11 +243,10 @@ impl ProtocolAssembler {
             row.source.stream_key.clone().unwrap_or_default(),
             generation.index,
         );
-        if self.warning_keys.contains(&key) {
+        if !self.keys.insert(key) {
             return;
         }
-        self.warning_keys.insert(key);
-        self.warnings.push(ParseWarning {
+        self.messages.push(ParseWarning {
             code: code.to_string(),
             message,
             session: Some(row.source.session),
@@ -204,9 +258,10 @@ impl ProtocolAssembler {
 }
 
 #[cfg(any(windows, test))]
-pub(crate) struct AssemblerUpdate {
-    pub(crate) rows: Option<Vec<ParsedRow>>,
-    pub(crate) new_rows: Vec<ParsedRow>,
+pub(crate) struct AssemblerUpdate<'a> {
+    pub(crate) rows: CaptureRows<'a>,
+    pub(crate) new_rows: Cow<'a, [ParsedRow]>,
+    pub(crate) row_count: usize,
 }
 
 impl StreamState {

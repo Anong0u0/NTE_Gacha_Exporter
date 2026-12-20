@@ -3,7 +3,7 @@ fn auto_page_coordinator_skips_at_six_known_records_in_safe_prefix() {
     let known = (1..=6)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known);
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -20,11 +20,11 @@ fn auto_page_coordinator_skips_at_six_known_records_in_safe_prefix() {
     ));
 
     coordinator.add_progress(
-        &progress_with_rows(vec![
+        &progress_with_rows(&[
             parsed_row("CardPool_NewRole", 0),
             parsed_row("CardPool_NewRole", 1),
         ]),
-        Some(&records),
+        records,
     );
 
     assert_eq!(
@@ -40,7 +40,7 @@ fn auto_page_coordinator_waits_for_third_page_after_five_new_records() {
     let known = (1..=10)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -55,7 +55,7 @@ fn auto_page_coordinator_waits_for_third_page_after_five_new_records() {
         1,
         known.iter().take(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records.iter().cloned());
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -69,7 +69,7 @@ fn auto_page_coordinator_waits_for_third_page_after_five_new_records() {
         2,
         known.iter().skip(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 3)),
@@ -84,7 +84,7 @@ fn auto_page_coordinator_skips_when_first_two_pages_are_known() {
     let known = (1..=10)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -99,7 +99,7 @@ fn auto_page_coordinator_skips_when_first_two_pages_are_known() {
         1,
         known.iter().skip(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -114,7 +114,7 @@ fn auto_page_coordinator_ignores_known_pages_before_segment_zero() {
     let known = (1..=10)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -129,7 +129,7 @@ fn auto_page_coordinator_ignores_known_pages_before_segment_zero() {
         5,
         known.iter().skip(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 6)),
@@ -142,7 +142,7 @@ fn auto_page_coordinator_excludes_records_after_gap_until_filled() {
     let known = (1..=15)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -157,7 +157,7 @@ fn auto_page_coordinator_excludes_records_after_gap_until_filled() {
         2,
         known.iter().skip(10),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records.iter().cloned());
 
     assert_eq!(
         coordinator.decision(control_context("standard", 3)),
@@ -174,7 +174,7 @@ fn auto_page_coordinator_excludes_records_after_gap_until_filled() {
             known.iter().skip(5).take(5),
         ),
     );
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 3)),
@@ -189,7 +189,7 @@ fn auto_page_coordinator_waits_for_segment_zero_before_counting() {
     let known = (1..=5)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let page_two = capture_page(
         "standard",
         "monopoly:standard",
@@ -197,7 +197,7 @@ fn auto_page_coordinator_waits_for_segment_zero_before_counting() {
         1,
         &known,
     );
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&page_two));
+    coordinator.add_progress(&progress_with_rows(&[]), page_two.iter().cloned());
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -212,7 +212,7 @@ fn auto_page_coordinator_waits_for_segment_zero_before_counting() {
         ["new-1", "new-2", "new-3", "new-4", "new-5"],
     );
     records.extend(page_two);
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -225,7 +225,7 @@ fn auto_page_coordinator_uses_only_latest_generation() {
     let known = (1..=15)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -247,7 +247,7 @@ fn auto_page_coordinator_uses_only_latest_generation() {
         2,
         known.iter().skip(10),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records.iter().cloned());
 
     assert_eq!(
         coordinator.decision(control_context("standard", 3)),
@@ -276,7 +276,7 @@ fn auto_page_coordinator_uses_only_latest_generation() {
         2,
         known.iter().skip(10),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 3)),
@@ -291,7 +291,7 @@ fn auto_page_coordinator_does_not_join_known_runs_across_streams() {
     let known = (1..=10)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard:a",
@@ -306,7 +306,7 @@ fn auto_page_coordinator_does_not_join_known_runs_across_streams() {
         0,
         known.iter().skip(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -315,11 +315,35 @@ fn auto_page_coordinator_does_not_join_known_runs_across_streams() {
 }
 
 #[test]
+fn incremental_duplicate_counts_respect_gaps_repeated_keys_and_new_generations() {
+    let coordinator = AutoPageCoordinator::new(false, vec!["same".to_string(); 6]);
+    let mut progress = progress_with_rows(&[]);
+    progress.rows = CaptureRows::Append(&[]);
+    let push = |generation, segment, keys: &[&str]| {
+        coordinator.add_progress(
+            &progress,
+            capture_page("standard", "stream", generation, segment, keys),
+        );
+        coordinator.decision(control_context("standard", 1))
+    };
+    assert_eq!(push(0, 0, &["same"; 4]), AutoPageControlDecision::Continue);
+    assert_eq!(push(0, 2, &["same"; 2]), AutoPageControlDecision::Continue);
+    assert_eq!(
+        push(0, 1, &["same"]),
+        AutoPageControlDecision::SkipPool {
+            duplicate_records: 6
+        }
+    );
+    assert_eq!(push(1, 0, &["same"]), AutoPageControlDecision::Continue);
+    assert_eq!(push(0, 3, &["same"; 5]), AutoPageControlDecision::Continue);
+}
+
+#[test]
 fn auto_page_coordinator_never_early_skips_full_update() {
     let known = (1..=10)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(true, &known);
+    let coordinator = AutoPageCoordinator::new(true, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -334,7 +358,7 @@ fn auto_page_coordinator_never_early_skips_full_update() {
         1,
         known.iter().skip(5),
     ));
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -344,55 +368,36 @@ fn auto_page_coordinator_never_early_skips_full_update() {
 
 #[test]
 fn capture_record_snapshot_preserves_missing_source_metadata() {
-    let record = nte_capture::CapturePublicRecord {
-        record_id: "record-id".to_string(),
-        record_key: "record-key".to_string(),
-        record_type: "monopoly".to_string(),
-        pool_id: Some("CardPool_NewRole".to_string()),
-        value: json!({}),
-    };
+    let builder = CaptureRecordBuilder::new("en").unwrap();
     let mut row = parsed_row("CardPool_NewRole", 0);
     row.source.stream_key = None;
 
-    let snapshot = capture_record_snapshot(&record, &row).expect("supported pool");
+    let snapshot = capture_record_snapshot(&builder, &row).expect("supported pool");
     assert_eq!(snapshot.stream_key, None);
 
     row.source.stream_key = Some("monopoly:standard".to_string());
     row.source.generation_index = None;
-    let snapshot = capture_record_snapshot(&record, &row).expect("supported pool");
+    let snapshot = capture_record_snapshot(&builder, &row).expect("supported pool");
     assert_eq!(snapshot.generation_index, None);
 
     row.source.generation_index = Some(0);
     row.source.segment_index = None;
-    let snapshot = capture_record_snapshot(&record, &row).expect("supported pool");
+    let snapshot = capture_record_snapshot(&builder, &row).expect("supported pool");
     assert_eq!(snapshot.segment_index, None);
 }
 
 #[test]
 fn legacy_record_is_retained_as_unsafe_metadata() {
-    let records = vec![
-        nte_capture::CapturePublicRecord {
-            record_id: "valid-id".to_string(),
-            record_key: "valid-key".to_string(),
-            record_type: "monopoly".to_string(),
-            pool_id: Some("CardPool_NewRole".to_string()),
-            value: json!({}),
-        },
-        nte_capture::CapturePublicRecord {
-            record_id: "legacy-id".to_string(),
-            record_key: "legacy-key".to_string(),
-            record_type: "monopoly".to_string(),
-            pool_id: Some("CardPool_NewRole".to_string()),
-            value: json!({}),
-        },
-    ];
+    let state = LiveProgressState::new("en");
     let valid = parsed_row("CardPool_NewRole", 0);
     let mut legacy = parsed_row("CardPool_NewRole", 1);
     legacy.source.stream_key = None;
     legacy.source.generation_index = None;
     legacy.source.segment_index = None;
 
-    let snapshots = capture_record_snapshots(&records, &[valid, legacy]);
+    let snapshots = state
+        .automation_snapshot(CaptureRows::Replace(&[valid, legacy]))
+        .collect::<Vec<_>>();
 
     assert_eq!(snapshots.len(), 2);
     assert_eq!(snapshots[1].stream_key, None);
@@ -405,7 +410,7 @@ fn auto_page_coordinator_rejects_pool_with_missing_metadata() {
     let known = (1..=6)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -427,7 +432,7 @@ fn auto_page_coordinator_rejects_pool_with_missing_metadata() {
         generation_index: None,
         segment_index: None,
     });
-    coordinator.add_progress(&progress_with_rows(Vec::new()), Some(&records));
+    coordinator.add_progress(&progress_with_rows(&[]), records);
 
     assert_eq!(
         coordinator.decision(control_context("standard", 2)),
@@ -437,9 +442,9 @@ fn auto_page_coordinator_rejects_pool_with_missing_metadata() {
 
 #[test]
 fn auto_page_coordinator_blocks_when_pager_exceeds_capture_window() {
-    let coordinator = AutoPageCoordinator::new(true, &[]);
+    let coordinator = AutoPageCoordinator::new(true, Vec::new());
     coordinator.add_progress(
-        &progress_with_rows(vec![parsed_row("CardPool_NewRole", 0)]),
+        &progress_with_rows(&[parsed_row("CardPool_NewRole", 0)]),
         None,
     );
 
@@ -458,12 +463,12 @@ fn auto_page_coordinator_blocks_when_pager_exceeds_capture_window() {
 
 #[test]
 fn auto_page_coordinator_requires_exact_count_when_pool_completes() {
-    let coordinator = AutoPageCoordinator::new(true, &[]);
+    let coordinator = AutoPageCoordinator::new(true, Vec::new());
     coordinator.add_progress(
         &progress_with_rows(
-            (0..55)
+            &(0..55)
                 .map(|index| parsed_row("CardPool_NewRole", index))
-                .collect(),
+                .collect::<Vec<_>>(),
         ),
         None,
     );
@@ -486,7 +491,7 @@ fn auto_page_coordinator_does_not_skip_completed_pool() {
     let known = (1..=6)
         .map(|index| format!("old-{index}"))
         .collect::<Vec<_>>();
-    let coordinator = AutoPageCoordinator::new(false, &known);
+    let coordinator = AutoPageCoordinator::new(false, known.clone());
     let mut records = capture_page(
         "standard",
         "monopoly:standard",
@@ -502,8 +507,8 @@ fn auto_page_coordinator_does_not_skip_completed_pool() {
         known.iter().skip(5),
     ));
     coordinator.add_progress(
-        &progress_with_rows(vec![parsed_row("CardPool_NewRole", 0)]),
-        Some(&records),
+        &progress_with_rows(&[parsed_row("CardPool_NewRole", 0)]),
+        records,
     );
 
     assert_eq!(
@@ -567,54 +572,4 @@ fn capture_start_options_clamp_page_record_wait() {
     );
 
     assert_eq!(options.page_record_min_wait, Duration::from_millis(1500));
-}
-
-#[test]
-fn auto_page_coordinator_replaces_page_counts_from_full_snapshot() {
-    let coordinator = AutoPageCoordinator::new(true, &[]);
-    coordinator.add_progress(
-        &progress_with_rows(vec![
-            parsed_row("CardPool_NewRole", 0),
-            parsed_row("CardPool_NewRole", 1),
-        ]),
-        None,
-    );
-    coordinator.add_progress(
-        &progress_with_rows(vec![parsed_row("CardPool_NewRole", 0)]),
-        None,
-    );
-
-    assert_eq!(coordinator.counts().get("standard"), Some(&1));
-}
-
-#[test]
-fn capture_drain_does_not_require_skipped_pool_pages() {
-    let status = test_status("drain-skipped", "running", 1.0);
-    let runtime = test_session(status);
-    let coordinator = Arc::new(AutoPageCoordinator::new(false, &[]));
-    let mut visited = BTreeMap::new();
-    visited.insert("standard".to_string(), 10);
-    let mut last = BTreeMap::new();
-    last.insert("standard".to_string(), 10);
-    let auto_result = AutoPageRunResult {
-        outcome: AutoPageOutcome::Completed,
-        message: "auto page completed".to_string(),
-        reason: None,
-        completed_pools: Vec::new(),
-        skipped_pools: vec!["standard".to_string()],
-        visited_pages_by_pool: visited,
-        last_page_by_pool: last,
-        diagnostics: AutoPageDiagnostics::default(),
-    };
-
-    assert!(
-        wait_for_capture_drain(
-            &runtime,
-            &coordinator,
-            &auto_result,
-            &runtime.stop,
-            &Arc::new(AtomicBool::new(false)),
-        )
-        .is_none()
-    );
 }

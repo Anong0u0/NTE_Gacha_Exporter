@@ -1,27 +1,26 @@
 impl AutoPager {
     fn capture_pages(&mut self, step: &WorkflowStep) -> AutomationResult<PoolPageRun> {
-        let pool = required(step.pool.as_deref(), "pool")?.to_string();
+        let pool = required(step.pool, "pool")?.to_string();
         let page_rect = *self
-            .profile
             .rects
-            .get(required(step.page_rect.as_deref(), "pageRect")?)
+            .get(required(step.page_rect, "pageRect")?)
             .ok_or_else(|| AutomationError::message("workflow pageRect missing from profile"))?;
-        let next_button = self.point(required(step.next_button.as_deref(), "nextButton")?)?;
+        let next_button = self.point(required(step.next_button, "nextButton")?)?;
         self.diagnostics.visual.pool = Some(pool.clone());
         self.diagnostics.visual.page_rect = Some(page_rect);
         self.diagnostics.visual.next_button = Some(next_button);
         let mut page = self.wait_for_fresh_page(page_rect, &pool)?;
         self.status(
             StatusEvent::new("page ready", "page")
-                .step(&step.status)
+                .step(step.status)
                 .pool(&pool)
                 .page_optional(page.current, page.total),
         );
         let mut visited_pages = 1_u32;
         self.visited_pages_by_pool.insert(pool.clone(), visited_pages);
         self.last_page_by_pool.insert(pool.clone(), page.current);
-        if self.should_skip_pool(&pool, &step.status, &page)
-            || self.apply_capture_control(&pool, &step.status, &page, visited_pages, false)?
+        if self.should_skip_pool(&pool, step.status, &page)
+            || self.apply_capture_control(&pool, step.status, &page, visited_pages, false)?
         {
             return Ok(PoolPageRun {
                 pool,
@@ -38,11 +37,11 @@ impl AutoPager {
             let expected = page.current + 1;
             self.status(
                 StatusEvent::new("page next", "page")
-                    .step(&step.status)
+                    .step(step.status)
                     .pool(&pool)
                     .page_optional(expected, page.total),
             );
-            if self.apply_capture_control(&pool, &step.status, &page, expected, false)? {
+            if self.apply_capture_control(&pool, step.status, &page, expected, false)? {
                 return Ok(PoolPageRun {
                     pool,
                     skipped: true,
@@ -64,10 +63,10 @@ impl AutoPager {
                     self.visited_pages_by_pool
                         .insert(pool.clone(), visited_pages);
                     self.last_page_by_pool.insert(pool.clone(), page.current);
-                    if self.should_skip_pool(&pool, &step.status, &page)
+                    if self.should_skip_pool(&pool, step.status, &page)
                         || self.apply_capture_control(
                             &pool,
-                            &step.status,
+                            step.status,
                             &page,
                             visited_pages,
                             false,
@@ -93,7 +92,7 @@ impl AutoPager {
                 }
             }
         }
-        self.complete_pool(&pool, &step.status, &page, visited_pages)?;
+        self.complete_pool(&pool, step.status, &page, visited_pages)?;
         Ok(PoolPageRun {
             pool,
             skipped: false,

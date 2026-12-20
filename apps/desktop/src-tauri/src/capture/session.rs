@@ -191,7 +191,7 @@ fn run_auto_page_capture_thread(context: AutoPageCaptureThread) {
         set_attempt_stop(&runtime, Some(Arc::clone(&attempt_stop)));
         let coordinator = Arc::new(AutoPageCoordinator::new(
             mode.full_update(),
-            &known_record_keys,
+            known_record_keys,
         ));
         let callback = capture_progress_callback(
             Arc::clone(&runtime),

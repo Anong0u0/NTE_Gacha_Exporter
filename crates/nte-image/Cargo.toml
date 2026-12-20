@@ -1,0 +1,15 @@
+[package]
+name = "nte-image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck = "1"
+image = { workspace = true, features = ["png"] }
+wide = "0.7.33"

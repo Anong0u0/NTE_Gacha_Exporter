@@ -25,4 +25,4 @@ pub use ocr::{
     PageObservation, PageReadConstraint,
 };
 pub use pager::run_auto_page;
-pub use profile::{AutomationProfile, load_profile};
+pub use profile::AutomationProfile;

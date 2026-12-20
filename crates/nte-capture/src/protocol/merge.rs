@@ -19,17 +19,17 @@ fn source_with_envelope(
     }
 }
 
-fn row_signature(row: &ParsedRow) -> RowSignature {
+fn row_signature<'a, T: From<&'a str>>(row: &'a ParsedRow) -> RowSignature<T> {
     RowSignature(
         row.record_type,
         row.ticks,
-        row.pool_id.clone(),
-        row.lottery_id.clone(),
-        row.item_id.clone(),
+        row.pool_id.as_deref().map(Into::into),
+        row.lottery_id.as_deref().map(Into::into),
+        row.item_id.as_str().into(),
         row.count,
         row.roll_points,
-        row.roll_label_id.clone(),
-        row.secondary_item_id.clone(),
+        row.roll_label_id.as_deref().map(Into::into),
+        row.secondary_item_id.as_deref().map(Into::into),
         row.secondary_count,
     )
 }
@@ -38,20 +38,8 @@ fn block_signature(record_type: RecordType, rows: &[ParsedRow]) -> BlockSignatur
     BlockSignature(record_type, rows.iter().map(row_signature).collect())
 }
 
-fn row_signatures(rows: &[ParsedRow]) -> Vec<RowSignature> {
+fn row_signatures(rows: &[ParsedRow]) -> Vec<RowSignature<&str>> {
     rows.iter().map(row_signature).collect()
-}
-
-fn rows_with_generation(generation: &Generation) -> Vec<ParsedRow> {
-    let mut rows = Vec::new();
-    for segment in generation.segments.values() {
-        for row in &segment.rows {
-            let mut row = row.clone();
-            row.source.generation_index = Some(generation.index);
-            rows.push(row);
-        }
-    }
-    rows
 }
 
 fn partial_snapshot_merge(
@@ -90,6 +78,24 @@ fn partial_snapshot_merge(
     Some(rows)
 }
 
+#[cfg(any(windows, test))]
+fn appended_rows(rows: &[ParsedRow], previous_len: usize) -> &[ParsedRow] {
+    let (before, added) = rows.split_at(previous_len);
+    // The old sequence must still have exactly one match, even for identical pulls.
+    if !before.is_empty()
+        && rows.windows(previous_len).skip(1).any(|window| {
+            window
+                .iter()
+                .zip(before)
+                .all(|(a, b)| row_signature::<&str>(a) == row_signature::<&str>(b))
+        })
+    {
+        return &[];
+    }
+    added
+}
+
+#[cfg(any(windows, test))]
 fn new_prefix_rows(before: &[ParsedRow], after: &[ParsedRow]) -> Vec<ParsedRow> {
     if after.is_empty() {
         return Vec::new();

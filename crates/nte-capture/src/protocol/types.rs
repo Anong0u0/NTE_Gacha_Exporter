@@ -1,4 +1,7 @@
+#[cfg(any(windows, test))]
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use chrono::{DateTime, Utc};
 use nte_core::is_valid_lottery_id;
@@ -145,17 +148,25 @@ struct ParseContext {
     view: String,
 }
 
+/// Changes to the page snapshot. A repeated pull can update a page without producing a preview row.
+#[derive(Debug, Clone, Copy)]
+pub enum CaptureRows<'a> {
+    Unchanged,
+    Append(&'a [ParsedRow]),
+    Replace(&'a [ParsedRow]),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct RowSignature(
+struct RowSignature<T = String>(
     RecordType,
     u64,
-    Option<String>,
-    Option<String>,
-    String,
+    Option<T>,
+    Option<T>,
+    T,
     u32,
     Option<u32>,
-    Option<String>,
-    Option<String>,
+    Option<T>,
+    Option<T>,
     Option<u32>,
 );
 
@@ -164,9 +175,8 @@ struct BlockSignature(RecordType, Vec<RowSignature>);
 
 #[derive(Debug, Clone)]
 struct Segment {
-    index: u32,
-    rows: Vec<ParsedRow>,
-    signature: BlockSignature,
+    record_type: RecordType,
+    rows: Range<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -184,12 +194,24 @@ struct StreamState {
 pub struct ProtocolAssembler {
     order: Vec<String>,
     streams: BTreeMap<String, StreamState>,
-    legacy_rows: Vec<ParsedRow>,
+    legacy_rows: Vec<Range<usize>>,
     legacy_blocks: BTreeSet<BlockSignature>,
-    rows_cache: Vec<ParsedRow>,
-    rows_dirty: bool,
-    pub warnings: Vec<ParseWarning>,
-    warning_keys: BTreeSet<(String, String, u32)>,
+    rows: RowStore,
+    warnings: AssemblyWarnings,
+}
+
+// Segments refer to their input ranges. Only a reorder needs a second, merged view.
+#[derive(Debug, Default)]
+struct RowStore {
+    data: Vec<ParsedRow>,
+    merged: Option<Vec<ParsedRow>>,
+    dirty: bool,
+}
+
+#[derive(Debug, Default)]
+struct AssemblyWarnings {
+    messages: Vec<ParseWarning>,
+    keys: BTreeSet<(String, String, u32)>,
 }
 
 pub fn parse_payload_blocks(

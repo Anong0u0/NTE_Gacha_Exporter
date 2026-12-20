@@ -24,7 +24,7 @@ fn failed_status(session_id: &str) -> CaptureStatus {
     let mut status = test_status(session_id, "failed", 1.0);
     status.mode = "auto_page_full".to_string();
     status.records_count = 1;
-    status.latest_records = vec![json!({ "record_id": "private-record" })];
+    status.latest_records = vec![Arc::new(json!({ "record_id": "private-record" }))];
     status.raw_path = Some("data/runs/raw-private.jsonl".to_string());
     status.error = Some(runtime_error("auto_page_failed", "cannot read page number"));
     status
@@ -124,7 +124,7 @@ fn pool_complete_context(pool: &str, visited_pages: u32) -> AutoPageControlConte
     }
 }
 
-fn progress_with_rows(rows: Vec<nte_capture::ParsedRow>) -> nte_capture::CaptureProgress {
+fn progress_with_rows(rows: &[nte_capture::ParsedRow]) -> nte_capture::CaptureProgress<'_> {
     nte_capture::CaptureProgress {
         target: CaptureTarget {
             pid: 1,
@@ -138,8 +138,8 @@ fn progress_with_rows(rows: Vec<nte_capture::ParsedRow>) -> nte_capture::Capture
             attempts: Vec::new(),
         },
         counters: nte_capture::CaptureCounters::default(),
-        new_rows: rows.clone(),
-        rows_snapshot: rows.clone(),
+        new_rows: rows,
+        rows: CaptureRows::Replace(rows),
         row_count: rows.len(),
         warning_count: 0,
     }

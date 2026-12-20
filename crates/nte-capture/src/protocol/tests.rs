@@ -324,12 +324,74 @@ mod tests {
         let block = legacy_block(vec![row("a", 0)]);
 
         let first = assembler.add_blocks_with_update([block.clone()]);
-        let second = assembler.add_blocks_with_update([block]);
-
-        assert_eq!(first.rows.as_ref().map(Vec::len), Some(1));
+        assert!(matches!(first.rows, CaptureRows::Append([_])));
+        assert_eq!(first.row_count, 1);
         assert_eq!(first.new_rows, vec![row("a", 0)]);
-        assert!(second.rows.is_none());
+
+        let second = assembler.add_blocks_with_update([block]);
+        assert!(matches!(second.rows, CaptureRows::Unchanged));
         assert!(second.new_rows.is_empty());
+    }
+
+    #[test]
+    fn an_empty_legacy_block_does_not_duplicate_subsequent_rows() {
+        let mut assembler = ProtocolAssembler::default();
+        assembler.add_blocks([legacy_block(Vec::new())]);
+        assembler.add_blocks([legacy_block(vec![row("a", 0)])]);
+
+        assert_eq!(assembler.finish().0, [row("a", 0)]);
+    }
+
+    #[test]
+    fn appended_delta_matches_full_comparison_even_when_pulls_repeat() {
+        for len in 1..=7 {
+            for bits in 0..1 << len {
+                let rows = (0..len)
+                    .map(|i| row(if bits & (1 << i) == 0 { "a" } else { "b" }, 0))
+                    .collect::<Vec<_>>();
+                for split in 0..=len {
+                    assert_eq!(
+                        appended_rows(&rows, split),
+                        new_prefix_rows(&rows[..split], &rows)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_batch_that_appends_then_inserts_uses_the_pre_batch_snapshot() {
+        let page = |index: u32| {
+            let mut block = legacy_block(vec![row("a", index)]);
+            block.envelope = Some(ProtocolEnvelope {
+                record_type: RecordType::Monopoly,
+                stream_key: "monopoly:256".to_string(),
+                page_index: index,
+                query_high: false,
+                segment_index: index,
+            });
+            block
+        };
+        let mut assembler = ProtocolAssembler::default();
+        let first = assembler.add_blocks_with_update([page(0)]);
+        assert!(matches!(first.rows, CaptureRows::Append([_])));
+        let next = assembler.add_blocks_with_update([page(2), page(1)]);
+        let CaptureRows::Replace(rows) = next.rows else {
+            panic!("out-of-order pages must replace the snapshot")
+        };
+        assert_eq!(rows, [row("a", 0), row("a", 1), row("a", 2)]);
+        assert_eq!(next.new_rows.as_ref(), &rows[1..]);
+        assert_eq!(next.row_count, rows.len());
+        assert_eq!(assembler.rows(), [row("a", 0), row("a", 1), row("a", 2)]);
+        let duplicate = assembler.add_blocks_with_update([page(1)]);
+        assert!(matches!(duplicate.rows, CaptureRows::Unchanged));
+        let added = assembler.add_blocks_with_update([page(3)]);
+        assert!(matches!(added.rows, CaptureRows::Append([_])));
+        assert_eq!(added.new_rows.as_ref(), [row("a", 3)]);
+        assert_eq!(
+            assembler.finish().0,
+            (0..4).map(|i| row("a", i)).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -341,10 +403,11 @@ mod tests {
         permanent.lottery_id = Some("Lottery_Permanent".to_string());
 
         let first = assembler.add_blocks_with_update([legacy_block(vec![canhong])]);
-        let second = assembler.add_blocks_with_update([legacy_block(vec![permanent])]);
+        assert!(matches!(first.rows, CaptureRows::Append([_])));
+        assert_eq!(first.row_count, 1);
 
-        assert_eq!(first.rows.as_ref().map(Vec::len), Some(1));
-        assert_eq!(second.rows.as_ref().map(Vec::len), Some(2));
+        let second = assembler.add_blocks_with_update([legacy_block(vec![permanent])]);
+        assert_eq!(second.row_count, 2);
         assert_eq!(second.new_rows.len(), 1);
     }
 

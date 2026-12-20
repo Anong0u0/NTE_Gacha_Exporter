@@ -44,7 +44,12 @@ impl PageNumberReader {
         }
 
         let targets = unique_targets(image);
-        let slash_candidates = self.slash_candidates(&targets);
+        let mut classifier = GlyphClassifier {
+            reader: self,
+            scores: HashMap::new(),
+            templates: HashMap::new(),
+        };
+        let slash_candidates = classifier.slash_candidates(&targets);
         let mut current_candidates = HashMap::<u32, FieldCandidate>::new();
         let mut total_candidates = HashMap::<u32, FieldCandidate>::new();
 
@@ -57,11 +62,11 @@ impl PageNumberReader {
                 let (current_components, total_components) = field_components(target, slash.slot);
                 merge_field_candidates(
                     &mut current_candidates,
-                    self.score_field(target, &current_components),
+                    classifier.score_field(target, &current_components),
                 );
                 merge_field_candidates(
                     &mut total_candidates,
-                    self.score_field(target, &total_components),
+                    classifier.score_field(target, &total_components),
                 );
             }
         }
@@ -139,38 +144,6 @@ impl PageNumberReader {
         }
     }
 
-    fn score_field(
-        &self,
-        target: &TargetMask,
-        components: &[TextComponent],
-    ) -> Vec<FieldCandidate> {
-        let mut by_value = HashMap::<u32, FieldCandidate>::new();
-        for slots in slot_sequences(components, target.width, target.height, MAX_FIELD_DIGITS) {
-            let slot_scores = slots
-                .iter()
-                .map(|slot| {
-                    self.classify_glyph(target, *slot)
-                        .into_iter()
-                        .filter(|candidate| candidate.ch.is_ascii_digit())
-                        .collect::<GlyphScores>()
-                })
-                .collect::<Vec<_>>();
-            if slot_scores.iter().any(Vec::is_empty) {
-                continue;
-            }
-            for candidate in number_candidates(&slot_scores) {
-                by_value
-                    .entry(candidate.value)
-                    .and_modify(|current| {
-                        if candidate.score > current.score {
-                            *current = candidate;
-                        }
-                    })
-                    .or_insert(candidate);
-            }
-        }
-        by_value.into_values().collect()
-    }
 }
 
 fn unique_targets(image: &RgbaImage) -> Vec<TargetMask> {

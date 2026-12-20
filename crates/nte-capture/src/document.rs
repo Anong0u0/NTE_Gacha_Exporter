@@ -64,6 +64,10 @@ impl CaptureRecordBuilder {
         })
     }
 
+    pub fn record_key(&self, row: &ParsedRow) -> String {
+        record_key(&canonical_row(0, row, &self.map))
+    }
+
     pub fn build_records(&mut self, rows: &[ParsedRow]) -> Vec<CapturePublicRecord> {
         rows.iter().map(|row| self.build_record(row)).collect()
     }

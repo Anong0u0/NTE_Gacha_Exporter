@@ -3,7 +3,9 @@ use anyhow::Result;
 use super::progress::{ProgressPayload, emit_progress};
 use super::raw_filter::should_write_raw_packet;
 use crate::live::{CaptureCounters, CaptureOptions, CaptureTarget};
-use crate::protocol::{ParseWarning, ParsedRow, ProtocolAssembler, parse_payload_blocks};
+use crate::protocol::{
+    CaptureRows, ParseWarning, ParsedRow, ProtocolAssembler, parse_payload_blocks,
+};
 use crate::raw::{ParsedNetworkPacket, RawWriter, raw_record_from_parsed_packet};
 
 const CAPTURE_DUPLICATE_WINDOW_SECONDS: f64 = 0.250;
@@ -29,7 +31,7 @@ pub(super) struct CaptureLoopState {
     warnings: Vec<ParseWarning>,
     counters: CaptureCounters,
     last_packet: Option<RecentPacket>,
-    rows_snapshot: Vec<ParsedRow>,
+    row_count: usize,
     last_progress_seen: u64,
 }
 
@@ -47,7 +49,7 @@ impl CaptureLoopState {
             warnings: Vec::new(),
             counters: CaptureCounters::default(),
             last_packet: None,
-            rows_snapshot: Vec::new(),
+            row_count: 0,
             last_progress_seen: 0,
         }
     }
@@ -67,7 +69,7 @@ impl CaptureLoopState {
             &self.counters,
             ProgressPayload {
                 new_rows: &[],
-                rows_snapshot: &[],
+                rows: CaptureRows::Replace(&[]),
                 row_count: 0,
                 warning_count: 0,
             },
@@ -122,17 +124,15 @@ impl CaptureLoopState {
 
         self.counters.decoded_packets += 1;
         let update = self.assembler.add_blocks_with_update(blocks);
-        if let Some(rows) = update.rows {
-            self.rows_snapshot = rows;
-        }
+        self.row_count = update.row_count;
         emit_progress(
             options,
             target,
             &self.counters,
             ProgressPayload {
                 new_rows: &update.new_rows,
-                rows_snapshot: &self.rows_snapshot,
-                row_count: self.rows_snapshot.len(),
+                rows: update.rows,
+                row_count: self.row_count,
                 warning_count: self.warnings.len(),
             },
         );
@@ -153,8 +153,8 @@ impl CaptureLoopState {
                 self.counters.duplicate_packets,
             )?;
         }
-        let mut rows = self.assembler.rows();
-        self.warnings.extend(self.assembler.warnings);
+        let (mut rows, assembly_warnings) = self.assembler.finish();
+        self.warnings.extend(assembly_warnings);
         rows.shrink_to_fit();
         emit_progress(
             options,
@@ -162,7 +162,7 @@ impl CaptureLoopState {
             &self.counters,
             ProgressPayload {
                 new_rows: &[],
-                rows_snapshot: &rows,
+                rows: CaptureRows::Unchanged,
                 row_count: rows.len(),
                 warning_count: self.warnings.len(),
             },
@@ -189,8 +189,8 @@ impl CaptureLoopState {
             &self.counters,
             ProgressPayload {
                 new_rows: &[],
-                rows_snapshot: &self.rows_snapshot,
-                row_count: self.rows_snapshot.len(),
+                rows: CaptureRows::Unchanged,
+                row_count: self.row_count,
                 warning_count: self.warnings.len(),
             },
         );

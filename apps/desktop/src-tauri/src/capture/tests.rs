@@ -7,6 +7,7 @@ pub(crate) mod tests {
     include!("tests/sessions.rs");
     include!("tests/support.rs");
     include!("tests/auto_page.rs");
+    include!("tests/progress.rs");
     include!("tests/finish.rs");
     include!("tests/backend.rs");
 }

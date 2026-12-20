@@ -149,8 +149,7 @@ impl AutoPager {
     }
 
     fn point(&self, name: &str) -> AutomationResult<Point> {
-        self.profile
-            .points
+        self.points
             .get(name)
             .copied()
             .ok_or_else(|| AutomationError::message(format!("unknown point: {name}")))
