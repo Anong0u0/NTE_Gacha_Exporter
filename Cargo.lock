@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "nte-assets"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "chrono",
  "image",
@@ -1753,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "nte-automation"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "image",
  "nte-image",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "nte-browser-backend"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -1780,7 +1780,7 @@ dependencies = [
 
 [[package]]
 name = "nte-capture"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "nte-core"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "arcstr",
  "atomic-write-file",
@@ -1822,7 +1822,7 @@ dependencies = [
 
 [[package]]
 name = "nte-gacha-exporter-cli"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "chrono",
  "clap",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "nte-gacha-exporter-desktop"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "anyhow",
  "arcstr",
@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "nte-http"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "rustls",
  "rustls-cng-crypto",
@@ -1882,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "nte-image"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "bytemuck",
  "image",
@@ -1912,7 +1912,7 @@ dependencies = [
 
 [[package]]
 name = "nte-pattern"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "quote",
  "regex-lite",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "nte-portable"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "nte-update",
  "windows-sys 0.61.2",
@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "nte-store"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "atomic-write-file",
  "chrono",
@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "nte-update"
-version = "1.2.9"
+version = "1.3.0-beta.1"
 dependencies = [
  "nte-core",
  "semver",
