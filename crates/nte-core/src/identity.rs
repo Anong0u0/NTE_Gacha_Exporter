@@ -1,6 +1,6 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
-use crate::{InternalRecord, MapData, public_record_id_from_material};
+use crate::{GuiError, InternalRecord, MapData, UserData, public_record_id_from_material};
 
 #[derive(Debug, Clone, Copy)]
 pub struct RecordIdentityInput<'a> {
@@ -59,7 +59,7 @@ pub fn stable_record_id_from_key(base_key: &str, occurrence: u64) -> String {
     ])
 }
 
-pub fn canonicalize_records(records: &mut [InternalRecord], map: &MapData) {
+pub fn canonicalize_items(records: &mut [InternalRecord], map: &MapData) {
     for record in &mut *records {
         let ids = std::iter::once(&mut record.item_id).chain(&mut record.secondary_item_id);
         for id in ids {
@@ -69,25 +69,85 @@ pub fn canonicalize_records(records: &mut [InternalRecord], map: &MapData) {
             }
         }
     }
-    assign_record_ids(records);
 }
 
-pub fn assign_record_ids(records: &mut [InternalRecord]) {
-    let mut seen = HashMap::<String, u64>::with_capacity(records.len());
-    for record in records {
-        match seen.entry(record_semantic_key(record)) {
-            Entry::Vacant(first) => {
-                if &record.record_id != first.key() {
-                    record.record_id.clone_from(first.key());
-                }
-                first.insert(1);
+impl UserData {
+    pub fn remap_record_ids(&mut self, ids: &HashMap<String, String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let mapped = |id: String| ids.get(&id).cloned().unwrap_or(id);
+        self.edits = std::mem::take(&mut self.edits)
+            .into_iter()
+            .map(|(id, edit)| (mapped(id), edit))
+            .collect();
+        self.hidden = std::mem::take(&mut self.hidden)
+            .into_iter()
+            .map(mapped)
+            .collect();
+        self.five_pulls = std::mem::take(&mut self.five_pulls)
+            .into_iter()
+            .map(|(id, pulls)| (mapped(id), pulls))
+            .collect();
+    }
+}
+
+// Export order can differ from the order in which identical pulls were acquired.
+// Keep valid occurrence IDs and use the remaining slots for old or noncanonical IDs.
+pub fn assign_record_ids(
+    records: &mut [InternalRecord],
+    user: Option<&mut UserData>,
+) -> Result<(), GuiError> {
+    let mut groups = HashMap::<_, (usize, Vec<usize>)>::with_capacity(records.len());
+    let mut referenced = HashSet::new();
+    for (i, record) in records.iter().enumerate() {
+        let id = &record.record_id;
+        if user.as_ref().is_some_and(|u| {
+            u.edits.contains_key(id) || u.hidden.contains(id) || u.five_pulls.contains_key(id)
+        }) && !referenced.insert(id.clone())
+        {
+            return Err(GuiError::InvalidDocument(format!(
+                "ambiguous record_id: {id}"
+            )));
+        }
+        groups
+            .entry(record_semantic_key(record))
+            .and_modify(|(_, more)| more.push(i))
+            .or_insert_with(|| (i, Vec::new()));
+    }
+    let mut changed = HashMap::new();
+    let mut assign = |record: &mut InternalRecord, id: String| {
+        let old = std::mem::replace(&mut record.record_id, id);
+        if referenced.contains(&old) {
+            changed.insert(old, record.record_id.clone());
+        }
+    };
+    for (key, (first, more)) in groups {
+        if more.is_empty() {
+            if records[first].record_id != key {
+                assign(&mut records[first], key);
             }
-            Entry::Occupied(mut group) => {
-                record.record_id = stable_record_id_from_key(group.key(), *group.get());
-                *group.get_mut() += 1;
-            }
+            continue;
+        }
+        let slots: Vec<_> = (0..=more.len())
+            .map(|i| stable_record_id_from_key(&key, i as u64))
+            .collect();
+        let mut available: HashSet<_> = slots.iter().collect();
+        let missing = std::iter::once(first)
+            .chain(more)
+            .filter(|&i| !available.remove(&records[i].record_id))
+            .collect::<Vec<_>>();
+        for (i, id) in missing
+            .into_iter()
+            .zip(slots.iter().filter(|id| available.contains(id)))
+        {
+            assign(&mut records[i], id.clone());
         }
     }
+    if let Some(user) = user {
+        user.remap_record_ids(&changed);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -129,9 +189,28 @@ mod tests {
             record("b", "2026-06-10 08:11:12", "fork_dustbin"),
         ];
 
-        canonicalize_records(&mut records, crate::bundled_map("en").unwrap());
+        canonicalize_items(&mut records, crate::bundled_map("en").unwrap());
 
+        assign_record_ids(&mut records, None).unwrap();
         assert_ne!(records[0].record_id, records[1].record_id);
         assert_eq!(records[0].record_id, record_semantic_key(&records[0]));
+    }
+
+    #[test]
+    fn rekeyed_import_transfers_all_references_and_rejects_ambiguous_ids() {
+        let old = "legacy".to_string();
+        let mut user = UserData {
+            edits: [(old.clone(), crate::RecordEdit::default())].into(),
+            hidden: [old.clone()].into(),
+            five_pulls: [(old.clone(), 41)].into(),
+            ..UserData::default()
+        };
+        let mut row = record(&old, "2026-05-01 10:00:00", "1010");
+        assert!(assign_record_ids(&mut [row.clone(), row.clone()], Some(&mut user)).is_err());
+        assign_record_ids(std::slice::from_mut(&mut row), Some(&mut user)).unwrap();
+        assert_ne!(row.record_id, old);
+        assert!(user.hidden.contains(&row.record_id));
+        assert!(user.edits.contains_key(&row.record_id));
+        assert_eq!(user.five_pulls[&row.record_id], 41);
     }
 }

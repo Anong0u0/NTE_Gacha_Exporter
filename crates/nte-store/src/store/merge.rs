@@ -11,41 +11,36 @@ pub fn merge_document(
     input: RecordInput<'_>,
     source: (&str, Option<&str>),
 ) -> Result<ImportedProfile, GuiError> {
-    let document = match input {
+    let mut document = match input {
         RecordInput::PublicJson(text) => parse_public_document(text, map)?,
         RecordInput::Capture(records) => PublicDocument::from_capture(records, map)?,
     };
     let mut incoming = document.records;
     map.validate_record_pools(&incoming)?;
     let mut user = data.user.clone();
-    let incoming_pity = document
-        .user
-        .as_ref()
-        .filter(|imported| {
-            imported
-                .current_pity
-                .keys()
-                .any(|kind| !user.current_pity.contains_key(kind))
-        })
-        .cloned();
-    let (mut merged, inserted, skipped) = if data.records.is_empty() && incoming_pity.is_none() {
-        // Imports count identical pulls in source order. An export can list them
-        // newest first, so reassign their IDs in merge order before breaking ties.
-        if !incoming.is_sorted_by(|a, b| !compare_records_chronological(a, b).is_gt()) {
-            sort_records(&mut incoming);
-            nte_core::assign_record_ids(&mut incoming);
-            sort_records(&mut incoming);
-        }
+    let (mut merged, inserted, skipped) = if data.records.is_empty() {
         let inserted = incoming.len() as u64;
         (std::mem::take(&mut incoming), inserted, 0)
     } else {
         let mut merged = data.records.to_vec();
-        let (inserted, skipped) = merge_record_sets(&mut merged, &incoming)?;
+        let (inserted, skipped) =
+            merge_record_sets(&mut merged, &mut incoming, document.user.as_mut())?;
         (merged, inserted, skipped)
     };
-    if !data.records.is_empty() || incoming_pity.is_some() {
-        sort_records(&mut merged);
-    }
+    sort_records(&mut merged);
+    let incoming_pity = document
+        .user
+        .as_ref()
+        .filter(|imported| {
+            !data.records.is_empty() && {
+                imported
+                    .current_pity
+                    .keys()
+                    .any(|kind| !user.current_pity.contains_key(kind))
+            }
+        })
+        .cloned();
+
     let user_counts = document
         .user
         .map(|incoming| merge_imported_user_data(&mut user, incoming))

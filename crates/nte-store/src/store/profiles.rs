@@ -212,7 +212,7 @@ impl JsonStore {
         let mut loaded = self.load_profile(profile_name)?;
         let profile_name = &loaded.profile.name;
         let map = bundled_map(&loaded.locale)?;
-        canonicalize_records(self.records_for_merge(&mut loaded.records), map);
+        canonicalize_items(self.records_for_merge(&mut loaded.records), map);
         let old_last_run = self.read_last_run(profile_name)?;
         let ImportedProfile {
             records: merged,

@@ -3,7 +3,7 @@ use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    GuiError, InternalRecord, MapData, PoolKind, UserData, canonicalize_records, classify_pool_id,
+    GuiError, InternalRecord, MapData, PoolKind, UserData, canonicalize_items, classify_pool_id,
 };
 
 pub const PUBLIC_JSON_SCHEMA: &str = "nte-gacha-export";
@@ -120,13 +120,15 @@ fn finish_document(
     user: Option<&Value>,
     map: &MapData,
 ) -> Result<PublicDocument, GuiError> {
-    let user = match user {
+    let mut user = match user {
         Some(user) if schema_version == PUBLIC_JSON_SCHEMA_VERSION => {
             Some(UserData::deserialize(user)?)
         }
         _ => None,
     };
-    canonicalize_records(&mut records, map);
+    canonicalize_items(&mut records, map);
+    records.sort_by(crate::compare_records_chronological);
+    crate::assign_record_ids(&mut records, user.as_mut())?;
     Ok(PublicDocument { records, user })
 }
 
@@ -152,7 +154,8 @@ impl PublicDocument {
         for record in &mut records {
             normalize_record(record)?;
         }
-        canonicalize_records(&mut records, map);
+        canonicalize_items(&mut records, map);
+        crate::assign_record_ids(&mut records, None)?;
         Ok(Self {
             records,
             user: None,

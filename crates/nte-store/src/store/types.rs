@@ -22,7 +22,7 @@ use nte_core::{
     apply_user_change, carry_user_pulls, merge_imported_user_data,
     manual_matches, restore_user_data, user_catalog, user_preview,
 };
-use nte_core::{canonicalize_records, record_semantic_key, stable_record_id_from_key};
+use nte_core::{canonicalize_items, record_semantic_key, stable_record_id_from_key};
 use nte_core::{PublicDocument, RecordInput, compare_records_chronological, parse_public_document};
 use nte_core::{AnalysisSnapshot, export_public_json};
 

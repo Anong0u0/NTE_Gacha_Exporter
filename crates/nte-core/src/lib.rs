@@ -21,7 +21,7 @@ pub use derived::derive_records;
 pub use export::{export_capture, export_csv, export_public_json};
 pub use i18n::{available_ui_locales, is_ui_locale};
 pub use identity::{
-    RecordIdentityInput, assign_record_ids, canonicalize_records, record_semantic_key,
+    RecordIdentityInput, assign_record_ids, canonicalize_items, record_semantic_key,
     record_semantic_key_from_parts, stable_record_id_from_key,
 };
 pub use import_source::{ImportSource, RecordInput, decode_text};

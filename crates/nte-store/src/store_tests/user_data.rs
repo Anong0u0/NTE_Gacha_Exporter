@@ -640,3 +640,80 @@ fn date_only_game_time_preserves_more_precise_manual_entry() {
     assert_eq!(report.manual_matched, 0);
     assert_eq!(before, user_json(&store, "default"));
 }
+
+#[test]
+fn duplicate_edits_follow_the_same_row_after_partial_capture_and_round_trips() {
+    let tmp = tempfile::tempdir().unwrap();
+    let open = |name: &str| JsonStore::open(tmp.path().join(name)).unwrap();
+    let store = open("source");
+    let import = |items: &[&str]| {
+        let rows = items
+            .iter()
+            .map(|item| record("a", "CardPool_Character", item, "2026-05-02 10:00:00"))
+            .collect();
+        store
+            .import_public_document("default", &public_document(rows), "json", None)
+            .unwrap()
+    };
+    let a = "1010";
+    let b = "fork_dustbin";
+    import(&[b, b, a]);
+    let id = store.profile_record_ids("default").unwrap()[2].clone();
+    let report = import(&[a, a, b, b, b, b, b, b, b, a]);
+    assert_eq!((report.records_inserted, report.records_skipped), (7, 3));
+    apply(
+        &store,
+        "default",
+        UserChange::EditGame {
+            record_id: id.clone(),
+            item_id: Some("1003".into()),
+            time: None,
+            five_pulls: None,
+        },
+    );
+    let ids = store.profile_record_ids("default").unwrap();
+    assert_eq!(
+        ids.iter().collect::<std::collections::HashSet<_>>().len(),
+        10
+    );
+    let hidden = ids[0].clone();
+    apply(
+        &store,
+        "default",
+        UserChange::SetHidden {
+            record_id: hidden.clone(),
+            hidden: true,
+        },
+    );
+    let check = |target: &JsonStore| {
+        let stored =
+            std::fs::read(target.root().join("data/profiles/default/records.json")).unwrap();
+        let disk: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+        let rows = disk["records"].as_array().unwrap();
+        let edited = rows.iter().find(|r| r["record_id"] == id).unwrap();
+        assert_eq!(edited["source_order"], 2);
+        assert_eq!(target.profile_record_ids("default").unwrap(), ids);
+        let user = user_json(target, "default").unwrap();
+        assert_eq!(user["edits"][&id]["item_id"], "1003");
+        assert_eq!(user["hidden"], json!([hidden]));
+    };
+    check(&store);
+    let path = tmp.path().join("export.json");
+    store
+        .export_public_json("default", "zh-Hant", &path)
+        .unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    let backup = store.create_data_backup().unwrap();
+    import(&[]);
+    check(&store);
+    let target = open("json");
+    for _ in 0..2 {
+        target
+            .import_public_document("default", &text, "json", None)
+            .unwrap();
+        check(&target);
+    }
+    let target = open("zip");
+    target.restore_data_backup(&backup).unwrap();
+    check(&target);
+}

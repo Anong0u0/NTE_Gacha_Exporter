@@ -77,7 +77,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
             let mut records =
                 migrate_disk_records(read_zip_json::<DiskRecords>(&mut zip, &records_path)?, map)?;
             map.validate_record_pools(&records.records)?;
-            canonicalize_records(&mut records.records, map);
+            canonicalize_items(&mut records.records, map);
             let last_run_path = format!("profiles/{name}/last-run.json");
             let last_run = if files.contains(&last_run_path) {
                 Some(read_zip_json::<DiskLastRun>(&mut zip, &last_run_path)?.report)
@@ -125,7 +125,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
         let map = bundled_map(&snapshot.settings.locale)?;
         let local_locale = self.read_settings()?.locale;
 
-        for (snapshot_name, snapshot_profile) in &snapshot.profiles {
+        for (snapshot_name, snapshot_profile) in &mut snapshot.profiles {
             records_seen += snapshot_profile.records.len() as u64;
             let existing = self.profile_name_case_insensitive(snapshot_name)?;
             let target_name = existing.unwrap_or_else(|| snapshot_name.clone());
@@ -134,9 +134,9 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                 profiles_merged += 1;
                 let mut records = self.read_records(&target_name, &local_locale)?;
                 let merged = self.records_for_merge(&mut records);
-                canonicalize_records(merged, map);
+                canonicalize_items(merged, map);
                 let (inserted, skipped) =
-                    merge_record_sets(merged, &snapshot_profile.records)?;
+                    merge_record_sets(merged, &mut snapshot_profile.records, snapshot_profile.user.as_mut())?;
                 records_inserted += inserted;
                 records_skipped += skipped;
                 sort_records(merged);

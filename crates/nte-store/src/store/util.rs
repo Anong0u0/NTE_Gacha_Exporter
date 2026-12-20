@@ -122,10 +122,11 @@ fn migrate_legacy_records(
 
 fn merge_record_sets(
     merged: &mut Vec<InternalRecord>,
-    incoming: &[InternalRecord],
+    incoming: &mut [InternalRecord],
+    user: Option<&mut UserData>,
 ) -> Result<(u64, u64), GuiError> {
-    let mut incoming = incoming.iter().collect::<Vec<_>>();
-    incoming.sort_by(|a, b| compare_records_chronological(a, b));
+    sort_records(incoming);
+    let mut changed = HashMap::new();
     #[derive(Default)]
     struct Occurrences {
         existing: Vec<usize>,
@@ -151,7 +152,14 @@ fn merge_record_sets(
         };
         let occurrence = group.get().seen;
         group.get_mut().seen += 1;
-        if let Some(&existing_index) = group.get().existing.get(occurrence) {
+        // An edited partial export can refer to a later copy of the same reward.
+        if user.is_some() && group.get().existing.len() > 1
+            && let Some((position, _)) = group.get().existing.iter().enumerate().skip(occurrence)
+                .find(|(_, i)| merged[**i].source_order == record.source_order)
+        {
+            group.get_mut().existing.swap(occurrence, position);
+        }
+        let target = if let Some(&existing_index) = group.get().existing.get(occurrence) {
             let existing = &mut merged[existing_index];
             match (&existing.lottery_id, &record.lottery_id) {
                 (None, Some(_)) => existing.lottery_id = record.lottery_id.clone(),
@@ -164,12 +172,23 @@ fn merge_record_sets(
                 _ => {}
             }
             skipped += 1;
+            (existing.record_id != record.record_id).then(|| existing.record_id.clone())
         } else {
-            let mut record = record.clone();
-            record.record_id = stable_record_id_from_key(group.key(), occurrence as u64);
-            merged.push(record);
             inserted += 1;
+            (!group.get().existing.is_empty()).then(||stable_record_id_from_key(group.key(), occurrence as u64))
+        };
+        if let Some(target) = target {
+            let old = std::mem::replace(&mut record.record_id, target);
+            if user.is_some() {
+                changed.insert(old, record.record_id.clone());
+            }
         }
+        if occurrence >= group.get().existing.len() {
+            merged.push(record.clone());
+        }
+    }
+    if let Some(user) = user {
+        user.remap_record_ids(&changed);
     }
     Ok((inserted, skipped))
 }
