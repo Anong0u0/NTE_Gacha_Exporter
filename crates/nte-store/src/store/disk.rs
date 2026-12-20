@@ -185,31 +185,6 @@ impl JsonStore {
         self.profile_dir(name).join("last-run.json")
     }
 
-    fn add_backup_dir(
-        &self,
-        zip: &mut ZipWriter<fs::File>,
-        options: FileOptions,
-        relative_dir: &Path,
-        files: &mut Vec<String>,
-    ) -> Result<(), GuiError> {
-        let dir = self.root.join("data").join(relative_dir);
-        if !dir.exists() {
-            return Ok(());
-        }
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let file_type = entry.file_type()?;
-            let name = entry.file_name();
-            let relative = relative_dir.join(name);
-            if file_type.is_dir() {
-                self.add_backup_dir(zip, options, &relative, files)?;
-            } else if file_type.is_file() {
-                self.add_backup_file(zip, options, &relative, files)?;
-            }
-        }
-        Ok(())
-    }
-
     fn add_backup_file(
         &self,
         zip: &mut ZipWriter<fs::File>,
@@ -218,13 +193,9 @@ impl JsonStore {
         files: &mut Vec<String>,
     ) -> Result<(), GuiError> {
         let path = self.root.join("data").join(relative);
-        if !path.is_file() {
-            return Ok(());
-        }
         let name = relative.to_string_lossy().replace('\\', "/");
         zip.start_file(&name, options)?;
-        let bytes = fs::read(path)?;
-        zip.write_all(&bytes)?;
+        std::io::copy(&mut fs::File::open(path)?,zip)?;
         files.push(name);
         Ok(())
     }

@@ -1,6 +1,9 @@
 impl JsonStore {
-fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> {
-        let file = fs::File::open(path)?;
+    fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> {
+        Self::parse_backup_snapshot(fs::File::open(path)?)
+    }
+
+    fn parse_backup_snapshot(file: fs::File) -> Result<BackupSnapshot, GuiError> {
         let mut zip = ZipArchive::new(file)?;
         let manifest: BackupManifest = read_zip_json(&mut zip, "manifest.json")?;
         if manifest.schema != "nte-gacha-exporter-data-backup" || manifest.schema_version != 1 {

@@ -262,7 +262,7 @@ impl JsonStore {
         let backup = self.create_generated_data_backup()?;
         match self.import_document(profile_name, input, source_kind, source_path) {
             Ok(report) => {
-                self.cleanup_generated_backups_keep_latest()?;
+                self.cleanup_generated_backups_keep_latest(&backup)?;
                 Ok(report)
             }
             Err(error) => {

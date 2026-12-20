@@ -401,7 +401,10 @@ fn cleanup_generated_backups_keeps_latest_direct_file_only() {
     std::fs::write(&unknown, b"unknown").unwrap();
     std::fs::create_dir(&matching_dir).unwrap();
 
-    store.cleanup_generated_backups_keep_latest().unwrap();
+    let verified = store.create_data_backup_at(&latest).unwrap();
+    store
+        .cleanup_generated_backups_keep_latest(&verified)
+        .unwrap();
 
     assert!(!oldest.exists());
     assert!(!middle.exists());
@@ -448,7 +451,10 @@ fn cleanup_generated_backups_skips_symlink_without_deleting_target() {
     symlink(&outside, &link).unwrap();
     std::fs::write(&latest, b"latest").unwrap();
 
-    store.cleanup_generated_backups_keep_latest().unwrap();
+    let verified = store.create_data_backup_at(&latest).unwrap();
+    store
+        .cleanup_generated_backups_keep_latest(&verified)
+        .unwrap();
 
     assert_eq!(std::fs::read(&outside).unwrap(), b"keep");
     assert!(
@@ -595,4 +601,58 @@ fn restore_backup_merges_existing_profile_creates_new_profile_and_overwrites_set
     assert!(settings.capture_auto_page_enabled);
     assert!(settings.capture_full_update_enabled);
     assert!(settings.capture_windivert_backend_enabled);
+}
+
+#[test]
+fn backup_ignores_unmanaged_files_and_validates_before_replacing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let profile = tmp.path().join("data/profiles/default");
+    std::fs::write(profile.join(".records.json.stray"), "incomplete").unwrap();
+    let backup = store.create_data_backup().unwrap();
+    let target = JsonStore::open(tmp.path().join("target")).unwrap();
+    target.restore_data_backup(&backup).unwrap();
+    let good = std::fs::read(&backup.path).unwrap();
+    std::fs::write(profile.join("last-run.json"), "{").unwrap();
+    assert!(store.create_data_backup_at(&backup.path).is_err());
+    assert!(store.create_data_backup().is_err());
+    assert_eq!(std::fs::read(&backup.path).unwrap(), good);
+    target.restore_data_backup(&backup).unwrap();
+}
+
+#[test]
+fn export_and_backup_do_not_overwrite_store_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    for name in [
+        "settings.json",
+        "profiles/default/records.json",
+        "profiles/default/user.json",
+        "profiles/default/../default/profile.json",
+    ] {
+        let path = tmp.path().join("data").join(name);
+        let original = std::fs::read(&path).ok();
+        assert!(store.export_public_json("default", "en", &path).is_err());
+        assert!(store.export_csv("default", "en", &path).is_err());
+        assert!(store.create_data_backup_at(&path).is_err());
+        assert_eq!(std::fs::read(&path).ok(), original);
+    }
+    store
+        .export_public_json("default", "en", tmp.path().join("records.json"))
+        .unwrap();
+}
+
+#[test]
+fn later_invalid_filename_does_not_displace_a_verified_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    std::fs::write(
+        tmp.path()
+            .join("data/backups/backup-9999999999-000000000-0.zip"),
+        b"bad",
+    )
+    .unwrap();
+    let verified = store.create_data_backup().unwrap();
+    let target = JsonStore::open(tmp.path().join("target")).unwrap();
+    target.restore_data_backup(&verified).unwrap();
 }

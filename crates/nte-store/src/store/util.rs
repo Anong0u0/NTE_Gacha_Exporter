@@ -365,19 +365,19 @@ impl JsonStore {
         if migrations.is_empty() {
             return Ok(());
         }
-        let _backup = self.create_generated_data_backup()?;
+        let backup = self.create_generated_data_backup()?;
         for (profile_name, records) in migrations {
             self.write_records(profile_name, &records)?;
         }
-        self.cleanup_generated_backups_keep_latest()
+        self.cleanup_generated_backups_keep_latest(&backup)
     }
 
-    pub fn cleanup_generated_backups_keep_latest(&self) -> Result<(), GuiError> {
-        prune_generated_artifacts_keep_latest(&self.root.join("data/backups"), "backup-", ".zip")
+    pub(crate) fn cleanup_generated_backups_keep_latest(&self, backup: &DataBackup) -> Result<(), GuiError> {
+        prune_generated_artifacts_keep_latest(&self.root.join("data/backups"), "backup-", ".zip", Some(&backup.path))
     }
 
     pub fn cleanup_generated_raw_runs_keep_latest(&self) -> Result<(), GuiError> {
-        prune_generated_artifacts_keep_latest(&self.root.join("data/runs"), "raw-", ".jsonl")
+        prune_generated_artifacts_keep_latest(&self.root.join("data/runs"), "raw-", ".jsonl", None)
     }
 }
 
@@ -385,6 +385,7 @@ fn prune_generated_artifacts_keep_latest(
     dir: &Path,
     prefix: &str,
     suffix: &str,
+    verified: Option<&Path>,
 ) -> Result<(), GuiError> {
     let metadata = match fs::symlink_metadata(dir) {
         Ok(metadata) => metadata,
@@ -419,6 +420,10 @@ fn prune_generated_artifacts_keep_latest(
     }
 
     candidates.sort_by(|left, right| right.0.cmp(&left.0));
+    // If the clock moved backwards, the newest filename isn't the ZIP we verified.
+    if verified.is_some_and(|keep| candidates.first().is_none_or(|(_,path)| path != keep)) {
+        return Ok(());
+    }
     for (_, path) in candidates.into_iter().skip(1) {
         fs::remove_file(path)?;
     }

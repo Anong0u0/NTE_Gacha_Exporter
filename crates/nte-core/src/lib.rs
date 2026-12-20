@@ -18,7 +18,9 @@ pub use analysis::{
     pool_kind_detail, profile_analysis_view, record_filter_options, record_position,
 };
 pub use derived::derive_records;
-pub use export::{export_capture, export_csv, export_public_json};
+pub use export::{
+    PROFILE_FILES, export_capture, export_csv, export_public_json, prepare_export_path,
+};
 pub use i18n::{available_ui_locales, is_ui_locale};
 pub use identity::{
     RecordIdentityInput, assign_record_ids, canonicalize_items, record_semantic_key,

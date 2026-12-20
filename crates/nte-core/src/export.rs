@@ -321,13 +321,46 @@ fn csv_header<'a>(map: &'a MapData, field: &'a str) -> &'a str {
         .unwrap_or(field)
 }
 
+pub const PROFILE_FILES: [&str; 4] = ["profile.json", "records.json", "last-run.json", "user.json"];
+
+pub fn prepare_export_path(path: &Path) -> Result<(), GuiError> {
+    let absolute = std::path::absolute(path)?;
+    let Some(parent) = absolute.parent() else {
+        return Ok(());
+    };
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .trim_end_matches([' ', '.'])
+            .to_ascii_lowercase()
+    };
+    let file = name(&absolute);
+    let dir = match parent.canonicalize() {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => parent.to_owned(),
+        Err(e) => return Err(e.into()),
+    };
+    let profile = dir.parent().is_some_and(|p| {
+        name(p) == "profiles" && p.parent().is_some_and(|root| name(root) == "data")
+    });
+    if (profile && PROFILE_FILES.contains(&file.as_str()))
+        || (name(&dir) == "data" && file == "settings.json" && dir.join("profiles").is_dir())
+    {
+        return Err(GuiError::InvalidDocument(format!(
+            "cannot overwrite application data: {}",
+            path.display()
+        )));
+    }
+    std::fs::create_dir_all(parent)?;
+    Ok(())
+}
+
 fn write_file(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<AtomicWriteFile>) -> Result<(), GuiError>,
 ) -> Result<(), GuiError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    prepare_export_path(path)?;
     let mut out = BufWriter::new(AtomicWriteFile::open(path)?);
     write(&mut out)?;
     out.into_inner().map_err(|e| e.into_error())?.commit()?;
