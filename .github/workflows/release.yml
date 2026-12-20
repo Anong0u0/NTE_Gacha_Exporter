@@ -285,46 +285,6 @@ jobs:
           name: windows-release-assets
           path: release-assets
 
-      - name: Build release notes
-        id: notes
-        shell: bash
-        env:
-          TAG_NAME: ${{ needs.package-windows.outputs.tagName }}
-          ASSET_NAME: ${{ needs.package-windows.outputs.assetName }}
-          MANIFEST_NAME: ${{ needs.package-windows.outputs.manifestName }}
-        run: |
-          set -euo pipefail
-
-          git fetch --tags --force
-
-          previous_tag="$(git tag --sort=-v:refname --merged "$TAG_NAME" | awk -v current="$TAG_NAME" '$0 != current { print; exit }')"
-          if [[ -n "$previous_tag" ]]; then
-            range="${previous_tag}..${TAG_NAME}"
-            title="更新日誌 ${previous_tag} -> ${TAG_NAME}:"
-          else
-            range="$TAG_NAME"
-            title="更新日誌 ${TAG_NAME}:"
-          fi
-
-          {
-            echo "### ${title}"
-            commits="$(git log --pretty=format:'* %s (%an)' "$range" || true)"
-            if [[ -n "$commits" ]]; then
-              echo "$commits"
-            else
-              echo "* Initial release notes range unavailable."
-            fi
-            echo
-            echo "### Download / 下載說明"
-            echo "* [${ASSET_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${ASSET_NAME})"
-            echo "  * Download, extract it, then run \`nte-gacha-exporter.exe\`."
-            echo "  * 下載，解壓縮後執行 \`nte-gacha-exporter.exe\`。"
-            echo
-            echo "### Do not download / 不要下載"
-            echo "* [${MANIFEST_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${MANIFEST_NAME}) For updater only. 僅供更新器使用。"
-            echo '* `Source code zip/tar.gz` Not the app. 不是應用程式。'
-          } > release-notes.md
-
       - name: Resolve release flags
         id: flags
         shell: bash
@@ -340,6 +300,75 @@ jobs:
           fi
 
           echo "prereleaseFlag=${prerelease_flag}" >> "$GITHUB_OUTPUT"
+
+      - name: Build release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE_FLAG: ${{ steps.flags.outputs.prereleaseFlag }}
+          TAG_NAME: ${{ needs.package-windows.outputs.tagName }}
+          ASSET_NAME: ${{ needs.package-windows.outputs.assetName }}
+          MANIFEST_NAME: ${{ needs.package-windows.outputs.manifestName }}
+        run: |
+          set -euo pipefail
+
+          git fetch --tags --force
+
+          # Stable updates exclude both GitHub prereleases and prerelease versions.
+          stable_tags=""
+          if [[ -z "$PRERELEASE_FLAG" ]]; then
+            stable_tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false)
+                | .tag_name | select(split("+")[0] | contains("-") | not)')"
+          fi
+
+          tags="$(git -c versionsort.suffix=- tag --sort=-v:refname --merged "$TAG_NAME" --list 'v[0-9]*')"
+          previous_tag="$(awk -v current="$TAG_NAME" -v prerelease="$PRERELEASE_FLAG" '
+            NR == FNR { stable[$0] = 1; next }
+            $0 != current && (prerelease || $0 in stable) { print; exit }
+          ' <(printf '%s\n' "$stable_tags") - <<< "$tags")"
+
+          if [[ -n "$previous_tag" ]]; then
+            range="${previous_tag}..${TAG_NAME}"
+            title="更新日誌 ${previous_tag} -> ${TAG_NAME}:"
+          else
+            range="$TAG_NAME"
+            title="更新日誌 ${TAG_NAME}:"
+          fi
+
+          {
+            echo "### ${title}"
+            # The app reads only the first ### section, so keep all groups inside it.
+            commits="$(git log --format='%s' "$range" | awk '
+              /^(bump to |init )/ { next }
+              match($0, /^[a-z]+(\([^)]*\))?!?: /) {
+                type = substr($0, 1, RLENGTH)
+                $0 = substr($0, RLENGTH + 1)
+                sub(/[(!:].*/, "", type)
+                if (type == "feat") { feat = feat "* " $0 "\n"; next }
+                if (type == "fix")  { fix = fix "* " $0 "\n"; next }
+              }
+              { other = other "* " $0 "\n" }
+              END {
+                if (feat != "")  printf "【新功能】\n%s\n", feat
+                if (fix != "")   printf "【修正】\n%s\n", fix
+                if (other != "") printf "【其他】\n%s", other
+              }' || true)"
+            if [[ -n "$commits" ]]; then
+              echo "$commits"
+            else
+              echo "* 本次更新未列出變更項目。"
+            fi
+            echo
+            echo "### Download / 下載說明"
+            echo "* [${ASSET_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${ASSET_NAME})"
+            echo "  * Download, extract it, then run \`nte-gacha-exporter.exe\`."
+            echo "  * 下載，解壓縮後執行 \`nte-gacha-exporter.exe\`。"
+            echo
+            echo "### Do not download / 不要下載"
+            echo "* [${MANIFEST_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${MANIFEST_NAME}) For updater only. 僅供更新器使用。"
+            echo '* `Source code zip/tar.gz` Not the app. 不是應用程式。'
+          } > release-notes.md
 
       - name: Publish GitHub Release
         shell: bash

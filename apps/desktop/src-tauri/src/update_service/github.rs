@@ -59,50 +59,61 @@ pub(super) fn collect_update_manifest_and_changelog_with_resolver(
     mut resolve_manifest: impl FnMut(&str) -> Result<UpdateManifest, ApiError>,
 ) -> Result<FetchedUpdateManifest, ApiError> {
     let current = parse_update_version(current_version)?;
-    let target = releases
+    let mut versions = releases
         .iter()
-        .filter(|release| release_matches_channel(release, channel))
-        .filter_map(|release| Some((release, release.tag_version()?)))
-        .max_by(|(_, left), (_, right)| left.cmp(right))
-        .ok_or_else(|| {
-            api_error_message("update_release_missing", "no matching GitHub release found")
-        })?;
-
-    let manifest_url = release_manifest_url(target.0).ok_or_else(|| {
-        api_error_message("update_manifest_missing", "release update manifest missing")
-    })?;
-    let manifest = resolve_manifest(&manifest_url)?;
-    if !manifest_matches_channel(&manifest, channel) {
-        return Err(api_error_message(
-            "update_release_missing",
-            "no matching GitHub release found",
-        ));
-    }
-
-    let target_version = parse_update_version(&manifest.version)?;
-    let mut changelog = releases
-        .into_iter()
-        .filter(|release| release_matches_channel(release, channel))
+        .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = release.tag_version()?;
-            (version > current
-                && version <= target_version
-                && version_matches_channel(&version, channel))
-            .then_some((version, release))
-        })
-        .filter_map(|(version, release)| {
-            let release_notes = first_release_notes_section(&release.body.unwrap_or_default());
-            (!release_notes.is_empty()).then_some((
-                version,
-                UpdateChangelogEntry {
-                    version: normalize_version(&release.tag_name).to_string(),
-                    release_notes,
-                },
-            ))
+            let prerelease = release.prerelease || !version.pre.is_empty();
+            (channel == UpdateChannel::Beta || !prerelease)
+                .then_some((version, release, prerelease))
         })
         .collect::<Vec<_>>();
-    changelog.sort_by(|(left, _), (right, _)| right.cmp(left));
-    let changelog = changelog.into_iter().map(|(_, entry)| entry).collect();
+
+    let missing_release =
+        || api_error_message("update_release_missing", "no matching GitHub release found");
+    let (_, target, _) = versions
+        .iter()
+        .max_by(|(left, ..), (right, ..)| left.cmp(right))
+        .ok_or_else(missing_release)?;
+    let manifest_url = release_manifest_url(target).ok_or_else(|| {
+        api_error_message("update_manifest_missing", "release update manifest missing")
+    })?;
+    let manifest = resolve_manifest(manifest_url)?;
+    let version = parse_update_version(&manifest.version);
+    let target_version = match channel {
+        UpdateChannel::Beta => version?,
+        UpdateChannel::Stable => version
+            .ok()
+            .filter(|v| manifest.channel == UpdateChannel::Stable && v.pre.is_empty())
+            .ok_or_else(missing_release)?,
+    };
+
+    versions.retain(|(version, ..)| *version > current && *version <= target_version);
+    versions.sort_unstable_by(|(left, ..), (right, ..)| right.cmp(left));
+
+    // Stable notes cover all prereleases of the same version and sort before them.
+    let mut stable_version = None;
+    let changelog = versions
+        .into_iter()
+        .filter_map(|(version, release, prerelease)| {
+            let base = (version.major, version.minor, version.patch);
+            if prerelease && stable_version == Some(base) {
+                return None;
+            }
+            let release_notes = first_release_notes_section(release.body.as_deref()?);
+            if release_notes.is_empty() {
+                return None;
+            }
+            if !prerelease {
+                stable_version = Some(base);
+            }
+            Some(UpdateChangelogEntry {
+                version: normalize_version(&release.tag_name).to_string(),
+                release_notes,
+            })
+        })
+        .collect();
 
     Ok(FetchedUpdateManifest {
         manifest,
@@ -110,27 +121,12 @@ pub(super) fn collect_update_manifest_and_changelog_with_resolver(
     })
 }
 
-fn release_manifest_url(release: &GithubRelease) -> Option<String> {
+fn release_manifest_url(release: &GithubRelease) -> Option<&str> {
     release
         .assets
         .iter()
         .find(|asset| asset.name == UPDATE_MANIFEST_ASSET)
-        .map(|asset| asset.browser_download_url.clone())
-}
-
-fn manifest_matches_channel(manifest: &UpdateManifest, channel: UpdateChannel) -> bool {
-    match channel {
-        UpdateChannel::Stable => {
-            manifest.channel == UpdateChannel::Stable
-                && parse_update_version(&manifest.version)
-                    .is_ok_and(|version| version_matches_channel(&version, channel))
-        }
-        UpdateChannel::Beta => true,
-    }
-}
-
-fn version_matches_channel(version: &Version, channel: UpdateChannel) -> bool {
-    channel == UpdateChannel::Beta || version.pre.is_empty()
+        .map(|asset| asset.browser_download_url.as_str())
 }
 
 fn parse_update_version(value: &str) -> Result<Version, ApiError> {
@@ -140,10 +136,6 @@ fn parse_update_version(value: &str) -> Result<Version, ApiError> {
             format!("invalid update version: {value}"),
         )
     })
-}
-
-fn release_matches_channel(release: &GithubRelease, channel: UpdateChannel) -> bool {
-    !release.draft && (channel == UpdateChannel::Beta || !release.prerelease)
 }
 
 pub(super) fn first_release_notes_section(body: &str) -> String {

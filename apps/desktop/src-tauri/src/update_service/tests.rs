@@ -189,12 +189,8 @@ fn update_changelog_downloads_only_target_manifest() {
 fn stable_fast_check_skips_prereleases_and_drafts() {
     let report = collect_update_manifest_and_changelog_with_resolver(
         vec![
-            release_with_manifest(
-                "v1.3.0-beta.1",
-                true,
-                "https://example.invalid/1.3.0-beta.1.json",
-                "### 更新日誌\nbeta",
-            ),
+            release_without_manifest("v1.3.0", true, "manually flagged prerelease"),
+            release_without_manifest("v1.3.0-beta.1", false, "prerelease tag"),
             draft_release_with_manifest(
                 "v1.2.9",
                 false,
@@ -277,6 +273,55 @@ fn beta_fast_check_can_target_newer_stable_release() {
     .expect("beta report should accept stable target");
 
     assert_eq!(report.manifest.version, "1.2.9");
+}
+
+#[test]
+fn stable_notes_replace_only_their_own_prereleases_on_both_channels() {
+    for (channel, current) in [
+        (UpdateChannel::Stable, "1.2.9"),
+        (UpdateChannel::Beta, "1.2.9"),
+        (UpdateChannel::Beta, "1.3.0-beta.1"),
+        (UpdateChannel::Beta, "1.3.0-beta.2"),
+    ] {
+        let report = collect_update_manifest_and_changelog_with_resolver(
+            vec![
+                release_without_manifest("v1.3.0-beta.2", true, "B"),
+                release_with_manifest("v1.3.0", false, "stable.json", "C\nB\nA"),
+                release_without_manifest("v1.3.0-beta.1", true, "A"),
+            ],
+            channel,
+            current,
+            manifest_resolver(&[("stable.json", "1.3.0", UpdateChannel::Stable)]),
+        )
+        .unwrap();
+
+        assert_eq!(report.changelog.len(), 1, "{channel:?} from {current}");
+        assert_eq!(report.changelog[0].version, "1.3.0");
+        assert_eq!(report.changelog[0].release_notes, "C\nB\nA");
+    }
+}
+
+#[test]
+fn beta_changelog_keeps_unreleased_series_and_earlier_stable_notes() {
+    let report = collect_update_manifest_and_changelog_with_resolver(
+        vec![
+            release_with_manifest("v1.3.1-beta.2", true, "beta.json", "E"),
+            release_without_manifest("v1.3.1-beta.1", true, "D"),
+            release_without_manifest("v1.3.0", false, "C\nB\nA"),
+            release_without_manifest("v1.3.0-beta.1", true, "A"),
+        ],
+        UpdateChannel::Beta,
+        "1.2.9",
+        manifest_resolver(&[("beta.json", "1.3.1-beta.2", UpdateChannel::Beta)]),
+    )
+    .unwrap();
+
+    let notes: Vec<_> = report
+        .changelog
+        .iter()
+        .map(|entry| entry.release_notes.as_str())
+        .collect();
+    assert_eq!(notes, ["E", "D", "C\nB\nA"]);
 }
 
 #[test]
