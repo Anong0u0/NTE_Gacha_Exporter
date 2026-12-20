@@ -1,13 +1,16 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
-use crate::rules::TEN_PULL_SIZE;
+use crate::rules::{TEN_PULL_SIZE, update_five_guarantee};
 use crate::{
     BannerResolveInput, CurrentPity, GuiError, MapData, NoDetailRow, PityBadge, PityState,
     PoolKind, RateUpResult, RecordDerived, ResolvedBannerOccurrence, ResolvedBannerSource,
-    rate_up_result, rule_for_resolved_banner, update_guarantee_state_for,
+    rate_up_result, rule_for_resolved_banner,
 };
 
-use super::display::display_record;
+use arcstr::ArcStr;
+
+use super::display::{DisplayCatalog, display_record};
 use super::entries::{Entries, Entry};
 use super::plan::{PoolPlan, Step, gap_id};
 use super::{AutoFour, PoolState, Timeline, TimelineGap, pool_hard_pity};
@@ -29,7 +32,7 @@ pub(super) fn derive_timeline(
             let key = plan.steps[position..]
                 .iter()
                 .find_map(|step| match step {
-                    Step::Entry { index, .. } => Some(entries.entries[*index].key.as_str()),
+                    Step::Entry { index, .. } => Some(entries.entries[*index].key()),
                     Step::Gap { .. } => None,
                 })
                 .unwrap_or_default();
@@ -44,30 +47,43 @@ pub(super) fn derive_timeline(
         ..Timeline::default()
     };
     let mut pending = Vec::new();
+    let mut banners = HashMap::new();
     for (_, kind, step) in ordered {
         match step {
             Step::Entry { index, pity_before } => {
                 let entry = &entries.entries[index];
                 let hit = plans[&kind].hits.get(&index).copied();
-                let (derived, source) = counters.record(
+                let key = BannerResolveInput {
+                    pool_id: &entry.record.pool_id,
+                    lottery_id: entry.record.lottery_id.as_deref(),
+                };
+                let banner = match banners.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(slot) => slot.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        slot.insert(BannerContext::new(entry, map)?)
+                    }
+                };
+                let derived = counters.record(
                     entry,
+                    banner,
                     &occurrences[index],
                     map,
                     pity_before,
                     hit.map(|hit| hit.state),
-                )?;
+                );
                 let position = timeline.records.len();
                 if let Some(hit) = hit {
                     timeline.hits.insert(entry.record.record_id.clone(), hit);
                 }
-                timeline.records.push(display_record(
+                timeline.records.push(Arc::new(display_record(
+                    &mut counters.catalog,
                     entry,
                     map,
                     derived,
-                    source,
-                    occurrences[index].clone(),
+                    Arc::clone(&banner.source),
+                    Arc::clone(&occurrences[index]),
                     position as u64,
-                )?);
+                )));
                 timeline
                     .gaps
                     .extend(pending.drain(..).map(|row| TimelineGap {
@@ -79,7 +95,7 @@ pub(super) fn derive_timeline(
                 let occurrence = hit.map(|index| &occurrences[index]);
                 let hit = hit.map(|index| &entries.entries[index]);
                 let source = hit.map(|hit| banner_source(hit, map));
-                let from = counters.gap(kind, pulls, occurrence, source.as_ref());
+                let from = counters.gap(kind, pulls, occurrence.map(Arc::as_ref), source.as_ref());
                 if let (Some(hit), Some(source), Some(occurrence)) = (hit, source, occurrence) {
                     pending.push(NoDetailRow {
                         id: gap_id(hit),
@@ -87,8 +103,8 @@ pub(super) fn derive_timeline(
                         pulls,
                         pull_no_from: from,
                         pull_no_to: from + pulls - 1,
-                        banner_occurrence: occurrence.clone(),
-                        banner_source: source,
+                        banner_occurrence: Arc::clone(occurrence),
+                        banner_source: Arc::new(source),
                         time: hit.record.time.clone(),
                     });
                 }
@@ -130,19 +146,38 @@ fn banner_source(entry: &Entry<'_>, map: &MapData) -> ResolvedBannerSource {
     })
 }
 
+struct BannerContext {
+    source: Arc<ResolvedBannerSource>,
+    rule: crate::RuleResolution,
+    view: Arc<crate::GachaRuleView>,
+}
+
+impl BannerContext {
+    fn new(entry: &Entry<'_>, map: &MapData) -> Result<Self, GuiError> {
+        let source = Arc::new(banner_source(entry, map));
+        let rule = rule_for_resolved_banner(map, &entry.record, &source)?;
+        Ok(Self {
+            source,
+            view: Arc::new(rule.view()),
+            rule,
+        })
+    }
+}
+
 #[derive(Default)]
-struct Counters {
+struct Counters<'a> {
+    catalog: DisplayCatalog<'a>,
     global: u64,
     pool: HashMap<PoolKind, u64>,
-    source: HashMap<String, u64>,
-    occurrence: HashMap<String, u64>,
+    source: HashMap<ArcStr, u64>,
+    occurrence: HashMap<ArcStr, u64>,
     gift: HashMap<PoolKind, Option<u64>>,
     fork_4: u64,
     fork_up: u64,
-    guarantee: HashMap<(String, u8), bool>,
+    guarantee: HashMap<&'a str, bool>,
 }
 
-impl Counters {
+impl<'a> Counters<'a> {
     fn gap(
         &mut self,
         kind: PoolKind,
@@ -155,12 +190,12 @@ impl Counters {
         let from = *pool + 1;
         *pool += pulls;
         if let Some(source_id) = source.and_then(|source| source.source_id.clone()) {
-            *self.source.entry(source_id).or_default() += pulls;
+            *self.source.entry(source_id.into()).or_default() += pulls;
         }
         if let Some(occurrence_id) =
             occurrence.and_then(|occurrence| occurrence.occurrence_id.clone())
         {
-            *self.occurrence.entry(occurrence_id).or_default() += pulls;
+            *self.occurrence.entry(occurrence_id.into()).or_default() += pulls;
         }
         if kind == PoolKind::ForkLottery {
             self.fork_up += pulls;
@@ -174,21 +209,22 @@ impl Counters {
     fn record(
         &mut self,
         entry: &Entry<'_>,
-        banner_occurrence: &ResolvedBannerOccurrence,
+        banner: &BannerContext,
+        banner_occurrence: &'a ResolvedBannerOccurrence,
         map: &MapData,
         pity_5_before: u64,
         hit_state: Option<PityState>,
-    ) -> Result<(RecordDerived, ResolvedBannerSource), GuiError> {
+    ) -> RecordDerived {
         let record = &entry.record;
         let pool_kind = entry.pool_kind;
         let fork = pool_kind == PoolKind::ForkLottery;
-        let banner_source = banner_source(entry, map);
-        let rule = rule_for_resolved_banner(map, record, &banner_source)?;
+        let banner_source = &banner.source;
+        let rule = &banner.rule;
         let counts = entry.counts;
         let rarity = map.item_rarity(&record.item_id);
         let hit_rarity = entry.hit;
-        let banner_source_id = banner_source.source_id.clone();
-        let banner_occurrence_id = banner_occurrence.occurrence_id.clone();
+        let banner_source_id = self.catalog.optional(&banner_source.source_id);
+        let banner_occurrence_id = self.catalog.optional(&banner_occurrence.occurrence_id);
 
         let (global_pull_no, pull_no_in_pool_kind, pull_no_in_banner_source, occurrence_no) =
             if counts {
@@ -210,15 +246,13 @@ impl Counters {
         let rate_up = rarity
             .filter(|rarity| counts && matches!(rarity, 4 | 5))
             .map_or(RateUpResult::Unknown, |rarity| {
-                rate_up_result(map, record, rarity, &banner_source)
+                rate_up_result(map, record, rarity, banner_source)
             });
         let (guarantee_5_before, guarantee_5_after) = if counts {
-            update_guarantee_state_for(
+            update_five_guarantee(
                 &mut self.guarantee,
-                &rule,
-                &banner_source,
+                &rule.rule,
                 banner_occurrence,
-                5,
                 (hit_rarity == Some(5)).then_some(rate_up),
             )
         } else {
@@ -261,11 +295,11 @@ impl Counters {
             after
         });
 
-        let derived = RecordDerived {
-            record_id: record.record_id.clone(),
+        RecordDerived {
+            record_id: ArcStr::from(record.record_id.as_str()),
             banner_source_id,
             banner_occurrence_id,
-            banner_occurrence_version: banner_occurrence.version.clone(),
+            banner_occurrence_version: self.catalog.optional(&banner_occurrence.version),
             counts_as_pull: counts,
             global_pull_no,
             pull_no_in_pool_kind,
@@ -284,9 +318,8 @@ impl Counters {
             fork_up_pity_after,
             fork_forced_up,
             pity_5_state: hit_state.unwrap_or_default(),
-            rule: rule.view(),
-        };
-        Ok((derived, banner_source))
+            rule: Arc::clone(&banner.view),
+        }
     }
 
     fn ten_pull_progress(

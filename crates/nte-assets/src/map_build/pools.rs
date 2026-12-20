@@ -81,9 +81,8 @@ fn fork_pool_meta(
 }
 
 fn strip_rich_text(value: &str) -> String {
-    Regex::new(r"</?[^>]+>")
-        .expect("valid regex")
-        .replace_all(value, "")
+    static TAG: LazyLock<Regex> = lazy_regex!(r"</?[^>]+>");
+    TAG.replace_all(value, "")
         .trim()
         .to_string()
 }
@@ -106,22 +105,20 @@ fn clean_pool_title(value: Option<String>) -> Option<String> {
 }
 
 fn description_pool_title(value: Option<String>) -> Option<String> {
+    static RICH: LazyLock<Regex> = lazy_regex!(r"<[^/>][^>]*>([^<]+)</>");
+    static QUOTED: LazyLock<Regex> = lazy_regex!(r"「([^」]+)」\s*(?:屬於|属于|は|은|는)");
+    static ROMAN: LazyLock<Regex> = lazy_regex!(r"(?i)^\s*\d+[.)．]?\s*(?P<title>.+?)\s+(?:is|ist|est)\s+(?:a|an|ein|eine|un|une)(?:\W|$)");
+
     let value = value?;
-    let rich = Regex::new(r"<[^/>][^>]*>([^<]+)</>").expect("valid regex");
-    if let Some(captures) = rich.captures(&value) {
+    if let Some(captures) = RICH.captures(&value) {
         return clean_pool_title(captures.get(1).map(|match_| match_.as_str().to_string()));
     }
     let clean_text = strip_rich_text(&value);
-    let quoted = Regex::new(r"「([^」]+)」\s*(?:屬於|属于|は|은|는)").expect("valid regex");
-    if let Some(captures) = quoted.captures(&clean_text) {
+    if let Some(captures) = QUOTED.captures(&clean_text) {
         return clean_pool_title(captures.get(1).map(|match_| match_.as_str().to_string()));
     }
     let first_line = clean_text.lines().next().unwrap_or(&clean_text);
-    let roman = Regex::new(
-        r"(?i)^\s*\d+[.)．]?\s*(?P<title>.+?)\s+(?:is|ist|est)\s+(?:a|an|ein|eine|un|une)\b",
-    )
-    .expect("valid regex");
-    roman
+    ROMAN
         .captures(first_line)
         .and_then(|captures| captures.name("title"))
         .and_then(|match_| clean_pool_title(Some(match_.as_str().to_string())))
@@ -129,8 +126,8 @@ fn description_pool_title(value: Option<String>) -> Option<String> {
 
 fn title_suffix_candidates(tail: &str) -> Vec<String> {
     let folded_tail = tail.to_lowercase();
-    let parts = Regex::new(r"[A-Z]?[a-z0-9]+|[A-Z]+")
-        .expect("valid regex")
+    static WORD: LazyLock<Regex> = lazy_regex!(r"[A-Z]?[a-z0-9]+|[A-Z]+");
+    let parts = WORD
         .find_iter(tail)
         .map(|match_| match_.as_str().to_string())
         .collect::<Vec<_>>();

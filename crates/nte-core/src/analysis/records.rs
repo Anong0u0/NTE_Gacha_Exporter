@@ -3,7 +3,7 @@ pub fn list_records(
     map: &MapData,
     filter: &RecordFilter,
 ) -> Result<RecordList, GuiError> {
-    Ok(record_page_from_timeline(&build_timeline(data, map)?, filter))
+    Ok(AnalysisSnapshot::new(data, map)?.list_records(filter))
 }
 
 pub fn record_position(
@@ -12,115 +12,223 @@ pub fn record_position(
     filter: &RecordFilter,
     row_id: &str,
 ) -> Result<Option<usize>, GuiError> {
-    let timeline = build_timeline(data, map)?;
-    let page = PageItems::new(&timeline, filter);
-    if page.head.iter().any(|row| row.id() == row_id) {
-        return Ok(Some(0));
-    }
-    Ok(page.items.iter().position(|(record, attached)| {
-        std::iter::once(record)
-            .chain(attached)
-            .any(|row| row.id() == row_id)
-    }))
+    Ok(AnalysisSnapshot::new(data, map)?.record_position(filter, row_id))
 }
 
-enum PageRow<'a> {
-    Record(&'a DisplayRecord),
+struct FilteredRecords {
+    filter: RecordFilter,
+    indices: Arc<[usize]>,
+}
+
+impl AnalysisSnapshot<'_> {
+    fn selected_records<'a>(&'a self, filter: &'a RecordFilter) -> SelectedRecords<'a> {
+        let mut matcher = RecordMatcher::new(filter);
+        let indices = if matcher.includes_all() {
+            None
+        } else {
+            // Only the most recent filter survives. Paging and direction do not affect membership.
+            let key = RecordFilter {
+                offset: None,
+                limit: None,
+                sort_direction: None,
+                ..filter.clone()
+            };
+            let mut cached = self.filtered.lock().expect("record filter lock poisoned");
+            let entry = match cached.as_ref() {
+                Some(entry) if entry.filter == key => entry,
+                _ => {
+                    let indices = self
+                        .timeline
+                        .records
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, record)| matcher.matches(record).then_some(index))
+                        .collect();
+                    cached.insert(FilteredRecords {
+                        filter: key,
+                        indices,
+                    })
+                }
+            };
+            Some(Arc::clone(&entry.indices))
+        };
+        SelectedRecords {
+            timeline: &self.timeline,
+            descending: filter.sort_direction.unwrap_or_default() == SortDirection::Desc,
+            indices,
+            matcher,
+        }
+    }
+
+    pub fn list_records(&self, filter: &RecordFilter) -> RecordList {
+        let selected = self.selected_records(filter);
+        let total = selected.len();
+        let limit = filter.limit.unwrap_or(200).min(1000) as usize;
+        let offset = filter.offset.unwrap_or(0) as usize;
+        let end = offset.saturating_add(limit).min(total);
+        let records = |position| RecordRow::Record {
+            record: selected.record(position).clone(),
+        };
+        let mut rows = Vec::with_capacity(end.saturating_sub(offset));
+        let mut cursor = offset;
+        for (before, row) in selected.extras() {
+            // Extras follow the preceding visible record, or lead the first page.
+            if before > end {
+                break;
+            }
+            if before <= offset && offset != 0 {
+                continue;
+            }
+            rows.extend((cursor..before).map(records));
+            rows.push(row.into_row());
+            cursor = before;
+        }
+        rows.extend((cursor..end).map(records));
+        RecordList {
+            total: total as u64,
+            rows,
+        }
+    }
+
+    pub fn record_position(&self, filter: &RecordFilter, row_id: &str) -> Option<usize> {
+        // A jump can use a different filter from the open page. Only count matches
+        // before the target, leaving the existing page index intact.
+        let records = &self.timeline.records;
+        let descending = filter.sort_direction.unwrap_or_default() == SortDirection::Desc;
+        let target = |record: &SharedRecord| record.record_id == row_id;
+        let index = if descending {
+            records.iter().rposition(target)
+        } else {
+            records.iter().position(target)
+        };
+        if let Some(index) = index {
+            let mut matcher = RecordMatcher::new(filter);
+            if !matcher.matches(&records[index]) {
+                return None;
+            }
+            let before = if descending {
+                &records[index + 1..]
+            } else {
+                &records[..index]
+            };
+            return Some(if matcher.includes_all() {
+                before.len()
+            } else {
+                before
+                    .iter()
+                    .filter(|record| matcher.matches(record))
+                    .count()
+            });
+        }
+        self.selected_records(filter)
+            .extras()
+            .find(|(_, row)| row.id() == row_id)
+            .map(|(before, _)| before.saturating_sub(1))
+    }
+
+    pub fn record_filter_options(&self) -> RecordFilterOptions {
+        record_filter_options_from_display_records(&self.timeline.records, self.map)
+    }
+}
+
+struct SelectedRecords<'a> {
+    timeline: &'a Timeline,
+    descending: bool,
+    indices: Option<Arc<[usize]>>,
+    matcher: RecordMatcher<'a>,
+}
+
+impl SelectedRecords<'_> {
+    fn len(&self) -> usize {
+        self.indices
+            .as_ref()
+            .map_or(self.timeline.records.len(), |indices| indices.len())
+    }
+
+    fn record(&self, position: usize) -> &SharedRecord {
+        let index = if self.descending {
+            self.len() - 1 - position
+        } else {
+            position
+        };
+        &self.timeline.records[self
+            .indices
+            .as_ref()
+            .map_or(index, |indices| indices[index])]
+    }
+
+    // Locate gaps in the filtered timeline without walking all records on each page.
+    fn extras(&self) -> impl Iterator<Item = (usize, ExtraRow<'_>)> {
+        let filter = self.matcher.filter;
+        let total = self.len();
+        let mut gaps = self.timeline.gaps.iter().filter_map(move |gap| {
+            if !self.matcher.matches_no_detail(&gap.row) {
+                return None;
+            }
+            let before = self.indices.as_ref().map_or(gap.before, |indices| {
+                indices.partition_point(|&index| index < gap.before)
+            });
+            Some((
+                if self.descending {
+                    total - before
+                } else {
+                    before
+                },
+                ExtraRow::NoDetail(&gap.row),
+            ))
+        });
+        let mut current = self
+            .timeline
+            .pools
+            .values()
+            .filter(|pool| {
+                pool.set.is_some()
+                    && !self.matcher.has_item_conditions()
+                    && filter.banner_occurrence_ids.is_empty()
+                    && filter.pool_kind.is_none_or(|kind| kind == pool.pool_kind)
+            })
+            .map(move |pool| {
+                (
+                    if self.descending { 0 } else { total },
+                    ExtraRow::CurrentPity(pool),
+                )
+            });
+        std::iter::from_fn(move || {
+            if self.descending {
+                current.next().or_else(|| gaps.next_back())
+            } else {
+                gaps.next().or_else(|| current.next())
+            }
+        })
+    }
+}
+
+enum ExtraRow<'a> {
     NoDetail(&'a NoDetailRow),
     CurrentPity(&'a PoolState),
 }
 
-impl PageRow<'_> {
+impl ExtraRow<'_> {
     fn id(&self) -> Cow<'_, str> {
         match self {
-            Self::Record(record) => Cow::Borrowed(&record.record_id),
             Self::NoDetail(row) => Cow::Borrowed(&row.id),
             Self::CurrentPity(pool) => Cow::Owned(current_row_id(pool.pool_kind)),
         }
     }
-}
 
-struct PageItems<'a> {
-    head: Vec<PageRow<'a>>,
-    items: Vec<(PageRow<'a>, Vec<PageRow<'a>>)>,
-}
-
-impl<'a> PageItems<'a> {
-    fn new(timeline: &'a Timeline, filter: &RecordFilter) -> Self {
-        let matcher = RecordMatcher::new(filter);
-        let mut body = Vec::new();
-        let mut gaps = timeline.gaps.iter().peekable();
-        for (index, record) in timeline.records.iter().enumerate() {
-            while let Some(gap) = gaps.next_if(|gap| gap.before == index) {
-                if matcher.matches_no_detail(&gap.row) {
-                    body.push(PageRow::NoDetail(&gap.row));
-                }
-            }
-            if matcher.matches(record) {
-                body.push(PageRow::Record(record));
-            }
+    fn into_row(self) -> RecordRow {
+        match self {
+            Self::NoDetail(row) => RecordRow::NoDetail(Box::new(row.clone())),
+            Self::CurrentPity(pool) => RecordRow::CurrentPity(pool.current_row()),
         }
-        let current = timeline
-            .pools
-            .values()
-            .filter(|pool| {
-                !matcher.has_item_conditions()
-                    && filter.banner_occurrence_ids.is_empty()
-                    && pool.set.is_some()
-                    && filter.pool_kind.is_none_or(|kind| kind == pool.pool_kind)
-            })
-            .map(PageRow::CurrentPity);
-        let ordered = match filter.sort_direction.unwrap_or_default() {
-            SortDirection::Asc => body.into_iter().chain(current).collect::<Vec<_>>(),
-            SortDirection::Desc => current.chain(body.into_iter().rev()).collect(),
-        };
-        let mut page = Self {
-            head: Vec::new(),
-            items: Vec::new(),
-        };
-        for row in ordered {
-            match (row, page.items.last_mut()) {
-                (row @ PageRow::Record(_), _) => page.items.push((row, Vec::new())),
-                (row, Some((_, attached))) => attached.push(row),
-                (row, None) => page.head.push(row),
-            }
-        }
-        page
-    }
-}
-
-fn record_page_from_timeline(timeline: &Timeline, filter: &RecordFilter) -> RecordList {
-    let PageItems { head, items } = PageItems::new(timeline, filter);
-    let limit = filter.limit.unwrap_or(200).min(1000) as usize;
-    let offset = filter.offset.unwrap_or(0) as usize;
-    let total = items.len() as u64;
-    let page = items
-        .into_iter()
-        .skip(offset)
-        .take(limit)
-        .flat_map(|(record, attached)| std::iter::once(record).chain(attached));
-    RecordList {
-        total,
-        rows: (offset == 0)
-            .then_some(head)
-            .into_iter()
-            .flatten()
-            .chain(page)
-            .map(|row| match row {
-                PageRow::Record(record) => RecordRow::Record {
-                    record: Box::new(record.clone()),
-                },
-                PageRow::NoDetail(row) => RecordRow::NoDetail(Box::new((*row).clone())),
-                PageRow::CurrentPity(pool) => RecordRow::CurrentPity(pool.current_row()),
-            })
-            .collect(),
     }
 }
 
 struct RecordMatcher<'a> {
     filter: &'a RecordFilter,
     search: Option<String>,
-    date_from: Option<String>,
+    search_text: String,
+    date_from: Option<Cow<'a, str>>,
     date_to: Option<String>,
 }
 
@@ -128,6 +236,7 @@ impl<'a> RecordMatcher<'a> {
     fn new(filter: &'a RecordFilter) -> Self {
         Self {
             filter,
+            search_text: String::new(),
             search: filter
                 .search
                 .as_deref()
@@ -145,6 +254,14 @@ impl<'a> RecordMatcher<'a> {
                 .map(date_end)
                 .filter(|value| !value.is_empty()),
         }
+    }
+
+    fn includes_all(&self) -> bool {
+        self.filter.pool_kind.is_none()
+            && self.filter.banner_occurrence_ids.is_empty()
+            && self.date_from.is_none()
+            && self.date_to.is_none()
+            && !self.has_item_conditions()
     }
 
     fn matches_scope(
@@ -173,8 +290,10 @@ impl<'a> RecordMatcher<'a> {
         let Some(time) = time.map(date_start) else {
             return false;
         };
-        self.date_from.as_deref().is_none_or(|from| time.as_str() >= from)
-            && self.date_to.as_deref().is_none_or(|to| time.as_str() <= to)
+        self.date_from
+            .as_deref()
+            .is_none_or(|from| time.as_ref() >= from)
+            && self.date_to.as_deref().is_none_or(|to| time.as_ref() <= to)
     }
 
     fn has_item_conditions(&self) -> bool {
@@ -199,7 +318,7 @@ impl<'a> RecordMatcher<'a> {
             )
     }
 
-    fn matches(&self, display: &DisplayRecord) -> bool {
+    fn matches(&mut self, display: &SharedRecord) -> bool {
         let filter = self.filter;
         self.matches_scope(
             display.pool_kind,
@@ -209,7 +328,7 @@ impl<'a> RecordMatcher<'a> {
             || filter
                 .rarities
                 .iter()
-                .any(|rarity| display.rarity == Some(*rarity)))
+                .any(|rarity| display.reward.rarity == Some(*rarity)))
             && (filter.focused_rarities.is_empty()
                 || filter
                     .focused_rarities
@@ -219,11 +338,14 @@ impl<'a> RecordMatcher<'a> {
                 || filter
                     .rate_up_results
                     .contains(&display.derived.rate_up_result))
-            && (filter.roll_buckets.is_empty() || filter.roll_buckets.contains(&display.roll_bucket))
-            && (filter.item_kinds.is_empty() || filter.item_kinds.contains(&display.item_kind))
+            && (filter.roll_buckets.is_empty()
+                || filter.roll_buckets.contains(&display.reward.roll_bucket))
+            && (filter.item_kinds.is_empty()
+                || filter.item_kinds.contains(&display.reward.item_kind))
             && (filter.origins.is_empty() || filter.origins.contains(&display.origin))
             && (filter.fork_result_marks.is_empty()
                 || display
+                    .reward
                     .fork_result_mark
                     .as_ref()
                     .is_some_and(|mark| filter.fork_result_marks.contains(mark)))
@@ -236,29 +358,41 @@ impl<'a> RecordMatcher<'a> {
             && self
                 .search
                 .as_deref()
-                .is_none_or(|search| record_search_text(display).contains(search))
+                .is_none_or(|search| matches_search(display, search, &mut self.search_text))
     }
 }
 
-fn record_search_text(display: &DisplayRecord) -> String {
-    let lower = |value: Option<&str>| value.unwrap_or_default().to_ascii_lowercase();
-    format!(
-        "{} {} {} {} {} {} {} {} {} {} {}",
-        display.record_id.to_ascii_lowercase(),
-        display.record_type.to_ascii_lowercase(),
-        display.item_id.to_ascii_lowercase(),
-        display.item_name.to_ascii_lowercase(),
-        display.pool_id.to_ascii_lowercase(),
-        display.pool_label.to_ascii_lowercase(),
-        lower(display.derived.banner_source_id.as_deref()),
-        lower(display.derived.banner_occurrence_id.as_deref()),
-        lower(display.banner_source.title.as_deref()),
+fn matches_search(display: &SharedRecord, query: &str, text: &mut String) -> bool {
+    text.clear();
+    text.push_str(&display.record_id);
+    for field in [
+        display.record_type.as_str(),
+        &display.reward.item_id,
+        &display.reward.item_name,
+        &display.pool_id,
+        &display.pool_label,
+        display
+            .derived
+            .banner_source_id
+            .as_deref()
+            .unwrap_or_default(),
+        display
+            .derived
+            .banner_occurrence_id
+            .as_deref()
+            .unwrap_or_default(),
+        display.banner_source.title.as_deref().unwrap_or_default(),
         rate_up_result_key(display.derived.rate_up_result),
-        lower(display.derived.rule.rule_id.as_deref())
-    )
+        display.derived.rule.rule_id.as_deref().unwrap_or_default(),
+    ] {
+        text.push(' ');
+        text.push_str(field);
+    }
+    text.make_ascii_lowercase();
+    text.contains(query)
 }
 
-fn matches_focused_rarity(display: &DisplayRecord, rarity: u8) -> bool {
+fn matches_focused_rarity(display: &SharedRecord, rarity: u8) -> bool {
     match rarity {
         5 => is_focused_five_star_wall_record(display),
         3 | 4 => display.derived.hit_rarity == Some(rarity),
@@ -270,46 +404,44 @@ pub fn record_filter_options(
     data: ProfileData<'_>,
     map: &MapData,
 ) -> Result<RecordFilterOptions, GuiError> {
-    Ok(record_filter_options_from_display_records(
-        &build_timeline(data, map)?.records,
-        map,
-    ))
+    Ok(AnalysisSnapshot::new(data, map)?.record_filter_options())
 }
 
 fn record_filter_options_from_display_records(
-    records: &[DisplayRecord],
+    records: &[SharedRecord],
     map: &MapData,
 ) -> RecordFilterOptions {
-    struct BannerOptionAccumulator {
+    struct BannerOptionAccumulator<'a> {
         option: RecordBannerOption,
-        latest_item_time: Option<String>,
+        latest_item_time: Option<&'a str>,
     }
 
-    let mut occurrences: BTreeMap<String, BannerOptionAccumulator> = BTreeMap::new();
+    let mut occurrences: BTreeMap<&str, BannerOptionAccumulator> = BTreeMap::new();
     let mut roll_buckets: HashMap<RollBucket, u64> = HashMap::new();
     let mut item_kinds: HashMap<ItemKind, u64> = HashMap::new();
 
     for record in records {
-        *roll_buckets.entry(record.roll_bucket).or_default() += 1;
-        *item_kinds.entry(record.item_kind).or_default() += 1;
+        *roll_buckets.entry(record.reward.roll_bucket).or_default() += 1;
+        *item_kinds.entry(record.reward.item_kind).or_default() += 1;
         if let Some(occurrence_id) = record.derived.banner_occurrence_id.as_ref() {
             occurrences
-                .entry(occurrence_id.clone())
+                .entry(occurrence_id)
                 .and_modify(|accumulator| {
                     accumulator.option.count += 1;
-                    if accumulator.latest_item_time.as_deref() < record.time.as_deref() {
-                        accumulator.latest_item_time = record.time.clone();
+                    if accumulator.latest_item_time < record.time.as_deref() {
+                        accumulator.latest_item_time = record.time.as_deref();
                     }
                 })
                 .or_insert_with(|| BannerOptionAccumulator {
-                    latest_item_time: record.time.clone(),
+                    latest_item_time: record.time.as_deref(),
                     option: RecordBannerOption {
-                        occurrence_id: occurrence_id.clone(),
+                        occurrence_id: occurrence_id.to_string(),
                         source_id: record
                             .derived
                             .banner_source_id
-                            .clone()
-                            .unwrap_or_default(),
+                            .as_deref()
+                            .unwrap_or_default()
+                            .to_owned(),
                         resolution_source: record.banner_occurrence.resolution_source,
                         pool_kind: record.pool_kind,
                         resolution_issue: record.banner_source.resolution_issue,
@@ -324,10 +456,7 @@ fn record_filter_options_from_display_records(
 
     let mut occurrences = occurrences.into_values().collect::<Vec<_>>();
     occurrences.sort_by(|left, right| {
-        compare_latest_item_time_desc(
-            left.latest_item_time.as_deref(),
-            right.latest_item_time.as_deref(),
-        )
+        compare_latest_item_time_desc(left.latest_item_time, right.latest_item_time)
     });
     let banner_occurrences = occurrences
         .into_iter()
@@ -380,20 +509,20 @@ fn item_kind_order() -> &'static [ItemKind] {
     ]
 }
 
-fn banner_occurrence_title(record: &DisplayRecord) -> String {
+fn banner_occurrence_title(record: &SharedRecord) -> String {
     let base = record
         .banner_source
         .title
-        .clone()
-        .or_else(|| record.derived.banner_source_id.clone())
-        .or_else(|| record.derived.banner_occurrence_id.clone())
+        .as_deref()
+        .or(record.derived.banner_source_id.as_deref())
+        .or(record.derived.banner_occurrence_id.as_deref())
         .unwrap_or_default();
     record
         .banner_occurrence
         .active_from
         .as_deref()
         .and_then(|value| value.get(..10))
-        .map_or(base.clone(), |date| format!("{base} · {date}"))
+        .map_or_else(|| base.to_owned(), |date| format!("{base} · {date}"))
 }
 
 fn rate_up_result_key(result: RateUpResult) -> &'static str {
@@ -405,12 +534,12 @@ fn rate_up_result_key(result: RateUpResult) -> &'static str {
     }
 }
 
-fn date_start(value: &str) -> String {
+fn date_start(value: &str) -> Cow<'_, str> {
     let value = value.trim();
     if value.len() == 10 {
-        format!("{value} 00:00:00")
+        Cow::Owned(format!("{value} 00:00:00"))
     } else {
-        value.to_string()
+        Cow::Borrowed(value)
     }
 }
 

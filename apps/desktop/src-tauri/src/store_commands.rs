@@ -84,12 +84,7 @@ pub(crate) fn import_data(
         return Ok(None);
     };
     with_store(&state, |store| {
-        store.import_public_document(
-            &profile_name,
-            &document,
-            source_kind,
-            source.path.as_deref(),
-        )
+        store.import_document(&profile_name, document, source_kind, source.path.as_deref())
     })
     .map(Some)
 }

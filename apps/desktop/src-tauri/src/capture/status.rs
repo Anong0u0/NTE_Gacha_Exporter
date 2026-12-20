@@ -3,54 +3,29 @@ fn capture_status_with_merge(
     session_id: &str,
 ) -> Result<CaptureStatus, ApiError> {
     let session = capture_runtime_session(state, session_id)?;
-    let mut status = session
-        .status
-        .lock()
-        .map_err(|_| api_error_message("capture_lock_poisoned", "capture lock poisoned"))?
-        .clone();
-    if !capture_state_can_merge(&status.state) {
-        cleanup_terminal_capture_session(state, session_id, &session, &status)?;
-        return Ok(status);
-    }
-    let merge_error = {
+    let status = {
+        // Serialize stop/poll imports, consuming the document before cloning the small UI status.
         let mut captures = state
             .captures
             .lock()
             .map_err(|_| api_error_message("capture_lock_poisoned", "capture lock poisoned"))?;
-        captures
-            .get_mut(session_id)
-            .and_then(|meta| merge_capture(state, &mut status, meta).err())
-    };
-    if let Some(error) = merge_error {
-        let mut runtime_status = session
+        let mut status = session
             .status
             .lock()
             .map_err(|_| api_error_message("capture_lock_poisoned", "capture lock poisoned"))?;
-        apply_capture_import_failure(&mut runtime_status, &error);
-        status = runtime_status.clone();
-        drop(runtime_status);
-        cleanup_terminal_capture_session(state, session_id, &session, &status)?;
-        return Ok(status);
-    }
+        if capture_state_can_merge(&status.state)
+            && status.pending_records.is_some()
+            && let Some(meta) = captures.get_mut(session_id)
+            && let Err(error) = with_store(state, |store| {
+                merge_capture_document_with_store(store, &mut status, meta)
+            })
+        {
+            apply_capture_import_failure(&mut status, &error);
+        }
+        status.clone()
+    };
     cleanup_terminal_capture_session(state, session_id, &session, &status)?;
     Ok(status)
-}
-fn merge_capture(
-    state: &State<'_, AppState>,
-    status: &mut CaptureStatus,
-    meta: &mut CaptureSessionMeta,
-) -> Result<(), ApiError> {
-    if let Some(report) = &meta.import_report {
-        status.import_report = Some(report.clone());
-        return Ok(());
-    }
-    let Some(document) = status.document.as_ref() else {
-        return Ok(());
-    };
-    let document_text = serde_json::to_string(document).map_err(api_error)?;
-    with_store(state, |store| {
-        merge_capture_document_with_store(store, status, meta, &document_text)
-    })
 }
 
 fn apply_capture_import_failure(status: &mut CaptureStatus, error: &ApiError) {
@@ -58,7 +33,7 @@ fn apply_capture_import_failure(status: &mut CaptureStatus, error: &ApiError) {
     status.updated_at = now_seconds();
     status.latest_records.clear();
     status.error = Some(runtime_error("capture_import_failed", error.message().to_string()));
-    status.document = None;
+    status.pending_records = None;
     status.import_report = None;
 }
 
@@ -82,32 +57,30 @@ fn capture_runtime_session(
         .ok_or_else(|| api_error_message("capture_not_found", "capture session not found"))
 }
 
-
 fn merge_capture_document_with_store(
     store: &nte_store::JsonStore,
     status: &mut CaptureStatus,
     meta: &mut CaptureSessionMeta,
-    document_text: &str,
 ) -> Result<(), nte_core::GuiError> {
     if let Some(report) = &meta.import_report {
         status.import_report = Some(report.clone());
         return Ok(());
     }
-    let report = if meta.full_update {
-        store.import_public_document_with_backup(
-            &meta.profile_name,
-            document_text,
-            &meta.source_kind,
-            meta.source_path.as_deref(),
-        )?
-    } else {
-        store.import_public_document(
-            &meta.profile_name,
-            document_text,
-            &meta.source_kind,
-            meta.source_path.as_deref(),
-        )?
+    let Some(records) = status.pending_records.take() else {
+        return Ok(());
     };
+    let import = if meta.full_update {
+        nte_store::JsonStore::import_document_with_backup
+    } else {
+        nte_store::JsonStore::import_document
+    };
+    let report = import(
+        store,
+        &meta.profile_name,
+        nte_core::RecordInput::Capture(records),
+        &meta.source_kind,
+        meta.source_path.as_deref(),
+    )?;
     meta.import_report = Some(report.clone());
     if meta.source_path.is_some() {
         store.cleanup_generated_raw_runs_keep_latest()?;

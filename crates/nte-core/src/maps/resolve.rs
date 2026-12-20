@@ -1,9 +1,13 @@
-fn normalize_game_time(value: Option<&str>) -> Option<(String, chrono::NaiveDateTime)> {
+fn normalize_game_time(
+    value: Option<&str>,
+) -> Option<(std::borrow::Cow<'_, str>, chrono::NaiveDateTime)> {
     let raw = value?.trim();
-    if raw.len() < 19 || raw.contains('+') || raw.contains('Z') || raw.contains('z') {
-        return None;
-    }
-    let text = raw.get(..19)?.replace('T', " ");
+    let prefix = raw.get(..19)?;
+    let text = if prefix.as_bytes()[10] == b'T' {
+        std::borrow::Cow::Owned(prefix.replace('T', " "))
+    } else {
+        std::borrow::Cow::Borrowed(prefix)
+    };
     let bytes = text.as_bytes();
     let valid = bytes.len() == 19
         && bytes[4] == b'-'
@@ -161,7 +165,7 @@ fn synthetic_source(
         rate_up_5: Vec::new(),
         rate_up_4: Vec::new(),
         rule_id: None,
-        asset_refs: BTreeMap::new(),
+        asset_refs: Arc::default(),
     }
 }
 

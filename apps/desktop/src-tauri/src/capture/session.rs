@@ -61,7 +61,7 @@ fn start_rust_capture_session(
         auto_page: None,
         raw_path: output_raw.clone(),
         error: None,
-        document: None,
+        pending_records: None,
         import_report: None,
     };
     let stop = Arc::new(AtomicBool::new(false));

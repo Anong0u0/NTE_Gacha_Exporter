@@ -1,87 +1,194 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+
+use arcstr::ArcStr;
+
 use crate::{
-    DisplayRecord, ForkResultMark, GuiError, MapData, NonPullRoll, OriginalRecord, PoolKind,
-    RateUpResult, RecordDerived, RecordOrigin, ResolvedBannerOccurrence, ResolvedBannerSource,
-    RollBucket,
+    AssetRefs, DisplayRecord, DisplayReward, ForkResultMark, InternalRecord, ItemKind, MapData,
+    NonPullRoll, OriginalRecord, PoolKind, RateUpResult, RecordDerived, RecordOrigin,
+    ResolvedBannerOccurrence, ResolvedBannerSource, RollBucket,
 };
 
-use super::entries::Entry;
+use super::entries::{EffectiveRecord, Entry};
 
-pub(super) fn display_record(
-    entry: &Entry<'_>,
+static EMPTY_REFS: LazyLock<AssetRefs> = LazyLock::new(Default::default);
+
+#[derive(Clone)]
+struct DisplayItem {
+    id: ArcStr,
+    name: ArcStr,
+    refs: AssetRefs,
+    kind: ItemKind,
+    rarity: Option<u8>,
+}
+
+#[derive(Default)]
+pub(super) struct DisplayCatalog<'a> {
+    rewards: HashMap<RewardKey<'a>, Arc<DisplayReward>>,
+    text: HashSet<ArcStr>,
+    items: HashMap<&'a str, DisplayItem>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct RewardKey<'a> {
+    item_id: &'a str,
+    count: Option<i64>,
+    roll_points: Option<i64>,
+    roll_label_id: Option<&'a str>,
+    secondary_item_id: Option<&'a str>,
+    secondary_count: Option<i64>,
+    fork_result_mark: Option<ForkResultMark>,
+}
+
+impl<'a> DisplayCatalog<'a> {
+    fn reward(
+        &mut self,
+        map: &MapData,
+        record: &'a InternalRecord,
+        fork_result_mark: Option<ForkResultMark>,
+    ) -> Arc<DisplayReward> {
+        let key = RewardKey {
+            item_id: &record.item_id,
+            count: record.count,
+            roll_points: record.roll_points,
+            roll_label_id: record.roll_label_id.as_deref(),
+            secondary_item_id: record.secondary_item_id.as_deref(),
+            secondary_count: record.secondary_count,
+            fork_result_mark,
+        };
+        if let Some(reward) = self.rewards.get(&key) {
+            return Arc::clone(reward);
+        }
+        let item = self.item(map, &record.item_id);
+        let secondary = record
+            .secondary_item_id
+            .as_deref()
+            .map(|id| self.item(map, id));
+        let reward = Arc::new(DisplayReward {
+            item_name: item.name,
+            item_asset_refs: item.refs,
+            item_kind: item.kind,
+            rarity: item.rarity,
+            item_id: item.id,
+            count: record.count,
+            roll_points: record.roll_points,
+            roll_label_id: self.optional(&record.roll_label_id),
+            roll_label: record
+                .roll_label_id
+                .as_deref()
+                .map(|label_id| self.shared(&map.label(label_id)))
+                .or_else(|| {
+                    record
+                        .roll_points
+                        .map(|value| self.shared(&value.to_string()))
+                }),
+            roll_bucket: roll_bucket_from_fields(
+                record.roll_label_id.as_deref(),
+                record.roll_points,
+            ),
+            fork_result_mark,
+            secondary_item_name: secondary.as_ref().map(|item| item.name.clone()),
+            secondary_item_id: secondary.as_ref().map(|item| item.id.clone()),
+            secondary_item_asset_refs: secondary
+                .map(|item| item.refs)
+                .unwrap_or_else(|| Arc::clone(&EMPTY_REFS)),
+            secondary_count: record.secondary_count,
+        });
+        self.rewards.insert(key, Arc::clone(&reward));
+        reward
+    }
+
+    fn item(&mut self, map: &MapData, id: &'a str) -> DisplayItem {
+        if let Some(item) = self.items.get(id) {
+            return item.clone();
+        }
+        let item = match map.item(id) {
+            Some((canonical, data)) => DisplayItem {
+                id: ArcStr::from(canonical),
+                name: ArcStr::from(data.name.as_str()),
+                refs: Arc::clone(&data.asset_refs),
+                kind: data.kind(),
+                rarity: Some(data.rarity),
+            },
+            None => DisplayItem {
+                id: ArcStr::from(id),
+                name: ArcStr::from(id),
+                refs: Arc::clone(&EMPTY_REFS),
+                kind: ItemKind::Unknown,
+                rarity: None,
+            },
+        };
+        self.items.insert(id, item.clone());
+        item
+    }
+
+    pub(super) fn shared(&mut self, value: &str) -> ArcStr {
+        if let Some(text) = self.text.get(value) {
+            return text.clone();
+        }
+        let text = ArcStr::from(value);
+        self.text.insert(text.clone());
+        text
+    }
+
+    pub(super) fn optional(&mut self, value: &Option<String>) -> Option<ArcStr> {
+        value.as_deref().map(|text| self.shared(text))
+    }
+}
+
+pub(super) fn display_record<'a>(
+    catalog: &mut DisplayCatalog<'a>,
+    entry: &'a Entry<'_>,
     map: &MapData,
     derived: RecordDerived,
-    banner_source: ResolvedBannerSource,
-    banner_occurrence: ResolvedBannerOccurrence,
+    banner_source: Arc<ResolvedBannerSource>,
+    banner_occurrence: Arc<ResolvedBannerOccurrence>,
     source_order: u64,
-) -> Result<DisplayRecord, GuiError> {
+) -> DisplayRecord {
     let record = &entry.record;
     let pool_kind = entry.pool_kind;
-    let item_id = map.canonical_item_id(&record.item_id).to_string();
-    let secondary_item_id = record
-        .secondary_item_id
-        .as_deref()
-        .map(|value| map.canonical_item_id(value).to_string());
-    let resolve_input = crate::BannerResolveInput {
-        pool_id: &record.pool_id,
-        lottery_id: record.lottery_id.as_deref(),
-    };
     let pool_label = if entry.manual.is_some() && !map.has_pool_id(&record.pool_id) {
-        map.pool_kind_label(pool_kind)
+        catalog.shared(map.pool_kind_label(pool_kind))
+    } else if let (None, Some(title)) = (&banner_source.resolution_issue, &banner_source.title) {
+        catalog.shared(title)
     } else {
-        map.pool_label(resolve_input)
+        catalog.shared(&map.pool_label(crate::BannerResolveInput {
+            pool_id: &record.pool_id,
+            lottery_id: record.lottery_id.as_deref(),
+        }))
     };
-    let asset_refs = |item_id: &str| {
-        map.item(item_id)
-            .map(|(_, item)| item.asset_refs.clone())
-            .unwrap_or_default()
+    let original = match record {
+        EffectiveRecord::Edited { original, .. }
+            if original.item_id != record.item_id || original.time != record.time =>
+        {
+            Some(Box::new(OriginalRecord {
+                item_id: map.canonical_item_id(&original.item_id).to_string(),
+                item_name: map.item_name(&original.item_id),
+                time: original.time.clone(),
+            }))
+        }
+        _ => None,
     };
-    let original = entry
-        .original
-        .filter(|original| original.item_id != record.item_id || original.time != record.time)
-        .map(|original| OriginalRecord {
-            item_id: map.canonical_item_id(&original.item_id).to_string(),
-            item_name: map.item_name(&original.item_id),
-            time: original.time.clone(),
-        });
-    Ok(DisplayRecord {
-        record_id: record.record_id.clone(),
+    DisplayRecord {
+        record_id: derived.record_id.clone(),
         source_order: if entry.manual.is_some() {
             source_order
         } else {
             record.source_order
         },
-        record_type: record.record_type.clone(),
-        time: record.time.clone(),
+        record_type: catalog.shared(&record.record_type),
+        time: catalog.optional(&record.time),
         pool_kind,
-        pool_id: record.pool_id.clone(),
-        lottery_id: record.lottery_id.clone(),
+        pool_id: catalog.shared(&record.pool_id),
+        lottery_id: catalog.optional(&record.lottery_id),
         pool_label,
         banner_source,
         banner_occurrence,
-        item_name: map.item_name(&item_id),
-        item_asset_refs: asset_refs(&item_id),
-        item_kind: map.item_kind(&item_id),
-        rarity: map.item_rarity(&item_id),
-        item_id,
-        count: record.count,
-        roll_points: record.roll_points,
-        roll_label_id: record.roll_label_id.clone(),
-        roll_label: record
-            .roll_label_id
-            .as_deref()
-            .map(|label_id| map.label(label_id))
-            .or_else(|| record.roll_points.map(|value| value.to_string())),
-        roll_bucket: roll_bucket_from_fields(record.roll_label_id.as_deref(), record.roll_points),
-        fork_result_mark: fork_result_mark_from_fields(pool_kind, &derived),
-        secondary_item_name: secondary_item_id
-            .as_deref()
-            .map(|item_id| map.item_name(item_id)),
-        secondary_item_asset_refs: secondary_item_id
-            .as_deref()
-            .map(asset_refs)
-            .unwrap_or_default(),
-        secondary_item_id,
-        secondary_count: record.secondary_count,
+        reward: catalog.reward(
+            map,
+            record,
+            fork_result_mark_from_fields(pool_kind, &derived),
+        ),
         origin: if entry.manual.is_some() {
             RecordOrigin::Manual
         } else if entry.hidden {
@@ -95,7 +202,7 @@ pub(super) fn display_record(
         pulls_set_by_user: entry.five_pulls.is_some(),
         detail: entry.detail,
         derived,
-    })
+    }
 }
 
 fn roll_bucket_from_fields(roll_label_id: Option<&str>, roll_points: Option<i64>) -> RollBucket {

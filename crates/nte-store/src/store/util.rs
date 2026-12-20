@@ -89,19 +89,7 @@ fn validate_update_version(version: &str) -> Result<String, GuiError> {
     Ok(version.to_string())
 }
 
-fn validate_records_against_map(records: &[InternalRecord], map: &MapData) -> Result<(), GuiError> {
-    for record in records {
-        if !map.has_pool_id(&record.pool_id) && !allows_unmapped_pool_id(&record.pool_id) {
-            return Err(GuiError::UnknownPoolId(record.pool_id.clone()));
-        }
-    }
-    Ok(())
-}
-
-fn migrate_disk_records(
-    mut disk: DiskRecords,
-    map: &MapData,
-) -> Result<DiskRecords, GuiError> {
+fn migrate_disk_records(mut disk: DiskRecords, map: &MapData) -> Result<DiskRecords, GuiError> {
     match disk.schema_version {
         1 => {
             migrate_legacy_records(&mut disk.records, map)?;
@@ -138,24 +126,32 @@ fn merge_record_sets(
 ) -> Result<(u64, u64), GuiError> {
     let mut incoming = incoming.iter().collect::<Vec<_>>();
     incoming.sort_by(|a, b| compare_records_chronological(a, b));
-    let mut existing_indices = HashMap::<String, Vec<usize>>::with_capacity(merged.len());
+    #[derive(Default)]
+    struct Occurrences {
+        existing: Vec<usize>,
+        seen: usize,
+    }
+
+    let mut occurrences =
+        HashMap::<String, Occurrences>::with_capacity(merged.len().max(incoming.len()));
     for (index, record) in merged.iter().enumerate() {
-        existing_indices
+        occurrences
             .entry(record_semantic_key(record))
             .or_default()
+            .existing
             .push(index);
     }
-    let mut incoming_counts = HashMap::<String, u64>::with_capacity(incoming.len());
     let mut inserted = 0_u64;
     let mut skipped = 0_u64;
     for record in incoming {
-        let key = record_semantic_key(record);
-        let occurrence = incoming_counts.entry(key.clone()).or_default();
-        if let Some(existing_index) = existing_indices
-            .get(&key)
-            .and_then(|indices| indices.get(*occurrence as usize))
-            .copied()
-        {
+        use std::collections::hash_map::Entry;
+        let mut group = match occurrences.entry(record_semantic_key(record)) {
+            Entry::Occupied(group) => group,
+            Entry::Vacant(slot) => slot.insert_entry(Occurrences::default()),
+        };
+        let occurrence = group.get().seen;
+        group.get_mut().seen += 1;
+        if let Some(&existing_index) = group.get().existing.get(occurrence) {
             let existing = &mut merged[existing_index];
             match (&existing.lottery_id, &record.lottery_id) {
                 (None, Some(_)) => existing.lottery_id = record.lottery_id.clone(),
@@ -170,17 +166,12 @@ fn merge_record_sets(
             skipped += 1;
         } else {
             let mut record = record.clone();
-            record.record_id = stable_record_id_from_key(&key, *occurrence);
+            record.record_id = stable_record_id_from_key(group.key(), occurrence as u64);
             merged.push(record);
             inserted += 1;
         }
-        *occurrence += 1;
     }
     Ok((inserted, skipped))
-}
-
-fn allows_unmapped_pool_id(pool_id: &str) -> bool {
-    pool_id == "CardPool_Character" || pool_id.starts_with("ForkLottery_")
 }
 
 fn normalize_records(records: &mut [InternalRecord]) {
@@ -197,6 +188,10 @@ fn read_zip_json<T: for<'de> Deserialize<'de>>(
     zip: &mut ZipArchive<fs::File>,
     name: &str,
 ) -> Result<T, GuiError> {
+    Ok(serde_json::from_str(&read_zip_text(zip, name)?)?)
+}
+
+fn read_zip_text(zip: &mut ZipArchive<fs::File>, name: &str) -> Result<String, GuiError> {
     let mut entry = zip
         .by_name(name)
         .map_err(|_| GuiError::InvalidBackup(format!("backup missing required file: {name}")))?;
@@ -207,17 +202,17 @@ fn read_zip_json<T: for<'de> Deserialize<'de>>(
     }
     let mut text = String::new();
     entry.read_to_string(&mut text)?;
-    Ok(serde_json::from_str(&text)?)
+    Ok(text)
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), GuiError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let mut file = AtomicWriteFile::open(path)?;
-    let bytes = serde_json::to_vec_pretty(value)?;
-    file.write_all(&bytes)?;
-    file.write_all(b"\n")?;
+    {
+        let mut writer = std::io::BufWriter::new(&mut file);
+        serde_json::to_writer_pretty(&mut writer, value)?;
+        writer.write_all(b"\n")?;
+        writer.flush()?;
+    }
     file.commit()?;
     Ok(())
 }
@@ -326,26 +321,34 @@ fn remove_profile_dir_known_files_strict(path: PathBuf) -> Result<(), GuiError> 
 }
 
 impl JsonStore {
-    fn migrate_record_files(&self) -> Result<(), GuiError> {
-        let map = bundled_map(&self.read_settings()?.locale)?;
+    fn migrate_record_files(&self, profiles: &[Profile]) -> Result<(), GuiError> {
+        let locale = self.read_settings()?.locale;
         let mut migrations = Vec::new();
-        for profile in self.list_profiles()? {
+        for profile in profiles {
             let path = self.records_path(&profile.name);
             if !path.exists() {
                 continue;
             }
-            let disk: DiskRecords = read_json(&path)?;
+            let source = fs::read_to_string(&path)?;
+            let disk: DiskRecords = serde_json::from_str(&source)?;
             if disk.schema_version == RECORDS_SCHEMA_VERSION {
+                if profile.active {
+                    self.last_records
+                        .lock()
+                        .expect("record cache poisoned")
+                        .replace(RecordSnapshot::new(source, &locale, disk.records));
+                }
                 continue;
             }
-            migrations.push((profile.name, migrate_disk_records(disk, map)?.records));
+            let disk = migrate_disk_records(disk, bundled_map(&locale)?)?;
+            migrations.push((&profile.name, disk.records));
         }
         if migrations.is_empty() {
             return Ok(());
         }
         let _backup = self.create_generated_data_backup()?;
         for (profile_name, records) in migrations {
-            self.write_records(&profile_name, &records)?;
+            self.write_records(profile_name, &records)?;
         }
         self.cleanup_generated_backups_keep_latest()
     }

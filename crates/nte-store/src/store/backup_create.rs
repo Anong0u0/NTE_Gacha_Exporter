@@ -46,10 +46,11 @@ impl JsonStore {
             Some(path) => (self.create_data_backup_at(path)?, false),
             None => (self.create_generated_data_backup()?, true),
         };
-        let profiles = self.list_profiles()?;
+        let settings = self.read_settings()?;
+        let profiles = self.profiles_with_active(&settings.active_profile)?;
         let (mut record_count, mut manual_count) = (0, 0);
         for profile in &profiles {
-            record_count += self.read_records(&profile.name)?.len() as u64;
+            record_count += self.read_records(&profile.name, &settings.locale)?.len() as u64;
             manual_count += self.read_user(&profile.name)?.manual.len() as u64;
         }
         let report = BackupReport {

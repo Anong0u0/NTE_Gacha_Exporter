@@ -115,7 +115,7 @@ fn ten_pull_cost_splits_at_the_previous_banner_boundary_once() {
         &map,
         &crate::DashboardSelection::BannerOccurrence {
             pool_kind: PoolKind::ForkLottery,
-            occurrence_id,
+            occurrence_id: occurrence_id.to_string(),
         },
     )
     .unwrap();
@@ -163,7 +163,7 @@ fn a_date_filter_keeps_date_only_records_of_that_day() {
         .rows
         .iter()
         .map(|row| match row {
-            RecordRow::Record { record } => record.record_id.clone(),
+            RecordRow::Record { record } => record.record_id.to_string(),
             RecordRow::NoDetail(row) => row.id.clone(),
             RecordRow::CurrentPity(row) => row.id.clone(),
         })
@@ -237,6 +237,35 @@ fn record_position_counts_record_rows_of_the_filtered_list() {
 }
 
 #[test]
+fn filtered_pages_follow_direction_and_changed_membership_in_one_snapshot() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        limited("g2", "fork_dustbin", "2026-05-02 10:00:00"),
+        limited("g3", "fork_dustbin", "2026-05-03 10:00:00"),
+    ];
+    let map = map();
+    let snapshot =
+        crate::AnalysisSnapshot::new(data(&records, &UserData::default()), &map).unwrap();
+    let page = |query: &str, offset, direction| {
+        let result = snapshot.list_records(&RecordFilter {
+            search: Some(query.into()),
+            sort_direction: Some(direction),
+            limit: Some(1),
+            offset: Some(offset),
+            ..RecordFilter::default()
+        });
+        let [RecordRow::Record { record }] = result.rows.as_slice() else {
+            panic!("expected one record");
+        };
+        (result.total, record.record_id.to_string())
+    };
+    assert_eq!(page("DUSTBIN", 0, SortDirection::Desc), (2, "g3".into()));
+    assert_eq!(page("DUSTBIN", 1, SortDirection::Desc), (2, "g2".into()));
+    assert_eq!(page("DUSTBIN", 0, SortDirection::Asc), (2, "g2".into()));
+    assert_eq!(page("1010", 0, SortDirection::Asc), (1, "g1".into()));
+}
+
+#[test]
 fn date_only_five_stars_of_an_import_batch_keep_their_day_order() {
     let records = [limited("g1", "fork_dustbin", "2026-05-02 10:00:00")];
     let pool = PoolKind::MonopolyLimited;
@@ -289,7 +318,7 @@ fn record_position_places_no_detail_and_current_rows_on_their_page() {
         .rows
         .iter()
         .map(|row| match row {
-            RecordRow::Record { record } => record.record_id.clone(),
+            RecordRow::Record { record } => record.record_id.to_string(),
             RecordRow::NoDetail(row) => row.id.clone(),
             RecordRow::CurrentPity(row) => row.id.clone(),
         })
@@ -298,6 +327,57 @@ fn record_position_places_no_detail_and_current_rows_on_their_page() {
         rows,
         ["current:monopoly_limited", "g2", "m2", "m1", "gap:m2", "g1"]
     );
+
+    for direction in [SortDirection::Desc, SortDirection::Asc] {
+        let mut pages = Vec::new();
+        for offset in 0..4 {
+            let filter = RecordFilter {
+                sort_direction: Some(direction),
+                offset: Some(offset),
+                limit: Some(1),
+                ..RecordFilter::default()
+            };
+            let page = list_records(data(&records, &user), &map(), &filter).unwrap();
+            assert_eq!(page.total, 4);
+            for row in page.rows {
+                let id = match row {
+                    RecordRow::Record { record } => record.record_id.to_string(),
+                    RecordRow::NoDetail(row) => row.id,
+                    RecordRow::CurrentPity(row) => row.id,
+                };
+                assert_eq!(position(direction, None, &id), Some(offset as usize));
+                pages.push(id);
+            }
+        }
+        let mut expected = rows.clone();
+        if direction == SortDirection::Asc {
+            expected.reverse();
+        }
+        assert_eq!(pages, expected);
+    }
+
+    // Removing the first record moves the gap to the head of the first page.
+    let map = map();
+    let snapshot = crate::AnalysisSnapshot::new(data(&records, &user), &map).unwrap();
+    let mut filter = RecordFilter {
+        date_from: Some("2026-05-08".into()),
+        sort_direction: Some(SortDirection::Asc),
+        limit: Some(1),
+        ..RecordFilter::default()
+    };
+    let first = snapshot.list_records(&filter);
+    assert_eq!(first.total, 3);
+    assert!(
+        matches!(&first.rows[..], [RecordRow::NoDetail(gap), RecordRow::Record { .. }] if gap.id == "gap:m2")
+    );
+    assert_eq!(snapshot.record_position(&filter, "gap:m2"), Some(0));
+    filter.sort_direction = Some(SortDirection::Desc);
+    filter.offset = Some(2);
+    let last = snapshot.list_records(&filter);
+    assert!(
+        matches!(&last.rows[..], [RecordRow::Record { .. }, RecordRow::NoDetail(gap)] if gap.id == "gap:m2")
+    );
+    assert_eq!(snapshot.record_position(&filter, "gap:m2"), Some(2));
 
     let desc = SortDirection::Desc;
     assert_eq!(position(desc, None, "current:monopoly_limited"), Some(0));
@@ -308,4 +388,22 @@ fn record_position_places_no_detail_and_current_rows_on_their_page() {
     );
     let fork = Some(PoolKind::ForkLottery);
     assert_eq!(position(desc, fork, "current:monopoly_limited"), None);
+}
+
+#[test]
+fn record_search_matches_across_fields_and_resets_between_records() {
+    let records = [
+        limited("g1", "1010", "2026-05-01 10:00:00"),
+        limited("g2", "1003", "2026-05-02 10:00:00"),
+    ];
+    let filter = RecordFilter {
+        search: Some("  G1 MoNoPoLy 1010 ".to_string()),
+        ..RecordFilter::default()
+    };
+    let user = UserData::default();
+    let map = map();
+    let analysis = crate::AnalysisSnapshot::new(data(&records, &user), &map).unwrap();
+    assert_eq!(analysis.list_records(&filter).total, 1);
+    assert_eq!(analysis.record_position(&filter, "g1"), Some(0));
+    assert_eq!(analysis.record_position(&filter, "g2"), None);
 }

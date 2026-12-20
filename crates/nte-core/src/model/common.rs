@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use crate::maps::AssetRefs;
 
 #[derive(Debug, Error)]
 pub enum GuiError {
@@ -272,7 +275,7 @@ pub struct ResolvedBannerSource {
     pub rate_up_5: Vec<String>,
     pub rate_up_4: Vec<String>,
     pub rule_id: Option<String>,
-    pub asset_refs: BTreeMap<String, serde_json::Value>,
+    pub asset_refs: AssetRefs,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

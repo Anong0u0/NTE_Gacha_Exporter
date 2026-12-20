@@ -16,7 +16,6 @@ const SHIFT_LIMIT_HOURS: i64 = 14;
 
 pub(super) struct Options<'o> {
     pub shift_hours: i64,
-    pub odd_as_new: bool,
     pub fixes: &'o BTreeMap<u64, String>,
 }
 
@@ -134,7 +133,7 @@ pub(super) fn evaluate<'a>(
                             && any_pulls
                             && known.is_none()
                             && (have.occurrence_id.is_none()
-                                || have.occurrence_id == entry.occurrence_id)
+                                || have.occurrence_id.as_deref() == entry.occurrence_id.as_deref())
                     })
                 });
             if let Some(have) = found {
@@ -145,21 +144,19 @@ pub(super) fn evaluate<'a>(
 
     // Missing from the time the game records cover: a time zone, another account or a mistake, so
     // not added yet
-    if !options.odd_as_new {
-        for row in rows.iter_mut().filter(|row| row.open()) {
-            let Some(entry) = row.entry.as_ref().filter(|entry| !entry.time.is_empty()) else {
-                continue;
-            };
-            let day = &entry.time[..10];
-            let inside = pool(ctx, entry.pool).is_some_and(|pool| {
-                matches!(
-                    (&pool.game_from, &pool.game_until),
-                    (Some(from), Some(until)) if day >= &from[..10] && day <= &until[..10]
-                )
-            });
-            if inside {
-                row.status = TableImportStatus::Odd;
-            }
+    for row in rows.iter_mut().filter(|row| row.open()) {
+        let Some(entry) = row.entry.as_ref().filter(|entry| !entry.time.is_empty()) else {
+            continue;
+        };
+        let day = &entry.time[..10];
+        let inside = pool(ctx, entry.pool).is_some_and(|pool| {
+            matches!(
+                (&pool.game_from, &pool.game_until),
+                (Some(from), Some(until)) if day >= &from[..10] && day <= &until[..10]
+            )
+        });
+        if inside {
+            row.status = TableImportStatus::Odd;
         }
     }
 
@@ -184,17 +181,17 @@ fn settle<'a>(row: &mut Evaluated<'a>, have: &'a TableImportExisting) {
     let fills_pulls = have
         .five
         .is_some_and(|five| !five.exact && entry.pulls.is_some_and(|pulls| pulls >= five.pulls));
-    let coarser = have.time.as_ref().map_or(0, String::len) < entry.time.len();
+    let coarser = have.time.as_deref().map_or(0, str::len) < entry.time.len();
     if have.manual && (coarser || fills_pulls) {
-        row.replaces = Some(have.id.clone());
+        row.replaces = Some(have.id.to_string());
         if entry.pulls.is_none() {
             entry.pulls = have.five.filter(|five| five.exact).map(|five| five.pulls);
         }
         if entry.occurrence_id.is_none() {
-            entry.occurrence_id.clone_from(&have.occurrence_id);
+            entry.occurrence_id = have.occurrence_id.as_deref().map(str::to_owned);
         }
         if entry.time.is_empty() {
-            entry.time = have.time.clone().unwrap_or_default();
+            entry.time = have.time.as_deref().unwrap_or_default().to_owned();
         }
     } else if !have.manual && fills_pulls {
         row.fills = Some(have);
@@ -408,12 +405,13 @@ fn occurrence<'c>(
 }
 
 struct Existing<'a> {
-    groups: HashMap<(PoolKind, String, bool), Vec<Candidate<'a>>>,
+    groups: HashMap<&'a str, Vec<Candidate<'a>>>,
     taken: HashSet<&'a str>,
 }
 
 #[derive(Clone, Copy)]
 struct Candidate<'a> {
+    pool: PoolKind,
     have: &'a TableImportExisting,
     time: Option<&'a str>,
 }
@@ -424,9 +422,10 @@ impl<'a> Existing<'a> {
         for pool in &ctx.pools {
             for have in &pool.records {
                 groups
-                    .entry((pool.pool_kind, have.item_id.clone(), have.gift))
+                    .entry(have.item_id.as_str())
                     .or_default()
                     .push(Candidate {
+                        pool: pool.pool_kind,
                         have,
                         time: have.time.as_deref(),
                     });
@@ -434,9 +433,10 @@ impl<'a> Existing<'a> {
             for have in &pool.records {
                 if let Some(original) = &have.original {
                     groups
-                        .entry((pool.pool_kind, original.item_id.clone(), have.gift))
+                        .entry(original.item_id.as_str())
                         .or_default()
                         .push(Candidate {
+                            pool: pool.pool_kind,
                             have,
                             time: original.time.as_deref(),
                         });
@@ -454,11 +454,12 @@ impl<'a> Existing<'a> {
         entry: &Entry,
         test: impl Fn(&TableImportExisting, Option<&str>) -> bool,
     ) -> Option<&'a TableImportExisting> {
-        let group =
-            self.groups
-                .get_mut(&(entry.pool, entry.item_id.clone(), entry.gift.is_some()))?;
+        let group = self.groups.get_mut(entry.item_id.as_str())?;
         let index = group.iter().position(|candidate| {
-            !self.taken.contains(candidate.have.id.as_str()) && test(candidate.have, candidate.time)
+            candidate.pool == entry.pool
+                && candidate.have.gift == entry.gift.is_some()
+                && !self.taken.contains(candidate.have.id.as_str())
+                && test(candidate.have, candidate.time)
         })?;
         let have = group.remove(index).have;
         self.taken.insert(have.id.as_str());

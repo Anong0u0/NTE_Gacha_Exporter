@@ -1,13 +1,16 @@
-use std::io::Write;
+use itoa::Buffer;
+use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomic_write_file::AtomicWriteFile;
-use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde::{Serialize, Serializer, ser::SerializeMap};
 
 use crate::public_json::{PUBLIC_JSON_SCHEMA, PUBLIC_JSON_SCHEMA_VERSION};
-use crate::{DisplayRecord, GuiError, PoolKind, ProfileData, UserData, is_valid_lottery_id};
+use crate::{
+    DisplayRecord, GuiError, InternalRecord, PoolKind, ProfileData, SharedRecord, UserData,
+    is_valid_lottery_id,
+};
 use crate::{MapData, display_records};
 
 const CSV_FIELDS: [&str; 23] = [
@@ -36,23 +39,56 @@ const CSV_FIELDS: [&str; 23] = [
     "origin",
 ];
 
+// Captures have no manual records or edits, so both formats use the same timeline.
+pub fn export_capture(
+    json: &Path,
+    csv: &Path,
+    records: Vec<InternalRecord>,
+    locale: &str,
+    today: &str,
+) -> Result<usize, GuiError> {
+    let map = crate::bundled_map(locale)?;
+    let document = crate::PublicDocument::from_capture(records, map)?;
+    map.validate_record_pools(&document.records)?;
+    let user = UserData::default();
+    let display = display_records(
+        ProfileData {
+            records: &document.records,
+            user: &user,
+            today,
+        },
+        map,
+    )?;
+    write_public_json(json, &display, &user, locale)?;
+    write_csv(csv, &display, map)?;
+    Ok(display.len())
+}
+
 pub fn export_public_json(
     path: &Path,
     data: ProfileData<'_>,
     map: &MapData,
     locale: &str,
 ) -> Result<(), GuiError> {
-    let no_user = UserData::default();
-    let mut display_records = display_records(
+    let records = display_records(
         ProfileData {
-            user: &no_user,
+            user: &UserData::default(),
             ..data
         },
         map,
     )?;
-    display_records.reverse();
-    let invalid_lottery_ids = display_records
+    write_public_json(path, &records, data.user, locale)
+}
+
+fn write_public_json(
+    path: &Path,
+    records: &[SharedRecord],
+    user: &UserData,
+    locale: &str,
+) -> Result<(), GuiError> {
+    let invalid_lottery_ids = records
         .iter()
+        .rev()
         .filter(|record| {
             record.record_type == "monopoly"
                 && match record.lottery_id.as_deref() {
@@ -60,7 +96,7 @@ pub fn export_public_json(
                     None => record.pool_kind != PoolKind::MonopolyLimited,
                 }
         })
-        .map(|record| record.record_id.clone())
+        .map(|record| record.record_id.as_str())
         .collect::<Vec<_>>();
     if !invalid_lottery_ids.is_empty() {
         return Err(GuiError::InvalidDocument(format!(
@@ -68,241 +104,214 @@ pub fn export_public_json(
             invalid_lottery_ids.join(",")
         )));
     }
-    let public_records = display_records
-        .iter()
-        .map(public_record)
-        .collect::<Vec<_>>();
-    let mut document = json!({
-        "info": {
-            "schema": PUBLIC_JSON_SCHEMA,
-            "schema_version": PUBLIC_JSON_SCHEMA_VERSION,
-            "export_app": "nte-gacha-exporter",
-            "export_app_version": env!("CARGO_PKG_VERSION"),
-            "export_timestamp": now_stamp(),
-            "locale": locale,
-            "name_source": "localization_map",
-            "time_source": "decoded_dotnet_ticks",
-            "privacy": "sanitized"
+    let document = Export {
+        info: ExportInfo {
+            schema: PUBLIC_JSON_SCHEMA,
+            schema_version: PUBLIC_JSON_SCHEMA_VERSION,
+            export_app: "nte-gacha-exporter",
+            export_app_version: env!("CARGO_PKG_VERSION"),
+            export_timestamp: now_stamp(),
+            locale,
+            name_source: "localization_map",
+            time_source: "decoded_dotnet_ticks",
+            privacy: "sanitized",
         },
-        "nte": {
-            "list": public_records
-        }
-    });
-    if *data.user != no_user {
-        document["nte"]["user"] = serde_json::to_value(data.user)?;
-    }
-    write_bytes(path, &serde_json::to_vec_pretty(&document)?)
-}
-
-pub fn export_csv(path: &Path, data: ProfileData<'_>, map: &MapData) -> Result<(), GuiError> {
-    let mut display_records = display_records(data, map)?;
-    display_records.reverse();
-    let mut lines = Vec::new();
-    let headers = CSV_FIELDS
-        .iter()
-        .map(|field| csv_cell(csv_header(map, field)))
-        .collect::<Vec<_>>()
-        .join(",");
-    lines.push(headers);
-
-    for display in display_records {
-        let row = csv_row(&display, map)?;
-        lines.push(
-            CSV_FIELDS
-                .iter()
-                .map(|field| csv_cell(row_value(&row, field)))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
-    }
-
-    let mut text = lines.join("\n");
-    text.push('\n');
-    write_bytes(path, text.as_bytes())
-}
-
-fn public_record(display: &DisplayRecord) -> Value {
-    let mut object = Map::new();
-    object.insert("record_id".to_string(), json!(display.record_id));
-    object.insert("source_order".to_string(), json!(display.source_order));
-    object.insert("record_type".to_string(), json!(display.record_type));
-    if let Some(time) = display.time.as_ref() {
-        object.insert("time".to_string(), json!(time));
-    }
-    object.insert("pool_id".to_string(), json!(display.pool_id));
-    if display.record_type == "monopoly" {
-        object.insert("lottery_id".to_string(), json!(display.lottery_id));
-    }
-    object.insert("pool_name".to_string(), json!(display.pool_label));
-    if display.banner_source.resolution_issue.is_none()
-        && let Some(source_id) = display.derived.banner_source_id.as_ref()
-    {
-        object.insert("banner_id".to_string(), json!(source_id));
-    }
-    object.insert("item_id".to_string(), json!(display.item_id));
-    object.insert("item_name".to_string(), json!(display.item_name));
-    if let Some(rarity) = display.rarity {
-        object.insert("rarity".to_string(), json!(rarity));
-    }
-    if let Some(count) = display.count {
-        object.insert("count".to_string(), json!(count));
-    }
-    if let Some(roll_points) = display.roll_points {
-        object.insert("roll_points".to_string(), json!(roll_points));
-    }
-    if let Some(roll_label_id) = display.roll_label_id.as_ref() {
-        object.insert("roll_label_id".to_string(), json!(roll_label_id));
-    }
-    if let Some(roll_label) = display.roll_label.as_ref() {
-        object.insert("roll_label".to_string(), json!(roll_label));
-    }
-    if let Some(secondary_item_id) = display.secondary_item_id.as_ref() {
-        object.insert("secondary_item_id".to_string(), json!(secondary_item_id));
-    }
-    if let Some(secondary_item_name) = display.secondary_item_name.as_ref() {
-        object.insert(
-            "secondary_item_name".to_string(),
-            json!(secondary_item_name),
-        );
-    }
-    if let Some(secondary_count) = display.secondary_count {
-        object.insert("secondary_count".to_string(), json!(secondary_count));
-    }
-    Value::Object(object)
-}
-
-struct CsvRow {
-    time: String,
-    global_pull_no: String,
-    pool_group: String,
-    pool_name: String,
-    item_name: String,
-    count: String,
-    roll_label: String,
-    secondary_item_name: String,
-    secondary_count: String,
-    lottery_id: String,
-    banner_id: String,
-    banner_name: String,
-    pull_no: String,
-    pool_pull_no: String,
-    pity_5_before: String,
-    ten_pull_progress: String,
-    hit_rarity: String,
-    rate_up_result: String,
-    pity_badge: String,
-    guarantee_5_before: String,
-    guarantee_5_after: String,
-    roll_points: String,
-    origin: String,
-}
-
-fn csv_row(record: &DisplayRecord, map: &MapData) -> Result<CsvRow, GuiError> {
-    Ok(CsvRow {
-        time: record.time.clone().unwrap_or_default(),
-        global_pull_no: record
-            .derived
-            .global_pull_no
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        pool_group: map.pool_kind_label(record.pool_kind),
-        pool_name: record.pool_label.clone(),
-        item_name: record.item_name.clone(),
-        count: record
-            .count
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        roll_label: record.roll_label.clone().unwrap_or_default(),
-        secondary_item_name: record.secondary_item_name.clone().unwrap_or_default(),
-        secondary_count: record
-            .secondary_count
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        lottery_id: record.lottery_id.clone().unwrap_or_default(),
-        banner_id: record.derived.banner_source_id.clone().unwrap_or_default(),
-        banner_name: if record.banner_source.resolution_issue.is_some() {
-            String::new()
-        } else {
-            record.banner_source.title.clone().unwrap_or_default()
+        nte: ExportData {
+            list: records,
+            user: (*user != UserData::default()).then_some(user),
         },
-        pull_no: record
-            .derived
-            .pull_no_in_banner_source
-            .or(record.derived.pull_no_in_pool_kind)
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        pool_pull_no: record
-            .derived
-            .pull_no_in_pool_kind
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        pity_5_before: record.derived.pity_5_before.to_string(),
-        ten_pull_progress: record
-            .derived
-            .ten_pull_progress_before
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        hit_rarity: record
-            .derived
-            .hit_rarity
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        rate_up_result: json_label(record.derived.rate_up_result)?,
-        pity_badge: record
-            .derived
-            .pity_badge
-            .as_ref()
-            .map(json_label)
-            .transpose()?
-            .unwrap_or_default(),
-        guarantee_5_before: bool_cell(record.derived.guarantee_5_before),
-        guarantee_5_after: bool_cell(record.derived.guarantee_5_after),
-        roll_points: record
-            .roll_points
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        origin: json_label(record.origin)?,
+    };
+    write_file(path, |out| {
+        Ok(serde_json::to_writer_pretty(out, &document)?)
     })
 }
 
-fn row_value<'a>(row: &'a CsvRow, field: &str) -> &'a str {
-    match field {
-        "time" => &row.time,
-        "global_pull_no" => &row.global_pull_no,
-        "pool_group" => &row.pool_group,
-        "pool_name" => &row.pool_name,
-        "item_name" => &row.item_name,
-        "count" => &row.count,
-        "roll_label" => &row.roll_label,
-        "secondary_item_name" => &row.secondary_item_name,
-        "secondary_count" => &row.secondary_count,
-        "lottery_id" => &row.lottery_id,
-        "banner_id" => &row.banner_id,
-        "banner_name" => &row.banner_name,
-        "pull_no" => &row.pull_no,
-        "pool_pull_no" => &row.pool_pull_no,
-        "pity_5_before" => &row.pity_5_before,
-        "ten_pull_progress" => &row.ten_pull_progress,
-        "hit_rarity" => &row.hit_rarity,
-        "rate_up_result" => &row.rate_up_result,
-        "pity_badge" => &row.pity_badge,
-        "guarantee_5_before" => &row.guarantee_5_before,
-        "guarantee_5_after" => &row.guarantee_5_after,
-        "roll_points" => &row.roll_points,
-        "origin" => &row.origin,
-        _ => "",
+#[derive(Serialize)]
+struct Export<'a> {
+    info: ExportInfo<'a>,
+    nte: ExportData<'a>,
+}
+
+#[derive(Serialize)]
+struct ExportInfo<'a> {
+    schema: &'static str,
+    schema_version: &'static str,
+    export_app: &'static str,
+    export_app_version: &'static str,
+    export_timestamp: u64,
+    locale: &'a str,
+    name_source: &'static str,
+    time_source: &'static str,
+    privacy: &'static str,
+}
+
+#[derive(Serialize)]
+struct ExportData<'a> {
+    #[serde(serialize_with = "serialize_records")]
+    list: &'a [SharedRecord],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<&'a UserData>,
+}
+
+fn serialize_records<S: Serializer>(
+    list: &[SharedRecord],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(list.iter().rev().map(|record| PublicRecord(record)))
+}
+
+struct PublicRecord<'a>(&'a DisplayRecord);
+
+impl Serialize for PublicRecord<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let record = self.0;
+        let mut fields = serializer.serialize_map(None)?;
+        fields.serialize_entry("record_id", &record.record_id)?;
+        fields.serialize_entry("source_order", &record.source_order)?;
+        fields.serialize_entry("record_type", &record.record_type)?;
+        if let Some(time) = &record.time {
+            fields.serialize_entry("time", time)?;
+        }
+        fields.serialize_entry("pool_id", &record.pool_id)?;
+        if record.record_type == "monopoly" {
+            fields.serialize_entry("lottery_id", &record.lottery_id)?;
+        }
+        fields.serialize_entry("pool_name", &record.pool_label)?;
+        if record.banner_source.resolution_issue.is_none()
+            && let Some(id) = &record.derived.banner_source_id
+        {
+            fields.serialize_entry("banner_id", id)?;
+        }
+        fields.serialize_entry("item_id", &record.reward.item_id)?;
+        fields.serialize_entry("item_name", &record.reward.item_name)?;
+        if let Some(rarity) = &record.reward.rarity {
+            fields.serialize_entry("rarity", rarity)?;
+        }
+        if let Some(count) = &record.reward.count {
+            fields.serialize_entry("count", count)?;
+        }
+        if let Some(points) = &record.reward.roll_points {
+            fields.serialize_entry("roll_points", points)?;
+        }
+        if let Some(id) = &record.reward.roll_label_id {
+            fields.serialize_entry("roll_label_id", id)?;
+        }
+        if let Some(label) = &record.reward.roll_label {
+            fields.serialize_entry("roll_label", label)?;
+        }
+        if let Some(id) = &record.reward.secondary_item_id {
+            fields.serialize_entry("secondary_item_id", id)?;
+        }
+        if let Some(name) = &record.reward.secondary_item_name {
+            fields.serialize_entry("secondary_item_name", name)?;
+        }
+        if let Some(count) = &record.reward.secondary_count {
+            fields.serialize_entry("secondary_count", count)?;
+        }
+        fields.end()
     }
 }
 
-fn json_label<T: Serialize>(value: T) -> Result<String, GuiError> {
-    Ok(serde_json::to_value(value)?
-        .as_str()
-        .unwrap_or_default()
-        .to_string())
+pub fn export_csv(path: &Path, data: ProfileData<'_>, map: &MapData) -> Result<(), GuiError> {
+    write_csv(path, &display_records(data, map)?, map)
 }
 
-fn bool_cell(value: Option<bool>) -> String {
-    value.map(|value| value.to_string()).unwrap_or_default()
+pub(crate) fn write_csv(
+    path: &Path,
+    records: &[SharedRecord],
+    map: &MapData,
+) -> Result<(), GuiError> {
+    write_file(path, |out| {
+        let mut text = String::new();
+        write_row(&mut text, CSV_FIELDS.map(|key| csv_header(map, key)));
+        out.write_all(text.as_bytes())?;
+        for record in records.iter().rev() {
+            text.clear();
+            let derived = &record.derived;
+            let banner = record
+                .banner_source
+                .title
+                .as_deref()
+                .filter(|_| record.banner_source.resolution_issue.is_none());
+            write_row(
+                &mut text,
+                [
+                    record.time.as_deref().unwrap_or_default(),
+                    number(derived.global_pull_no, &mut Buffer::new()),
+                    map.pool_kind_label(record.pool_kind),
+                    &record.pool_label,
+                    &record.reward.item_name,
+                    number(record.reward.count, &mut Buffer::new()),
+                    record.reward.roll_label.as_deref().unwrap_or_default(),
+                    record
+                        .reward
+                        .secondary_item_name
+                        .as_deref()
+                        .unwrap_or_default(),
+                    number(record.reward.secondary_count, &mut Buffer::new()),
+                    record.lottery_id.as_deref().unwrap_or_default(),
+                    derived.banner_source_id.as_deref().unwrap_or_default(),
+                    banner.unwrap_or_default(),
+                    number(
+                        derived
+                            .pull_no_in_banner_source
+                            .or(derived.pull_no_in_pool_kind),
+                        &mut Buffer::new(),
+                    ),
+                    number(derived.pull_no_in_pool_kind, &mut Buffer::new()),
+                    Buffer::new().format(derived.pity_5_before),
+                    number(derived.ten_pull_progress_before, &mut Buffer::new()),
+                    number(derived.hit_rarity, &mut Buffer::new()),
+                    &json_label(derived.rate_up_result)?,
+                    &json_label(&derived.pity_badge)?,
+                    flag(derived.guarantee_5_before),
+                    flag(derived.guarantee_5_after),
+                    number(record.reward.roll_points, &mut Buffer::new()),
+                    &json_label(record.origin)?,
+                ],
+            );
+            out.write_all(text.as_bytes())?;
+        }
+        Ok(())
+    })
+}
+
+fn number(value: Option<impl itoa::Integer>, buf: &mut Buffer) -> &str {
+    value.map_or("", |n| buf.format(n))
+}
+
+fn flag(value: Option<bool>) -> &'static str {
+    match value {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "",
+    }
+}
+
+fn json_label(value: impl Serialize) -> Result<String, GuiError> {
+    match serde_json::to_value(value)? {
+        serde_json::Value::String(label) => Ok(label),
+        _ => Ok(String::new()),
+    }
+}
+
+fn write_row(text: &mut String, cells: [&str; CSV_FIELDS.len()]) {
+    for (i, value) in cells.into_iter().enumerate() {
+        if i != 0 {
+            text.push(',');
+        }
+        if value
+            .bytes()
+            .any(|byte| matches!(byte, b',' | b'"' | b'\n' | b'\r'))
+        {
+            text.push('"');
+            text.push_str(&value.replace('"', "\"\""));
+            text.push('"');
+        } else {
+            text.push_str(value);
+        }
+    }
+    text.push('\n');
 }
 
 fn csv_header<'a>(map: &'a MapData, field: &'a str) -> &'a str {
@@ -312,21 +321,16 @@ fn csv_header<'a>(map: &'a MapData, field: &'a str) -> &'a str {
         .unwrap_or(field)
 }
 
-fn csv_cell(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
-}
-
-fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), GuiError> {
+fn write_file(
+    path: &Path,
+    write: impl FnOnce(&mut BufWriter<AtomicWriteFile>) -> Result<(), GuiError>,
+) -> Result<(), GuiError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut file = AtomicWriteFile::open(path)?;
-    file.write_all(bytes)?;
-    file.commit()?;
+    let mut out = BufWriter::new(AtomicWriteFile::open(path)?);
+    write(&mut out)?;
+    out.into_inner().map_err(|e| e.into_error())?.commit()?;
     Ok(())
 }
 
@@ -335,4 +339,27 @@ fn now_stamp() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_secs())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_keeps_empty_columns_and_escapes_localized_text() {
+        let mut cells = [""; CSV_FIELDS.len()];
+        cells[1] = "道具,名稱";
+        cells[2] = "A\"B";
+        cells[3] = "第一行\r\n第二行";
+        cells[22] = "manual";
+        let mut text = String::new();
+        write_row(&mut text, cells);
+        assert!(text.starts_with(",\"道具,名稱\",\"A\"\"B\",\"第一行\r\n第二行\","));
+        assert!(text.ends_with(",manual\n"));
+        let mut reader = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_reader(text.as_bytes());
+        let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(rows, [csv::StringRecord::from(cells.to_vec())]);
+    }
 }

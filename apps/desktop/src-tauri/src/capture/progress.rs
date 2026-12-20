@@ -26,7 +26,7 @@ impl LiveProgressState {
                     self.latest.pop_back();
                 }
                 self.latest
-                    .push_front(Arc::new(preview_record(builder.build_record(row).value)));
+                    .push_front(Arc::new(preview_record(builder.build_record(row))));
                 self.records_count += 1;
             }
         }
@@ -61,10 +61,7 @@ struct LiveProgressUpdate {
     latest: Option<Vec<Arc<Value>>>,
 }
 
-fn finish_capture_result(
-    runtime: &Arc<CaptureRuntimeSession>,
-    input: FinishCaptureInput<'_>,
-) {
+fn finish_capture_result(runtime: &Arc<CaptureRuntimeSession>, input: FinishCaptureInput<'_>) {
     let mut final_status = runtime.status.lock().expect("capture status lock");
     let finish = classify_capture_finish(
         input.result,
@@ -112,11 +109,11 @@ struct FinishCaptureInput<'a> {
 enum CaptureFinish {
     Completed {
         result: nte_capture::CaptureResult,
-        document: Value,
+        import: CaptureImport,
     },
     Partial {
         result: nte_capture::CaptureResult,
-        document: Value,
+        import: CaptureImport,
         reason: CapturePartialReason,
     },
     Failed {
@@ -197,7 +194,7 @@ fn classify_capture_finish(
             let partial_reason = auto_result.and_then(|auto_result| {
                 capture_partial_reason(auto_result, auto_error.as_ref(), cancel_requested)
             });
-            let document = if partial_reason.is_some() {
+            let import = if partial_reason.is_some() {
                 let auto_result = auto_result.expect("partial reason requires auto-page result");
                 let safe_rows = mergeable_auto_page_rows(&result.rows, auto_result);
                 if safe_rows.is_empty() {
@@ -217,34 +214,27 @@ fn classify_capture_finish(
                         }
                     };
                 }
-                match build_capture_document(&safe_rows, locale) {
-                    Ok(document) => document,
-                    Err(error) => {
-                        return CaptureFinish::Failed {
-                            result: Some(result),
-                            error: runtime_error("capture_document_failed", error.to_string()),
-                        };
-                    }
-                }
+                build_capture_import(safe_rows, locale, LATEST_RECORDS)
             } else {
-                match build_capture_document(&result.rows, locale) {
-                    Ok(document) => document,
-                    Err(error) => {
-                        return CaptureFinish::Failed {
-                            result: Some(result),
-                            error: runtime_error("capture_document_failed", error.to_string()),
-                        };
-                    }
+                build_capture_import(&result.rows, locale, LATEST_RECORDS)
+            };
+            let import = match import {
+                Ok(import) => import,
+                Err(error) => {
+                    return CaptureFinish::Failed {
+                        result: Some(result),
+                        error: runtime_error("capture_document_failed", error.to_string()),
+                    };
                 }
             };
             if let Some(reason) = partial_reason {
                 return CaptureFinish::Partial {
                     result,
-                    document,
+                    import,
                     reason,
                 };
             }
-            CaptureFinish::Completed { result, document }
+            CaptureFinish::Completed { result, import }
         }
         Err(_) if cancel_requested => CaptureFinish::Cancelled { result: None },
         Err(message) => CaptureFinish::Failed {
@@ -260,34 +250,32 @@ fn apply_capture_finish_status(
     auto_page: Option<Value>,
 ) {
     match finish {
-        CaptureFinish::Completed { result, document } => {
-            let latest = latest_records_from_capture_document(&document);
+        CaptureFinish::Completed { result, import } => {
             final_status.records_count = result.rows.len() as u64;
-            final_status.latest_records = latest;
+            final_status.latest_records = import.latest.into_iter().map(Arc::new).collect();
             final_status.counters = CaptureCounters::from(result.counters);
             final_status.attempts = result.attempts.clone();
             final_status.target = serde_json::to_value(result.target).ok();
             final_status.state = crate::lifecycle::STATE_COMPLETED.to_string();
             final_status.auto_page = auto_page;
             final_status.error = None;
-            final_status.document = Some(document);
+            final_status.pending_records = Some(import.records);
             final_status.import_report = None;
         }
         CaptureFinish::Partial {
             result,
-            document,
+            import,
             reason,
         } => {
-            let latest = latest_records_from_capture_document(&document);
             final_status.records_count = result.rows.len() as u64;
-            final_status.latest_records = latest;
+            final_status.latest_records = import.latest.into_iter().map(Arc::new).collect();
             final_status.counters = CaptureCounters::from(result.counters);
             final_status.attempts = result.attempts.clone();
             final_status.target = serde_json::to_value(result.target).ok();
             final_status.state = crate::lifecycle::STATE_PARTIAL.to_string();
             final_status.auto_page = auto_page_with_partial_reason(auto_page, &reason);
             final_status.error = None;
-            final_status.document = Some(document);
+            final_status.pending_records = Some(import.records);
             final_status.import_report = None;
         }
         CaptureFinish::Failed { result, error } => {
@@ -301,7 +289,7 @@ fn apply_capture_finish_status(
             final_status.state = crate::lifecycle::STATE_FAILED.to_string();
             final_status.auto_page = auto_page;
             final_status.error = Some(error);
-            final_status.document = None;
+            final_status.pending_records = None;
             final_status.import_report = None;
         }
         CaptureFinish::Cancelled { result } => {
@@ -315,7 +303,7 @@ fn apply_capture_finish_status(
             final_status.state = crate::lifecycle::STATE_CANCELLED.to_string();
             final_status.auto_page = auto_page;
             final_status.error = None;
-            final_status.document = None;
+            final_status.pending_records = None;
             final_status.import_report = None;
         }
     }
@@ -472,24 +460,11 @@ fn capture_record_snapshot(
     })
 }
 
-fn latest_records(records: &[Value]) -> Vec<Arc<Value>> {
-    records.iter().rev().take(LATEST_RECORDS).cloned().map(Arc::new).collect()
-}
-
 fn preview_record(mut record: Value) -> Value {
     if let Some(object) = record.as_object_mut() {
         object.remove("source_order");
     }
     record
-}
-
-fn latest_records_from_capture_document(document: &Value) -> Vec<Arc<Value>> {
-    document
-        .get("nte")
-        .and_then(|value| value.get("list"))
-        .and_then(Value::as_array)
-        .map(|records| latest_records(records))
-        .unwrap_or_default()
 }
 
 fn capture_pool(record_type: &str, pool_id: Option<&str>) -> Option<&'static str> {
@@ -504,10 +479,10 @@ fn capture_pool(record_type: &str, pool_id: Option<&str>) -> Option<&'static str
     }
     None
 }
-fn mergeable_auto_page_rows(
-    rows: &[nte_capture::ParsedRow],
+fn mergeable_auto_page_rows<'a>(
+    rows: &'a [nte_capture::ParsedRow],
     auto_result: &AutoPageRunResult,
-) -> Vec<nte_capture::ParsedRow> {
+) -> Vec<&'a nte_capture::ParsedRow> {
     rows.iter()
         .filter(|row| {
             let Some(pool) = capture_pool(row.record_type.as_str(), row.pool_id.as_deref()) else {
@@ -519,7 +494,6 @@ fn mergeable_auto_page_rows(
                 .chain(&auto_result.skipped_pools)
                 .any(|safe_pool| safe_pool == pool)
         })
-        .cloned()
         .collect()
 }
 

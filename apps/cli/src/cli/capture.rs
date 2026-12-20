@@ -2,8 +2,9 @@ fn replay(args: ReplayArgs) -> CliResult<()> {
     let defaults = DefaultPaths::new();
     let json = args.output.json.clone().unwrap_or(defaults.json);
     let csv = args.output.csv.clone().unwrap_or(defaults.csv);
-    export_raw_replay(&args.raw_jsonl, &args.output.locale, &json, Some(&csv))?;
-    println!("records={}", count_public_records(&json)?);
+    let raw = read_raw_capture(&args.raw_jsonl).map_err(CliError::from_error)?;
+    let count = export_capture_rows(&raw.rows, &args.output.locale, &json, &csv)?;
+    println!("records={count}");
     print_paths(&json, Some(&csv), None);
     Ok(())
 }
@@ -111,7 +112,7 @@ fn capture(args: CaptureArgs) -> CliResult<()> {
             stop,
         )
         .map_err(capture_error)?;
-        export_capture_rows(&result.rows, &locale, &json, Some(&csv))?;
+        export_capture_rows(&result.rows, &locale, &json, &csv)?;
         println!("records={}", result.rows.len());
         print_paths(&json, Some(&csv), output_raw.as_deref());
         Ok(())
@@ -232,7 +233,7 @@ fn run_auto_capture(context: AutoCaptureContext) -> CliResult<()> {
         .join()
         .map_err(|_| CliError::new(2, "capture worker panicked"))?
         .map_err(capture_error)?;
-    export_capture_rows(&capture_result.rows, &locale, &json, Some(&csv))?;
+    export_capture_rows(&capture_result.rows, &locale, &json, &csv)?;
     let record_count = capture_result.rows.len();
     println!("records={record_count}");
     print_paths(&json, Some(&csv), output_raw.as_deref());
@@ -252,7 +253,7 @@ fn run_auto_capture(context: AutoCaptureContext) -> CliResult<()> {
 }
 
 fn auto_page_labels(locale: &str) -> BTreeMap<String, String> {
-    load_map(locale)
-        .map(|map| map.labels)
+    bundled_map(locale)
+        .map(|map| map.labels.clone())
         .unwrap_or_else(|_| BTreeMap::new())
 }

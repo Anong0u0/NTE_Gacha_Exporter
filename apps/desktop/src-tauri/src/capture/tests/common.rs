@@ -15,7 +15,7 @@ fn test_status(session_id: &str, state: &str, updated_at: f64) -> CaptureStatus 
         auto_page: None,
         raw_path: None,
         error: None,
-        document: None,
+        pending_records: None,
         import_report: None,
     }
 }

@@ -12,7 +12,7 @@ fn rows(preview: &UserPreview) -> Vec<(String, PreviewRole, Option<u64>)> {
         .iter()
         .map(|row| {
             let id = match &row.row {
-                RecordRow::Record { record } => record.record_id.clone(),
+                RecordRow::Record { record } => record.record_id.to_string(),
                 RecordRow::NoDetail(row) => row.id.clone(),
                 RecordRow::CurrentPity(row) => row.id.clone(),
             };

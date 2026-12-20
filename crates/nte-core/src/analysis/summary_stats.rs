@@ -3,50 +3,42 @@ struct BannerSummarySortRow {
     latest_item_time: Option<String>,
 }
 
-fn banner_summaries(records: &[DisplayRecord], gaps: &[TimelineGap]) -> Vec<BannerSummary> {
-    let mut grouped: BTreeMap<String, Vec<&DisplayRecord>> = BTreeMap::new();
-    for record in records {
-        if let Some(occurrence_id) = record.derived.banner_occurrence_id.as_ref() {
-            grouped
-                .entry(occurrence_id.clone())
-                .or_default()
-                .push(record);
-        }
-    }
-
+fn banner_summaries(
+    grouped: &BTreeMap<ArcStr, Vec<SharedRecord>>,
+    gaps: &[TimelineGap],
+) -> Vec<BannerSummary> {
     let mut summaries = grouped
-        .into_iter()
+        .iter()
         .filter_map(|(occurrence_id, banner_records)| {
-            let first = banner_records.first().copied()?;
-            let latest = latest_countable_record(&banner_records, Some(&occurrence_id));
-            let latest_item_time = latest_item_time(&banner_records);
-            let resource = resource_counters(banner_records.iter().copied());
+            let first = banner_records.first()?;
+            let latest = latest_countable_record(banner_records, Some(occurrence_id));
+            let latest_item_time = latest_item_time(banner_records);
+            let counts = summary_counts(banner_records);
             let five_star_pity = banner_records
                 .iter()
                 .filter_map(|record| hit_pity_distance(record, 5))
                 .collect::<Vec<_>>();
-            let roll_point_costs =
-                roll_point_costs_to_5star(banner_records.iter().copied(), Some(&occurrence_id));
-            let fork_win_stats = fork_win_stats(banner_records.iter().copied());
+            let roll_point_costs = roll_point_costs_to_5star(banner_records, Some(occurrence_id));
+            let fork_win_stats = fork_win_stats(banner_records);
             let latest_hit = banner_records
                 .iter()
-                .copied()
                 .filter(|record| matches!(record.derived.hit_rarity, Some(5 | 4)))
                 .max_by_key(|record| record.derived.pull_no_in_banner_occurrence)
                 .cloned();
-            let no_detail_pulls = no_detail_pulls_in(gaps, &occurrence_id);
+            let no_detail_pulls = no_detail_pulls_in(gaps, occurrence_id);
 
             Some(BannerSummarySortRow {
                 latest_item_time,
                 summary: BannerSummary {
-                    occurrence_id: occurrence_id.clone(),
+                    occurrence_id: occurrence_id.to_string(),
                     source_id: first
                         .derived
                         .banner_source_id
-                        .clone()
-                        .unwrap_or_default(),
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_owned(),
                     resolution_source: first.banner_occurrence.resolution_source,
-                    pool_id: first.pool_id.clone(),
+                    pool_id: first.pool_id.to_string(),
                     pool_kind: first.pool_kind,
                     banner_type: first.banner_source.banner_type.clone(),
                     resolution_issue: first.banner_source.resolution_issue,
@@ -54,49 +46,37 @@ fn banner_summaries(records: &[DisplayRecord], gaps: &[TimelineGap]) -> Vec<Bann
                         .banner_source
                         .title
                         .clone()
-                        .unwrap_or_else(|| occurrence_id.clone()),
-                    version: first.derived.banner_occurrence_version.clone(),
+                        .unwrap_or_else(|| occurrence_id.to_string()),
+                    version: first
+                        .derived
+                        .banner_occurrence_version
+                        .as_deref()
+                        .map(str::to_owned),
                     active_from: first.banner_occurrence.active_from.clone(),
                     active_until: first.banner_occurrence.active_until.clone(),
                     asset_refs: first.banner_source.asset_refs.clone(),
-                    total_pulls: count_pulls(&banner_records) + no_detail_pulls,
-                    roll_points_total: resource.total,
-                    known_roll_point_records: resource.known,
-                    missing_roll_point_records: resource.missing + no_detail_pulls,
-                    five_star_count: count_hits(&banner_records, 5),
-                    four_star_count: count_hits(&banner_records, 4),
+                    total_pulls: counts.known + counts.missing + no_detail_pulls,
+                    roll_points_total: counts.roll_points,
+                    known_roll_point_records: counts.known,
+                    missing_roll_point_records: counts.missing + no_detail_pulls,
+                    five_star_count: counts.five_hits,
+                    four_star_count: counts.four_hits.total(),
                     current_5star_pity: latest
                         .map(current_5star_pity_after_record)
                         .unwrap_or_default(),
                     average_5star_pity: average_u64(&five_star_pity),
-                    rate_up_5_count: count_item_rate_up(&banner_records, 5, RateUpResult::Up),
-                    off_rate_5_count: count_item_rate_up(&banner_records, 5, RateUpResult::OffRate),
-                    not_applicable_rate_up_5_count: count_item_rate_up(
-                        &banner_records,
-                        5,
-                        RateUpResult::NotApplicable,
-                    ),
-                    unknown_rate_up_5_count: count_item_rate_up(
-                        &banner_records,
-                        5,
-                        RateUpResult::Unknown,
-                    ),
+                    rate_up_5_count: counts.five_items.up,
+                    off_rate_5_count: counts.five_items.off_rate,
+                    not_applicable_rate_up_5_count: counts.five_items.not_applicable,
+                    unknown_rate_up_5_count: counts.five_items.unknown,
                     fork_win_count: fork_win_stats.win_count,
                     fork_loss_count: fork_win_stats.loss_count,
                     fork_forced_up_count: fork_win_stats.forced_up_count,
                     fork_observed_25_75_win_rate: fork_win_stats.observed_win_rate(),
-                    rate_up_4_count: count_hit_rate_up(&banner_records, 4, RateUpResult::Up),
-                    off_rate_4_count: count_hit_rate_up(&banner_records, 4, RateUpResult::OffRate),
-                    not_applicable_rate_up_4_count: count_hit_rate_up(
-                        &banner_records,
-                        4,
-                        RateUpResult::NotApplicable,
-                    ),
-                    unknown_rate_up_4_count: count_hit_rate_up(
-                        &banner_records,
-                        4,
-                        RateUpResult::Unknown,
-                    ),
+                    rate_up_4_count: counts.four_hits.up,
+                    off_rate_4_count: counts.four_hits.off_rate,
+                    not_applicable_rate_up_4_count: counts.four_hits.not_applicable,
+                    unknown_rate_up_4_count: counts.four_hits.unknown,
                     average_roll_points_to_5star: average_i64(&roll_point_costs),
                     roll_point_cost_samples_5star: roll_point_costs.len() as u64,
                     latest_hit,
@@ -114,7 +94,7 @@ fn banner_summaries(records: &[DisplayRecord], gaps: &[TimelineGap]) -> Vec<Bann
     summaries.into_iter().map(|row| row.summary).collect()
 }
 
-fn latest_item_time(records: &[&DisplayRecord]) -> Option<String> {
+fn latest_item_time(records: &[SharedRecord]) -> Option<String> {
     records
         .iter()
         .filter_map(|record| record.time.as_deref())
@@ -131,9 +111,9 @@ fn compare_latest_item_time_desc(left: Option<&str>, right: Option<&str>) -> std
     }
 }
 
-fn time_stats(records: &[DisplayRecord]) -> TimeStats {
-    let mut monthly: BTreeMap<String, BucketAccumulator> = BTreeMap::new();
-    let mut daily: BTreeMap<String, BucketAccumulator> = BTreeMap::new();
+fn time_stats(records: &[SharedRecord]) -> TimeStats {
+    let mut monthly: BTreeMap<&str, BucketAccumulator> = BTreeMap::new();
+    let mut daily: BTreeMap<&str, BucketAccumulator> = BTreeMap::new();
     let mut missing_time_records = 0;
 
     for record in records {
@@ -159,38 +139,73 @@ fn time_stats(records: &[DisplayRecord]) -> TimeStats {
     TimeStats {
         monthly: monthly
             .into_iter()
-            .map(|(bucket, accumulator)| accumulator.into_summary(bucket))
+            .map(|(bucket, accumulator)| accumulator.into_summary(bucket.to_owned()))
             .collect(),
         daily: daily
             .into_iter()
-            .map(|(bucket, accumulator)| accumulator.into_summary(bucket))
+            .map(|(bucket, accumulator)| accumulator.into_summary(bucket.to_owned()))
             .collect(),
         missing_time_records,
     }
 }
 
 #[derive(Default)]
-struct ResourceCounters {
-    total: i64,
-    known: u64,
-    missing: u64,
+struct RateCounts {
+    up: u64,
+    off_rate: u64,
+    not_applicable: u64,
+    unknown: u64,
 }
 
-fn resource_counters<'a>(records: impl IntoIterator<Item = &'a DisplayRecord>) -> ResourceCounters {
-    let mut counters = ResourceCounters::default();
-    for record in records {
-        if !record.derived.counts_as_pull {
-            continue;
-        }
-        match record.roll_points {
-            Some(roll_points) => {
-                counters.total += roll_points;
-                counters.known += 1;
-            }
-            None => counters.missing += 1,
+impl RateCounts {
+    fn add(&mut self, result: RateUpResult) {
+        match result {
+            RateUpResult::Up => self.up += 1,
+            RateUpResult::OffRate => self.off_rate += 1,
+            RateUpResult::NotApplicable => self.not_applicable += 1,
+            RateUpResult::Unknown => self.unknown += 1,
         }
     }
-    counters
+
+    fn total(&self) -> u64 {
+        self.up + self.off_rate + self.not_applicable + self.unknown
+    }
+}
+
+#[derive(Default)]
+struct SummaryCounts {
+    roll_points: i64,
+    known: u64,
+    missing: u64,
+    five_hits: u64,
+    five_items: RateCounts,
+    four_hits: RateCounts,
+}
+
+fn summary_counts(records: &[SharedRecord]) -> SummaryCounts {
+    let mut counts = SummaryCounts::default();
+    for record in records {
+        let derived = &record.derived;
+        if !derived.counts_as_pull {
+            continue;
+        }
+        match record.reward.roll_points {
+            Some(points) => {
+                counts.roll_points += points;
+                counts.known += 1;
+            }
+            None => counts.missing += 1,
+        }
+        if record.reward.rarity == Some(5) {
+            counts.five_items.add(derived.rate_up_result);
+        }
+        match derived.hit_rarity {
+            Some(5) => counts.five_hits += 1,
+            Some(4) => counts.four_hits.add(derived.rate_up_result),
+            _ => {}
+        }
+    }
+    counts
 }
 
 #[derive(Default)]
@@ -216,14 +231,14 @@ impl RollPointCostInterval {
 }
 
 fn roll_point_costs_to_5star<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
     banner_id: Option<&str>,
 ) -> Vec<i64> {
     let mut costs = Vec::new();
     let mut five_star_interval = RollPointCostInterval::default();
     for (record, after_gap) in scoped_pulls(records, banner_id) {
         five_star_interval.has_missing |= after_gap;
-        five_star_interval.add(record.roll_points);
+        five_star_interval.add(record.reward.roll_points);
         if record.derived.hit_rarity == Some(5) {
             if record.derived.pity_5_state != PityState::Exact {
                 five_star_interval.has_missing = true;
@@ -235,7 +250,7 @@ fn roll_point_costs_to_5star<'a>(
 }
 
 fn average_4star_pity_from_display_refs<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
     banner_id: Option<&str>,
 ) -> Option<f64> {
     let mut intervals = Vec::new();
@@ -269,12 +284,12 @@ struct BucketAccumulator {
 }
 
 impl BucketAccumulator {
-    fn add(&mut self, record: &DisplayRecord) {
+    fn add(&mut self, record: &SharedRecord) {
         if !record.derived.counts_as_pull {
             return;
         }
         self.total_pulls += 1;
-        match record.roll_points {
+        match record.reward.roll_points {
             Some(roll_points) => {
                 self.roll_points_total += roll_points;
                 self.known_roll_point_records += 1;
@@ -309,58 +324,20 @@ impl BucketAccumulator {
     }
 }
 
-fn count_hits(records: &[&DisplayRecord], rarity: u8) -> u64 {
-    records
-        .iter()
-        .filter(|record| {
-            record.derived.counts_as_pull && record.derived.hit_rarity == Some(rarity)
-        })
-        .count() as u64
-}
-
-fn count_items_by_rarity(records: &[&DisplayRecord], rarity: u8) -> u64 {
-    records
-        .iter()
-        .filter(|record| record.derived.counts_as_pull && record.rarity == Some(rarity))
-        .count() as u64
-}
-
-fn count_item_rate_up(records: &[&DisplayRecord], rarity: u8, result: RateUpResult) -> u64 {
-    records
-        .iter()
-        .filter(|record| {
-            record.derived.counts_as_pull
-                && record.rarity == Some(rarity)
-                && record.derived.rate_up_result == result
-        })
-        .count() as u64
-}
-
-fn count_hit_rate_up(records: &[&DisplayRecord], rarity: u8, result: RateUpResult) -> u64 {
-    records
-        .iter()
-        .filter(|record| {
-            record.derived.counts_as_pull
-                && record.derived.hit_rarity == Some(rarity)
-                && record.derived.rate_up_result == result
-        })
-        .count() as u64
-}
-
-fn is_focused_five_star_wall_record(record: &DisplayRecord) -> bool {
+fn is_focused_five_star_wall_record(record: &SharedRecord) -> bool {
     record.origin != RecordOrigin::Hidden
         && match record.pool_kind {
-        PoolKind::ForkLottery => {
-            record.derived.hit_rarity == Some(5)
-                && record.derived.rate_up_result == RateUpResult::Up
+            PoolKind::ForkLottery => {
+                record.derived.hit_rarity == Some(5)
+                    && record.derived.rate_up_result == RateUpResult::Up
+            }
+            PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => {
+                record.reward.item_kind == ItemKind::Character && record.reward.rarity == Some(5)
+            }
         }
-        PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => {
-            record.item_kind == ItemKind::Character && record.rarity == Some(5)
-        }
-    }
 }
 
-fn hit_pity_distance(record: &DisplayRecord, rarity: u8) -> Option<u64> {
+fn hit_pity_distance(record: &SharedRecord, rarity: u8) -> Option<u64> {
     if !record.derived.counts_as_pull {
         return None;
     }
@@ -375,25 +352,17 @@ fn hit_pity_distance(record: &DisplayRecord, rarity: u8) -> Option<u64> {
     }
 }
 
-fn count_pulls(records: &[&DisplayRecord]) -> u64 {
-    records
-        .iter()
-        .filter(|record| record.derived.counts_as_pull)
-        .count() as u64
-}
-
 fn latest_countable_record<'a>(
-    records: &[&'a DisplayRecord],
+    records: &'a [SharedRecord],
     banner_id: Option<&str>,
-) -> Option<&'a DisplayRecord> {
+) -> Option<&'a SharedRecord> {
     records
         .iter()
-        .copied()
         .filter(|record| record.derived.counts_as_pull)
         .max_by_key(|record| scoped_pull_no(record, banner_id))
 }
 
-fn current_5star_pity_after_record(record: &DisplayRecord) -> u64 {
+fn current_5star_pity_after_record(record: &SharedRecord) -> u64 {
     if record.derived.hit_rarity == Some(5) {
         0
     } else {
@@ -401,7 +370,7 @@ fn current_5star_pity_after_record(record: &DisplayRecord) -> u64 {
     }
 }
 
-fn scoped_pull_no(record: &DisplayRecord, banner_id: Option<&str>) -> Option<u64> {
+fn scoped_pull_no(record: &SharedRecord, banner_id: Option<&str>) -> Option<u64> {
     match banner_id {
         Some(_) => record.derived.pull_no_in_banner_occurrence,
         None => record.derived.pull_no_in_pool_kind,
@@ -409,9 +378,9 @@ fn scoped_pull_no(record: &DisplayRecord, banner_id: Option<&str>) -> Option<u64
 }
 
 fn scoped_pulls<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
     banner_id: Option<&str>,
-) -> impl Iterator<Item = (&'a DisplayRecord, bool)> {
+) -> impl Iterator<Item = (&'a SharedRecord, bool)> {
     let mut ordered = records
         .into_iter()
         .filter(|record| record.derived.counts_as_pull)
@@ -434,11 +403,11 @@ fn average_i64(values: &[i64]) -> Option<f64> {
     (!values.is_empty()).then(|| values.iter().sum::<i64>() as f64 / values.len() as f64)
 }
 
-fn date_bucket(time: &str, len: usize) -> Option<String> {
+fn date_bucket(time: &str, len: usize) -> Option<&str> {
     let value = time.trim();
     match len {
-        7 if value.len() >= 7 && is_valid_month_prefix(value) => Some(value[..7].to_string()),
-        10 if value.len() >= 10 && is_valid_day_prefix(value) => Some(value[..10].to_string()),
+        7 if value.len() >= 7 && is_valid_month_prefix(value) => Some(&value[..7]),
+        10 if value.len() >= 10 && is_valid_day_prefix(value) => Some(&value[..10]),
         _ => None,
     }
 }
@@ -457,4 +426,36 @@ fn is_valid_day_prefix(value: &str) -> bool {
         && is_valid_month_prefix(value)
         && bytes[7] == b'-'
         && bytes[8..10].iter().all(u8::is_ascii_digit)
+}
+
+#[derive(Default)]
+struct ForkWinStats {
+    win_count: u64,
+    loss_count: u64,
+    forced_up_count: u64,
+}
+
+impl ForkWinStats {
+    fn observed_win_rate(&self) -> Option<f64> {
+        let sample_count = self.win_count + self.loss_count;
+        (sample_count > 0).then(|| self.win_count as f64 / sample_count as f64)
+    }
+}
+
+fn fork_win_stats<'a>(records: impl IntoIterator<Item = &'a SharedRecord>) -> ForkWinStats {
+    let mut stats = ForkWinStats::default();
+    for record in records {
+        if record.pool_kind != PoolKind::ForkLottery || record.derived.hit_rarity != Some(5) {
+            continue;
+        }
+        match record.derived.rate_up_result {
+            RateUpResult::Up if record.derived.fork_forced_up == Some(true) => {
+                stats.forced_up_count += 1;
+            }
+            RateUpResult::Up => stats.win_count += 1,
+            RateUpResult::OffRate => stats.loss_count += 1,
+            RateUpResult::NotApplicable | RateUpResult::Unknown => {}
+        }
+    }
+    stats
 }

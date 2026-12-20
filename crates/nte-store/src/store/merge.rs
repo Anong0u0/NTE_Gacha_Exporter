@@ -4,37 +4,65 @@ pub struct ImportedProfile {
     pub report: ImportReport,
 }
 
-pub fn merge_public_document(
+pub fn merge_document(
     profile_name: &str,
     data: ProfileData<'_>,
     map: &MapData,
-    document_text: &str,
+    input: RecordInput<'_>,
     source: (&str, Option<&str>),
 ) -> Result<ImportedProfile, GuiError> {
-    let document = parse_public_document(document_text, map)?;
-    let incoming = document.records;
-    let incoming_user = document.user;
-    validate_records_against_map(&incoming, map)?;
+    let document = match input {
+        RecordInput::PublicJson(text) => parse_public_document(text, map)?,
+        RecordInput::Capture(records) => PublicDocument::from_capture(records, map)?,
+    };
+    let mut incoming = document.records;
+    map.validate_record_pools(&incoming)?;
     let mut user = data.user.clone();
     let replaced = replace_manual_in_game_range(&mut user, &incoming);
-    let user_counts = incoming_user
-        .clone()
+    let incoming_pity = document
+        .user
+        .as_ref()
+        .filter(|imported| {
+            imported
+                .current_pity
+                .keys()
+                .any(|kind| !user.current_pity.contains_key(kind))
+        })
+        .cloned();
+    let user_counts = document
+        .user
         .map(|incoming| merge_imported_user_data(&mut user, incoming))
         .unwrap_or_default();
-    let mut merged = data.records.to_vec();
-    let (inserted, skipped) = merge_record_sets(&mut merged, &incoming)?;
-    sort_records(&mut merged);
-    user = carry_user_pulls(
-        data,
-        &replaced,
-        ProfileData {
-            records: &merged,
-            user: &user,
-            ..data
-        },
-        map,
-    )?;
-    if let Some(mut incoming_user) = incoming_user {
+
+    let (mut merged, inserted, skipped) = if data.records.is_empty() && incoming_pity.is_none() {
+        // Imports count identical pulls in source order. An export can list them
+        // newest first, so reassign their IDs in merge order before breaking ties.
+        if !incoming.is_sorted_by(|a, b| !compare_records_chronological(a, b).is_gt()) {
+            sort_records(&mut incoming);
+            nte_core::assign_record_ids(&mut incoming);
+            sort_records(&mut incoming);
+        }
+        let inserted = incoming.len() as u64;
+        (std::mem::take(&mut incoming), inserted, 0)
+    } else {
+        let mut merged = data.records.to_vec();
+        let (inserted, skipped) = merge_record_sets(&mut merged, &incoming)?;
+        sort_records(&mut merged);
+        (merged, inserted, skipped)
+    };
+    if !replaced.is_empty() || !data.user.current_pity.is_empty() {
+        user = carry_user_pulls(
+            data,
+            &replaced,
+            ProfileData {
+                records: &merged,
+                user: &user,
+                ..data
+            },
+            map,
+        )?;
+    }
+    if let Some(mut incoming_user) = incoming_pity {
         incoming_user
             .current_pity
             .retain(|pool_kind, _| !data.user.current_pity.contains_key(pool_kind));
@@ -76,18 +104,6 @@ pub fn merge_public_document(
 }
 
 impl JsonStore {
-    fn profile_for_api(&self, profile_name: &str) -> Result<Profile, GuiError> {
-        let profile_name = validate_profile_name(profile_name)?;
-        let active_profile = self.read_settings()?.active_profile;
-        let profile = self.read_profile(&profile_name)?;
-        Ok(Profile {
-            active: profile.name == active_profile,
-            name: profile.name,
-            created_at: profile.created_at,
-            updated_at: profile.updated_at,
-        })
-    }
-
     fn ensure_profile_absent(&self, name: &str) -> Result<(), GuiError> {
         let lower = name.to_ascii_lowercase();
         for profile in self.list_profiles()? {

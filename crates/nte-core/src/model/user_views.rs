@@ -29,7 +29,7 @@ pub struct UserCatalogOccurrence {
     pub active_from: Option<String>,
     pub active_until: Option<String>,
     pub rate_up_5: Vec<String>,
-    pub asset_refs: BTreeMap<String, serde_json::Value>,
+    pub asset_refs: AssetRefs,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -39,7 +39,7 @@ pub struct UserCatalogItem {
     pub search: Vec<String>,
     pub rarity: Option<u8>,
     pub item_kind: ItemKind,
-    pub asset_refs: BTreeMap<String, serde_json::Value>,
+    pub asset_refs: AssetRefs,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

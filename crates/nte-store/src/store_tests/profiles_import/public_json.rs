@@ -63,7 +63,7 @@ fn public_json_accepts_exact_supported_versions() {
         list.records()[0].derived.banner_source_id.as_deref(),
         Some("Lottery_Nanali")
     );
-    assert_eq!(list.records()[0].rarity, Some(3));
+    assert_eq!(list.records()[0].reward.rarity, Some(3));
 }
 
 #[test]

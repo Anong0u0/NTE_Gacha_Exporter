@@ -32,22 +32,23 @@ fn capture_raw_output_path_uses_generated_run_jsonl() {
 }
 
 #[test]
-fn latest_records_read_capture_document_nte_list() {
-    let records = (0..12)
-        .map(|index| json!({ "record_id": format!("r{index}") }))
+fn capture_preview_keeps_the_latest_ten_public_records() {
+    let rows = (0..12)
+        .map(|i| parsed_row("CardPool_NewRole", i))
         .collect::<Vec<_>>();
-    let document = json!({ "nte": { "list": records } });
-
-    let latest = latest_records_from_capture_document(&document);
-
-    assert_eq!(latest.len(), 10);
-    assert_eq!(latest[0]["record_id"], "r11");
-    assert_eq!(latest[9]["record_id"], "r2");
-}
-
-#[test]
-fn latest_records_missing_capture_document_list_returns_empty() {
-    assert!(latest_records_from_capture_document(&json!({ "records": [] })).is_empty());
+    let import = build_capture_import(&rows, "en", LATEST_RECORDS).unwrap();
+    let document = nte_capture::build_capture_document(&rows, "en").unwrap();
+    let expected = document["nte"]["list"].as_array().unwrap();
+    assert_eq!(
+        import.latest,
+        expected.iter().rev().take(10).cloned().collect::<Vec<_>>()
+    );
+    assert!(
+        build_capture_import(&[], "en", LATEST_RECORDS)
+            .unwrap()
+            .latest
+            .is_empty()
+    );
 }
 
 #[test]

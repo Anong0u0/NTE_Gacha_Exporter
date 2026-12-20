@@ -1,0 +1,20 @@
+[package]
+name = "nte-pack"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+libdeflater = "1.27"
+rawzip = "0.4.4"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { workspace = true, features = ["deflate"] }

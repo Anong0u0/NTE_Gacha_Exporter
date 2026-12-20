@@ -4,7 +4,7 @@ use std::ops::AddAssign;
 
 use crate::{InternalRecord, ManualRecord, PoolKind, UserData, classify_pool_id};
 
-use super::change::{next_manual_id, now_micros};
+use super::change::{next_manual_number, now_micros};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct UserMergeCounts {
@@ -31,7 +31,7 @@ pub fn merge_imported_user_data(local: &mut UserData, incoming: UserData) -> Use
             continue;
         }
         if local.manual.iter().any(|existing| existing.id == record.id) {
-            record.id = next_manual_id(local, now_micros());
+            record.id = format!("m{}", next_manual_number(local, now_micros()));
         }
         local.manual.push(record);
         counts.manual_added += 1;
@@ -76,6 +76,9 @@ pub fn replace_manual_in_game_range(
     user: &mut UserData,
     records: &[InternalRecord],
 ) -> Vec<ManualRecord> {
+    if user.manual.is_empty() {
+        return Vec::new();
+    }
     let mut ranges = BTreeMap::<PoolKind, (&str, &str)>::new();
     for record in records {
         let (Ok(pool_kind), Some(time)) =

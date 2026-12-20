@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::TableImportContext;
 use crate::rules::pool_kind_from_str;
 use crate::timeline::{POOL_KINDS, hit_rarity_for_pity};
 use crate::user::{normalize_full_item_name, normalize_item_name};
@@ -101,7 +100,7 @@ pub(super) struct Banner {
 }
 
 pub(super) struct Lexicon<'a> {
-    map: &'a MapData,
+    pub(super) map: &'a MapData,
     names: HashMap<String, BTreeSet<&'a str>>,
     full_names: HashMap<String, BTreeSet<&'a str>>,
     headers: HashMap<String, Field>,
@@ -113,8 +112,8 @@ pub(super) struct Lexicon<'a> {
 }
 
 impl<'a> Lexicon<'a> {
-    pub(super) fn new(ctx: &'a TableImportContext) -> Self {
-        let map = ctx.maps[0];
+    pub(super) fn new(maps: &[&'a MapData]) -> Self {
+        let map = maps[0];
         let mut lexicon = Self {
             map,
             names: HashMap::new(),
@@ -130,7 +129,7 @@ impl<'a> Lexicon<'a> {
             gifts: HashMap::new(),
         };
         for item_id in map.items.keys() {
-            for name in ctx.maps.iter().filter_map(|other| other.items.get(item_id)) {
+            for name in maps.iter().filter_map(|other| other.items.get(item_id)) {
                 for key in name_keys(&name.name) {
                     lexicon.names.entry(key).or_default().insert(item_id);
                 }
@@ -142,11 +141,9 @@ impl<'a> Lexicon<'a> {
             }
         }
         for (field, aliases, csv_key) in HEADERS {
-            let localized = csv_key.iter().flat_map(|key| {
-                ctx.maps
-                    .iter()
-                    .filter_map(|other| other.csv_headers.get(*key))
-            });
+            let localized = csv_key
+                .iter()
+                .flat_map(|key| maps.iter().filter_map(|other| other.csv_headers.get(*key)));
             for header in aliases.iter().copied().chain(localized.map(String::as_str)) {
                 lexicon
                     .headers
@@ -164,7 +161,7 @@ impl<'a> Lexicon<'a> {
                     .extend(source.rate_up_5.iter().map(String::as_str));
             }
             for item_id in &source.rate_up_5 {
-                for other in &ctx.maps {
+                for other in maps {
                     for name in other
                         .items
                         .get(item_id)
@@ -181,11 +178,11 @@ impl<'a> Lexicon<'a> {
                 }
             }
         }
-        for other in &ctx.maps {
+        for other in maps {
             for kind in POOL_KINDS {
                 lexicon
                     .kinds
-                    .entry(normalize_item_name(&other.pool_kind_label(kind)))
+                    .entry(normalize_item_name(other.pool_kind_label(kind)))
                     .or_insert(kind);
             }
             for (source_id, source) in &other.banner_sources {

@@ -1,12 +1,12 @@
 fn rarity_distribution_from_display_refs<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
 ) -> Vec<RarityBucket> {
     let mut counts: BTreeMap<u8, u64> = BTreeMap::new();
     for record in records {
         if !record.derived.counts_as_pull {
             continue;
         }
-        if let Some(rarity) = record.rarity {
+        if let Some(rarity) = record.reward.rarity {
             *counts.entry(rarity).or_default() += 1;
         }
     }
@@ -27,7 +27,7 @@ fn rarity_distribution_from_display_refs<'a>(
 }
 
 fn hit_rarity_distribution_from_display_refs<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
 ) -> Vec<RarityBucket> {
     let mut counts: BTreeMap<u8, u64> = BTreeMap::new();
     for record in records {
@@ -61,7 +61,7 @@ fn hit_rarity_distribution_from_display_refs<'a>(
 }
 
 fn pull_rarity_distribution_from_display_refs<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
     pool_kind: PoolKind,
     no_detail_pulls: u64,
 ) -> Vec<PullRarityBucket> {
@@ -96,14 +96,11 @@ fn pull_rarity_distribution_from_display_refs<'a>(
         .collect()
 }
 
-fn pull_rarity_bucket_key(
-    record: &DisplayRecord,
-    pool_kind: PoolKind,
-) -> PullRarityBucketKey {
-    match record.rarity {
+fn pull_rarity_bucket_key(record: &SharedRecord, pool_kind: PoolKind) -> PullRarityBucketKey {
+    match record.reward.rarity {
         Some(5) => match pool_kind {
             PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => {
-                if record.item_kind == ItemKind::Character {
+                if record.reward.item_kind == ItemKind::Character {
                     PullRarityBucketKey::FiveCharacter
                 } else {
                     PullRarityBucketKey::FiveItem
@@ -125,7 +122,7 @@ fn pull_rarity_bucket_key(
         },
         Some(4) => match pool_kind {
             PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => {
-                if record.item_kind == ItemKind::Character {
+                if record.reward.item_kind == ItemKind::Character {
                     PullRarityBucketKey::FourCharacter
                 } else {
                     PullRarityBucketKey::FourItem
@@ -186,39 +183,26 @@ fn pull_rarity_bucket_rarity(key: PullRarityBucketKey) -> Option<u8> {
 }
 
 fn item_ranking_from_display_refs<'a>(
-    records: impl IntoIterator<Item = &'a DisplayRecord>,
-    map: &MapData,
+    records: impl IntoIterator<Item = &'a SharedRecord>,
 ) -> Vec<ItemRank> {
-    let mut counts: HashMap<(String, i64), ItemRankAccumulator> = HashMap::new();
+    let mut counts = HashMap::new();
     for record in records {
-        if !record.derived.counts_as_pull {
-            continue;
+        if record.derived.counts_as_pull {
+            let reward = &record.reward;
+            let key = (reward.item_id.as_str(), reward.count.unwrap_or(1));
+            let (_, count) = counts.entry(key).or_insert((reward, 0));
+            *count += 1;
         }
-        let item_id = map.canonical_item_id(&record.item_id).to_string();
-        let reward_count = record.count.unwrap_or(1);
-        let entry =
-            counts
-                .entry((item_id.clone(), reward_count))
-                .or_insert_with(|| ItemRankAccumulator {
-                    item_name: map.item_name(&item_id),
-                    item_asset_refs: map
-                        .item(&item_id)
-                        .map(|(_, item)| item.asset_refs.clone())
-                        .unwrap_or_default(),
-                    rarity: map.item_rarity(&item_id),
-                    count: 0,
-                });
-        entry.count += 1;
     }
     let mut ranking = counts
         .into_iter()
-        .map(|((item_id, reward_count), item)| ItemRank {
-            item_id,
-            item_name: item.item_name,
-            item_asset_refs: item.item_asset_refs,
-            rarity: item.rarity,
+        .map(|((item_id, reward_count), (reward, count))| ItemRank {
+            item_id: item_id.to_owned(),
+            item_name: reward.item_name.to_string(),
+            item_asset_refs: reward.item_asset_refs.clone(),
+            rarity: reward.rarity,
             reward_count,
-            count: item.count,
+            count,
         })
         .collect::<Vec<_>>();
     ranking.sort_by(|left, right| {
@@ -228,13 +212,7 @@ fn item_ranking_from_display_refs<'a>(
             .then_with(|| right.rarity.cmp(&left.rarity))
             .then_with(|| left.item_name.cmp(&right.item_name))
             .then_with(|| left.reward_count.cmp(&right.reward_count))
+            .then_with(|| left.item_id.cmp(&right.item_id))
     });
     ranking
-}
-
-struct ItemRankAccumulator {
-    item_name: String,
-    item_asset_refs: BTreeMap<String, serde_json::Value>,
-    rarity: Option<u8>,
-    count: u64,
 }

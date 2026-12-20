@@ -43,7 +43,7 @@ fn auto_page_cancelled_zero_decode_does_not_report_recovery_error() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_CANCELLED);
     assert!(status.error.is_none());
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
     assert!(status.import_report.is_none());
 }
 
@@ -63,7 +63,7 @@ fn auto_page_cancelled_backend_error_prefers_cancelled_state() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_CANCELLED);
     assert!(status.error.is_none());
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
     assert!(status.import_report.is_none());
 }
 
@@ -83,7 +83,7 @@ fn successful_result_completes_even_when_stop_was_requested() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_COMPLETED);
     assert!(status.error.is_none());
-    assert!(status.document.is_some());
+    assert!(status.pending_records.is_some());
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn partial_auto_page_with_records_is_partial() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_PARTIAL);
     assert!(status.error.is_none());
-    assert!(status.document.is_some());
+    assert!(status.pending_records.is_some());
     let auto_page = status.auto_page.as_ref().unwrap();
     assert_eq!(auto_page.get("state"), Some(&json!("partial")));
     assert_eq!(auto_page.get("visited_pages"), Some(&json!(55)));
@@ -167,7 +167,7 @@ fn partial_auto_page_drain_timeout_preserves_observed_records() {
     assert_eq!(status.state, crate::lifecycle::STATE_PARTIAL);
     assert_eq!(status.records_count, 1);
     assert!(status.error.is_none());
-    assert!(status.document.is_some());
+    assert!(status.pending_records.is_some());
     assert!(status.import_report.is_none());
     let auto_page = status.auto_page.as_ref().unwrap();
     assert_eq!(auto_page.get("state"), Some(&json!("partial")));
@@ -219,7 +219,7 @@ fn stop_during_auto_page_with_only_unfinished_rows_is_cancelled() {
     );
 
     assert_eq!(status.state, crate::lifecycle::STATE_CANCELLED);
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
     assert!(status.import_report.is_none());
     assert!(status.error.is_none());
 }
@@ -244,7 +244,7 @@ fn mid_pool_partial_with_only_unfinished_rows_is_failed() {
         status.error.as_ref().map(|error| error.code.as_str()),
         Some(AUTO_PAGE_FAILED_CODE)
     );
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
     assert!(status.import_report.is_none());
 }
 
@@ -278,12 +278,7 @@ fn partial_auto_page_merges_completed_pool_only() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_PARTIAL);
     assert_eq!(status.records_count, 2);
-    let records = status
-        .document
-        .as_ref()
-        .and_then(|document| document.pointer("/nte/list"))
-        .and_then(Value::as_array)
-        .unwrap();
+    let records = status.pending_records.as_ref().unwrap();
     assert_eq!(records.len(), 1);
 }
 
@@ -304,7 +299,7 @@ fn partial_auto_page_merges_skipped_pool_rows() {
     apply_capture_finish_status(&mut status, finish, None);
 
     assert_eq!(status.state, crate::lifecycle::STATE_PARTIAL);
-    assert!(status.document.is_some());
+    assert!(status.pending_records.is_some());
 }
 
 #[test]
@@ -336,12 +331,7 @@ fn stop_during_auto_page_after_completed_pool_saves_safe_rows() {
         status.auto_page.as_ref().and_then(|value| value.pointer("/reason/code")),
         Some(&json!(USER_STOPPED_CODE))
     );
-    let records = status
-        .document
-        .as_ref()
-        .and_then(|document| document.pointer("/nte/list"))
-        .and_then(Value::as_array)
-        .unwrap();
+    let records = status.pending_records.as_ref().unwrap();
     assert_eq!(records.len(), 1);
 }
 
@@ -407,7 +397,7 @@ fn stop_during_completed_auto_page_drain_preserves_records_as_partial() {
 
     assert_eq!(status.state, crate::lifecycle::STATE_PARTIAL);
     assert_eq!(status.records_count, 155);
-    assert!(status.document.is_some());
+    assert!(status.pending_records.is_some());
     assert!(status.error.is_none());
     let auto_page = status.auto_page.as_ref().unwrap();
     assert_eq!(
@@ -504,7 +494,7 @@ fn capture_document_failure_is_fatal_even_after_user_stop() {
         status.error.as_ref().map(|error| error.code.as_str()),
         Some("capture_document_failed")
     );
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
 }
 fn auto_page_result(outcome: AutoPageOutcome) -> AutoPageRunResult {
     let completed_pools = if outcome == AutoPageOutcome::Completed {

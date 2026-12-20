@@ -75,11 +75,61 @@ fn row_ids(store: &JsonStore, filter: &RecordFilter) -> Vec<String> {
         .rows
         .iter()
         .map(|row| match row {
-            RecordRow::Record { record } => record.item_id.clone(),
+            RecordRow::Record { record } => record.reward.item_id.to_string(),
             RecordRow::NoDetail(row) => format!("gap:{}", row.pulls),
             RecordRow::CurrentPity(row) => format!("current:{}", row.five),
         })
         .collect()
+}
+
+#[test]
+fn queries_follow_profile_locale_and_changes_from_another_store() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (store, _) = store_with_records(tmp.path());
+    store.create_profile("empty").unwrap();
+    let page = |profile, locale| {
+        store
+            .record_page(profile, locale, &RecordFilter::default())
+            .unwrap()
+    };
+    let initial = page("default", "zh-Hant");
+    assert_eq!(initial.total, 4);
+    let english = page("default", "en");
+    assert_ne!(
+        initial.records()[0].pool_label,
+        english.records()[0].pool_label
+    );
+    assert_eq!(page("empty", "en").total, 0);
+    assert_eq!(page("default", "zh-Hant"), initial);
+
+    let other = JsonStore::open(tmp.path()).unwrap();
+    let undo = apply(&other, "default", put("1019", Some("2026-05-02 11:00")));
+    assert_eq!(page("default", "zh-Hant").total, 5);
+    apply(&store, "default", undo);
+    assert_eq!(page("default", "zh-Hant"), initial);
+
+    let reopened = JsonStore::open(tmp.path()).unwrap();
+    other
+        .import_public_document(
+            "default",
+            &public_document(vec![record(
+                "g5",
+                "CardPool_Character",
+                "1010",
+                "2026-05-05 10:00:00",
+            )]),
+            "json",
+            None,
+        )
+        .unwrap();
+    let updated = page("default", "zh-Hant");
+    assert_eq!(updated.total, 5);
+    assert_eq!(
+        reopened
+            .record_page("default", "zh-Hant", &RecordFilter::default())
+            .unwrap(),
+        updated
+    );
 }
 
 #[test]
@@ -401,4 +451,30 @@ fn deleting_a_profile_removes_its_user_json() {
     store.delete_profile("alt").unwrap();
 
     assert!(!store.root().join("data/profiles/alt").exists());
+}
+
+#[test]
+fn manual_changes_read_external_edits_and_require_the_disk_schema() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    apply(&store, "default", put("1019", Some("2026-05-02 11:00")));
+    let path = tmp.path().join("data/profiles/default/user.json");
+    let filter = RecordFilter::default();
+    assert_eq!(row_ids(&store, &filter), ["1019"]);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let edited = text.replace("\"1019\"", "\"1020\"");
+    std::fs::write(&path, &edited).unwrap();
+    assert_eq!(row_ids(&store, &filter), ["1020"]);
+
+    let mut document: serde_json::Value = serde_json::from_str(&edited).unwrap();
+    document["schema_version"] = json!(2);
+    std::fs::write(&path, document.to_string()).unwrap();
+    let error = store.user_catalog("default", "zh-Hant").unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unsupported user schema_version")
+    );
+    std::fs::remove_file(&path).unwrap();
+    assert!(row_ids(&store, &filter).is_empty());
 }

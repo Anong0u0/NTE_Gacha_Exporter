@@ -6,7 +6,9 @@ mod table;
 mod tests;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use arcstr::ArcStr;
 use serde::{Deserialize, Serialize};
 
 use lexicon::{Field, Lexicon};
@@ -79,9 +81,28 @@ pub struct TableImportCounts {
     pub skip: u64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
+pub struct TableImporter<'a>(Arc<Lexicon<'a>>);
+
+impl<'a> TableImporter<'a> {
+    pub fn new(map: &'a MapData) -> Result<Self, GuiError> {
+        let mut maps = vec![map];
+        for locale in crate::available_locales() {
+            let other = crate::bundled_map(&locale)?;
+            if !std::ptr::eq(map, other) {
+                maps.push(other);
+            }
+        }
+        Ok(Self(Arc::new(Lexicon::new(&maps))))
+    }
+
+    pub fn map(&self) -> &'a MapData {
+        self.0.map
+    }
+}
+
 pub struct TableImportContext<'a> {
-    pub maps: Vec<&'a MapData>,
+    pub importer: TableImporter<'a>,
     pub occurrences: Vec<TableImportOccurrence>,
     pub pools: Vec<TableImportPool>,
     pub today: String,
@@ -106,11 +127,11 @@ pub struct TableImportPool {
 
 #[derive(Debug, Clone)]
 pub struct TableImportExisting {
-    pub id: String,
+    pub id: ArcStr,
     pub manual: bool,
-    pub item_id: String,
-    pub time: Option<String>,
-    pub occurrence_id: Option<String>,
+    pub item_id: ArcStr,
+    pub time: Option<ArcStr>,
+    pub occurrence_id: Option<ArcStr>,
     pub gift: bool,
     pub five: Option<TableImportFive>,
     pub edit: Option<RecordEdit>,
@@ -127,25 +148,23 @@ pub(crate) fn parse_table_import(
     request: &TableImportRequest,
     ctx: &TableImportContext,
 ) -> Result<TableImportPreview, GuiError> {
-    let lexicon = Lexicon::new(ctx);
-    let table = table::parse(&request.text, &lexicon)?;
+    let lexicon = ctx.importer.0.as_ref();
+    let table = table::parse(&request.text, lexicon)?;
     let options = matching::Options {
         shift_hours: request.time_shift_hours,
-        odd_as_new: request.odd_as_new,
         fixes: &request.fixes,
     };
-    let checks = Limits::new(ctx.maps[0], &ctx.today);
-    let mut rows = matching::evaluate(&table, &lexicon, ctx, &options, &checks);
-    let suggested_shift_hours = if options.shift_hours == 0 && !options.odd_as_new {
+    let checks = Limits::new(lexicon.map, &ctx.today);
+    let mut rows = matching::evaluate(&table, lexicon, ctx, &options, &checks);
+    let suggested_shift_hours = if options.shift_hours == 0 {
         matching::shift_of(&rows, ctx)
     } else {
         let plain = matching::Options {
             shift_hours: 0,
-            odd_as_new: false,
             fixes: options.fixes,
         };
         matching::shift_of(
-            &matching::evaluate(&table, &lexicon, ctx, &plain, &checks),
+            &matching::evaluate(&table, lexicon, ctx, &plain, &checks),
             ctx,
         )
     };
@@ -153,10 +172,14 @@ pub(crate) fn parse_table_import(
         .iter()
         .filter_map(|row| row.item_id.as_deref())
         .any(|item_id| lexicon.rarity(item_id) == Some(3));
-    for row in rows
-        .iter_mut()
-        .filter(|row| row.status == TableImportStatus::New)
-    {
+    for row in &mut rows {
+        // Time zone suggestions use the original matches, even when the user accepts odd rows.
+        if request.odd_as_new && row.status == TableImportStatus::Odd {
+            row.status = TableImportStatus::New;
+        }
+        if row.status != TableImportStatus::New {
+            continue;
+        }
         let found = row
             .entry
             .as_ref()

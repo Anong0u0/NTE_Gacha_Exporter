@@ -95,7 +95,7 @@ fn ids(timeline: &Timeline, kind: PoolKind) -> Vec<&str> {
         .collect()
 }
 
-fn find<'a>(timeline: &'a Timeline, id: &str) -> &'a DisplayRecord {
+fn find<'a>(timeline: &'a Timeline, id: &str) -> &'a crate::DisplayRecord {
     timeline
         .records
         .iter()
@@ -366,7 +366,7 @@ fn edits_apply_the_new_item_and_time_and_keep_the_original() {
     );
     let edited = find(&timeline, "g3");
     assert_eq!(edited.origin, RecordOrigin::Edited);
-    assert_eq!(edited.item_id, "1010");
+    assert_eq!(edited.reward.item_id, "1010");
     assert_eq!(edited.derived.hit_rarity, Some(5));
     let original = edited.original.as_ref().expect("original values are kept");
     assert_eq!(original.item_id, "fork_dustbin");

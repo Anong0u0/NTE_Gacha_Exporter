@@ -54,13 +54,13 @@ pub fn apply_user_change(
 }
 
 /// An ID is never reused, even when the clock goes back.
-pub(crate) fn next_manual_id(user: &UserData, now: u64) -> String {
+pub(super) fn next_manual_number(user: &UserData, now: u64) -> u64 {
     let last = user
         .manual
         .iter()
         .filter_map(|record| record.id.strip_prefix('m')?.parse::<u64>().ok())
         .max();
-    format!("m{}", last.map_or(now, |last| now.max(last + 1)))
+    last.map_or(now, |last| now.max(last + 1))
 }
 
 pub(crate) fn now_micros() -> u64 {
@@ -98,6 +98,7 @@ pub(super) struct Session<'a> {
     pub limits: Limits<'a>,
     pub problems: Vec<UserProblem>,
     now: u64,
+    next_manual: Option<u64>,
     timeline: Option<Timeline>,
 }
 
@@ -111,12 +112,16 @@ impl<'a> Session<'a> {
             limits: Limits::new(map, data.today),
             problems: Vec::new(),
             now: now_micros(),
+            next_manual: None,
             timeline: None,
         }
     }
 
-    pub(super) fn next_id(&self) -> String {
-        next_manual_id(&self.user, self.now)
+    pub(super) fn next_id(&mut self) -> String {
+        let number = self
+            .next_manual
+            .get_or_insert_with(|| next_manual_number(&self.user, self.now));
+        format!("m{number}")
     }
 
     fn data(&self) -> ProfileData<'_> {
@@ -232,12 +237,18 @@ impl<'a> Session<'a> {
         let pool_kind = record.pool_kind;
         let five = self.limits.is_five(pool_kind, &record.item_id);
         self.changed();
-        if let Some(existing) = self.user.manual.iter_mut().find(|old| old.id == id) {
-            let old = std::mem::replace(existing, record);
-            let undo = UserChange::PutManual {
-                record: into_input(old),
-            };
-            return Ok((undo, Some(id)));
+        if input.id.is_some() {
+            self.next_manual = None;
+            if let Some(existing) = self.user.manual.iter_mut().find(|old| old.id == id) {
+                let old = std::mem::replace(existing, record);
+                let undo = UserChange::PutManual {
+                    record: into_input(old),
+                };
+                return Ok((undo, Some(id)));
+            }
+        } else {
+            // Consecutive inserts in a sheet have fresh, increasing IDs.
+            self.next_manual = self.next_manual.and_then(|id| id.checked_add(1));
         }
         self.user.manual.push(record);
         let delete = UserChange::DeleteManual { id: id.clone() };
@@ -260,6 +271,7 @@ impl<'a> Session<'a> {
             .position(|record| record.id == id)
             .ok_or_else(|| GuiError::InvalidDocument(format!("manual record not found: {id}")))?;
         let old = self.user.manual.remove(index);
+        self.next_manual = None;
         self.changed();
         Ok((
             UserChange::PutManual {

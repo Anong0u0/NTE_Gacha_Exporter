@@ -15,7 +15,7 @@ pub(super) fn build(rows: &[Evaluated<'_>], detail: bool, batch: &str) -> UserCh
         if let (Some(have), Some(entry)) = (row.fills, &row.entry) {
             let edit = have.edit.clone().unwrap_or_default();
             changes.push(UserChange::EditGame {
-                record_id: have.id.clone(),
+                record_id: have.id.to_string(),
                 item_id: edit.item_id,
                 time: edit.time,
                 five_pulls: entry.pulls,

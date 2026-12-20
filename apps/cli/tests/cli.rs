@@ -29,10 +29,7 @@ fn version_prints_package_version() {
 #[test]
 fn product_version_is_managed_by_workspace_cargo_toml() {
     let root = workspace_root();
-    let tauri_config: Value = serde_json::from_str(
-        &std::fs::read_to_string(root.join("apps/desktop/src-tauri/tauri.conf.json")).unwrap(),
-    )
-    .unwrap();
+    let desktop = std::fs::read_to_string(root.join("apps/desktop/src-tauri/Cargo.toml")).unwrap();
     let package_json: Value = serde_json::from_str(
         &std::fs::read_to_string(root.join("apps/desktop/package.json")).unwrap(),
     )
@@ -41,7 +38,7 @@ fn product_version_is_managed_by_workspace_cargo_toml() {
 
     assert!(cargo_toml.contains("[workspace.package]"));
     assert!(cargo_toml.contains(&format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))));
-    assert!(tauri_config.get("version").is_none());
+    assert!(desktop.contains("version.workspace = true"));
     assert!(package_json.get("version").is_none());
 }
 
@@ -70,6 +67,13 @@ fn replay_writes_public_outputs() {
         String::from_utf8_lossy(&output.stderr)
     );
     let public = std::fs::read_to_string(json).unwrap();
+    let data: Value = serde_json::from_str(&public).unwrap();
+    let count = data["nte"]["list"].as_array().unwrap().len();
+    assert_eq!(count, 2);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().next(),
+        Some(format!("records={count}").as_str())
+    );
     assert!(public.contains("\"schema\": \"nte-gacha-export\""));
     assert!(public.contains("\"nte\""));
     assert!(!public.contains("\"_debug\""));
@@ -99,6 +103,38 @@ fn help_does_not_expose_removed_tui_or_debug_json() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("tui"));
     assert!(!stdout.contains("debug-json"));
+}
+
+#[test]
+fn nested_help_uses_the_invoked_filename_and_the_selected_command() {
+    let temp = tempfile::tempdir().unwrap();
+    let filename = format!("my cli{}", std::env::consts::EXE_SUFFIX);
+    let exe = temp.path().join(&filename);
+    std::fs::copy(bin(), &exe).unwrap();
+    let help = |args: &[&str]| {
+        let output = Command::new(&exe)
+            .env("NO_COLOR", "1")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let pack = help(&["assets", "pack", "build", "--help"]);
+    assert_eq!(pack, help(&["help", "assets", "pack", "build"]));
+    assert!(pack.contains(&format!("Usage: {filename} assets pack build")));
+    assert!(pack.contains("--quality"));
+    assert!(help(&["maps", "build", "-h"]).contains("--out-dir"));
+    assert!(help(&["maps", "help", "help"]).contains(&format!("Usage: {filename} maps help")));
+
+    let missing = Command::new(exe)
+        .env("NO_COLOR", "1")
+        .arg("maps")
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(missing.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains(&format!("Usage: {filename} maps ")));
 }
 
 #[test]

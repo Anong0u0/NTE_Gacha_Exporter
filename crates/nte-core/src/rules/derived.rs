@@ -43,13 +43,13 @@ pub fn derive_pool_kind_hits(
                 pool_id: &source.pool_id,
                 lottery_id: source.lottery_id.as_deref(),
             });
-            let Some(banner_occurrence) = occurrences.get(&record.record_id).cloned() else {
+            let Some(banner_occurrence) = occurrences.get(record.record_id.as_str()) else {
                 continue;
             };
             let hit = derived_hit_from_record(
                 source,
                 banner_source,
-                banner_occurrence,
+                banner_occurrence.as_ref().clone(),
                 &record,
                 rarity,
             );
@@ -112,68 +112,33 @@ fn derived_hit_from_record(
     }
 }
 
-pub fn guarantee_state_for(
-    state: &std::collections::HashMap<(String, u8), bool>,
-    resolution: &RuleResolution,
-    banner_source: &ResolvedBannerSource,
-    banner_occurrence: &ResolvedBannerOccurrence,
-    rarity: u8,
+pub(crate) fn update_five_guarantee<'a>(
+    state: &mut std::collections::HashMap<&'a str, bool>,
+    rule: &GachaRule,
+    occurrence: &'a ResolvedBannerOccurrence,
     result: Option<RateUpResult>,
 ) -> (Option<bool>, Option<bool>) {
-    match has_guarantee(&resolution.rule, rarity) {
-        Some(false) => (Some(false), Some(false)),
-        None => (None, None),
-        Some(true) => {
-            let Some(key) = guarantee_key(
-                &resolution.rule,
-                banner_source,
-                banner_occurrence,
-                rarity,
-            ) else {
-                return (None, None);
-            };
-            let before = *state.get(&key).unwrap_or(&false);
-            let after = match result {
-                Some(RateUpResult::OffRate) => true,
-                Some(RateUpResult::Up) => false,
-                Some(RateUpResult::NotApplicable | RateUpResult::Unknown) | None => before,
-            };
-            (Some(before), Some(after))
-        }
+    match rule.has_guarantee_5 {
+        Some(false) => return (Some(false), Some(false)),
+        None => return (None, None),
+        Some(true) => {}
     }
-}
-
-pub fn update_guarantee_state_for(
-    state: &mut std::collections::HashMap<(String, u8), bool>,
-    resolution: &RuleResolution,
-    banner_source: &ResolvedBannerSource,
-    banner_occurrence: &ResolvedBannerOccurrence,
-    rarity: u8,
-    result: Option<RateUpResult>,
-) -> (Option<bool>, Option<bool>) {
-    let values = guarantee_state_for(
-        state,
-        resolution,
-        banner_source,
-        banner_occurrence,
-        rarity,
-        result,
-    );
-    if let (Some(_), Some(after), Some(key)) = (
-        values.0,
-        values.1,
-        guarantee_key(
-            &resolution.rule,
-            banner_source,
-            banner_occurrence,
-            rarity,
-        ),
-    ) {
-        if has_guarantee(&resolution.rule, rarity) == Some(true) {
-            state.insert(key, after);
-        }
+    let scope = match rule.carry_scope.as_deref() {
+        Some("pool_kind") => Some(rule.pool_kind.as_str()),
+        Some("banner") => occurrence.occurrence_id.as_deref(),
+        _ => None,
+    };
+    let Some(scope) = scope else {
+        return (None, None);
+    };
+    let guaranteed = state.entry(scope).or_default();
+    let before = *guaranteed;
+    match result {
+        Some(RateUpResult::OffRate) => *guaranteed = true,
+        Some(RateUpResult::Up) => *guaranteed = false,
+        Some(RateUpResult::NotApplicable | RateUpResult::Unknown) | None => {}
     }
-    values
+    (Some(before), Some(*guaranteed))
 }
 
 fn rule_resolution_from_view(view: &GachaRuleView) -> RuleResolution {
@@ -222,29 +187,6 @@ pub(crate) fn pool_kind_from_str(value: &str) -> Option<PoolKind> {
         "monopoly_limited" => Some(PoolKind::MonopolyLimited),
         "monopoly_standard" => Some(PoolKind::MonopolyStandard),
         "fork_lottery" => Some(PoolKind::ForkLottery),
-        _ => None,
-    }
-}
-
-fn has_guarantee(rule: &GachaRule, rarity: u8) -> Option<bool> {
-    match rarity {
-        5 => rule.has_guarantee_5,
-        _ => None,
-    }
-}
-
-fn guarantee_key(
-    rule: &GachaRule,
-    _banner_source: &ResolvedBannerSource,
-    banner_occurrence: &ResolvedBannerOccurrence,
-    rarity: u8,
-) -> Option<(String, u8)> {
-    match rule.carry_scope.as_deref() {
-        Some("pool_kind") => Some((rule.pool_kind.as_str().to_string(), rarity)),
-        Some("banner") => banner_occurrence
-            .occurrence_id
-            .as_ref()
-            .map(|occurrence_id| (occurrence_id.clone(), rarity)),
         _ => None,
     }
 }

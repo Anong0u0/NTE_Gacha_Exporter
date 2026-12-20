@@ -1,61 +1,12 @@
-fn export_raw_replay(
-    raw_jsonl: &Path,
-    locale: &str,
-    json: &Path,
-    csv: Option<&Path>,
-) -> CliResult<()> {
-    let rows = read_raw_capture(raw_jsonl).map_err(CliError::from_error)?;
-    let document = build_capture_document(&rows.rows, locale).map_err(CliError::from_error)?;
-    export_document(document, locale, json, csv, Some(raw_jsonl))
-}
-
 fn export_capture_rows(
     rows: &[ParsedRow],
     locale: &str,
     json: &Path,
-    csv: Option<&Path>,
-) -> CliResult<()> {
-    let document = build_capture_document(rows, locale).map_err(CliError::from_error)?;
-    export_document(document, locale, json, csv, None)
-}
-
-fn export_document(
-    document: serde_json::Value,
-    locale: &str,
-    json: &Path,
-    csv: Option<&Path>,
-    source_path: Option<&Path>,
-) -> CliResult<()> {
-    let temp = tempfile::tempdir().map_err(CliError::from_error)?;
-    let store = JsonStore::open(temp.path()).map_err(CliError::from_error)?;
-    let text = serde_json::to_string(&document).map_err(CliError::from_error)?;
-    store
-        .import_public_document(
-            "default",
-            &text,
-            "raw_jsonl",
-            source_path.map(|path| path.to_string_lossy()).as_deref(),
-        )
-        .map_err(CliError::from_error)?;
-    store
-        .export_public_json("default", locale, json)
-        .map_err(CliError::from_error)?;
-    if let Some(csv) = csv {
-        store
-            .export_csv("default", locale, csv)
-            .map_err(CliError::from_error)?;
-    }
-    Ok(())
-}
-
-fn count_public_records(path: &Path) -> CliResult<usize> {
-    let text = std::fs::read_to_string(path).map_err(CliError::from_error)?;
-    let value: serde_json::Value = serde_json::from_str(&text).map_err(CliError::from_error)?;
-    Ok(value
-        .get("nte")
-        .and_then(|nte| nte.get("list"))
-        .and_then(serde_json::Value::as_array)
-        .map_or(0, Vec::len))
+    csv: &Path,
+) -> Result<usize, nte_core::GuiError> {
+    let capture = build_capture_import(rows, locale, 0)?;
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    export_capture(json, csv, capture.records, locale, &today)
 }
 
 fn print_paths(json: &Path, csv: Option<&Path>, raw: Option<&Path>) {

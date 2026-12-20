@@ -186,14 +186,14 @@ fn records_list_exposes_global_pull_no_and_filters_three_star_hits() {
         vec![Some(1), None, Some(2)]
     );
     assert_eq!(
-        chronological.records()[1].roll_label_id.as_deref(),
+        chronological.records()[1].reward.roll_label_id.as_deref(),
         Some("BPUI_LotteryResult_jidianzengli")
     );
     assert!(!chronological.records()[1].derived.counts_as_pull);
     assert_eq!(three_star.total, 2);
-    assert_eq!(three_star.records()[0].item_id, "fork_dustbin");
+    assert_eq!(three_star.records()[0].reward.item_id, "fork_dustbin");
     assert_eq!(three_star.records()[0].derived.hit_rarity, Some(3));
-    assert_eq!(three_star.records()[1].item_id, "fork_Rose");
+    assert_eq!(three_star.records()[1].reward.item_id, "fork_Rose");
     assert_eq!(three_star.records()[1].derived.hit_rarity, Some(5));
 }
 

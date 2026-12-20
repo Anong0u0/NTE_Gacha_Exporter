@@ -67,7 +67,7 @@ fn progress_keeps_ten_previews_and_applies_only_page_changes() {
     let mut builder = CaptureRecordBuilder::new("en").unwrap();
     let expected = rows
         .iter()
-        .map(|row| builder.build_record(row).value)
+        .map(|row| builder.build_record(row))
         .collect::<Vec<_>>();
     let previews = expected
         .iter()

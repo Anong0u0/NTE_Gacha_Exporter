@@ -47,7 +47,7 @@ fn quoted_title(value: &str) -> Option<String> {
     None
 }
 
-fn source_monopoly_localization(assets_root: &Path, localization: &Localization) -> Localization {
+fn source_monopoly_localization(assets_root: &Path) -> Option<Localization> {
     let mut merged = Localization::new();
     for locale in ["zh-Hans", "zh-CN"] {
         let path = assets_root
@@ -62,11 +62,7 @@ fn source_monopoly_localization(assets_root: &Path, localization: &Localization)
             }
         }
     }
-    if merged.is_empty() {
-        localization.clone()
-    } else {
-        merged
-    }
+    (!merged.is_empty()).then_some(merged)
 }
 
 fn canonical_identity_key(value: &str) -> String {
@@ -294,18 +290,19 @@ fn localized_key_limited_case_insensitive(
     if let Some(value) = values.get(key) {
         return Ok(Some(value.clone()));
     }
-    let hits = values
+    let mut hits = values
         .iter()
         .filter(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
-        .map(|(_, value)| value.clone())
-        .collect::<Vec<_>>();
-    let unique = hits.iter().collect::<BTreeSet<_>>();
-    if unique.len() > 1 {
+        .map(|(_, value)| value);
+    let Some(first) = hits.next() else {
+        return Ok(None);
+    };
+    if hits.any(|value| value != first) {
         return Err(invalid(format!(
             "case-insensitive duplicate limited monopoly localization key: {namespace}.{key}"
         )));
     }
-    Ok(hits.first().cloned())
+    Ok(Some(first.clone()))
 }
 
 fn localized_limited_monopoly_pool_titles(
@@ -342,7 +339,7 @@ fn localized_limited_monopoly_pool_titles(
 }
 
 fn limited_banner_title(
-    assets_root: &Path,
+    source_localization: &Localization,
     locale: &str,
     localization: &Localization,
     tail: &str,
@@ -354,29 +351,20 @@ fn limited_banner_title(
         return Ok(Some(title));
     }
     if locale.to_ascii_lowercase().starts_with("zh") {
-        let source_localization = source_monopoly_localization(assets_root, localization);
-        if let Some(title) = localized_limited_monopoly_pool_titles(&source_localization, tail)?
+        return Ok(localized_limited_monopoly_pool_titles(source_localization, tail)?
             .into_iter()
-            .next()
-        {
-            return Ok(Some(title));
-        }
-        return Ok(None);
+            .next());
     }
     Ok(Some(tail.to_string()))
 }
 
 fn limited_pool_titles_for_graph(
-    assets_root: &Path,
+    source_localization: &Localization,
     localization: &Localization,
     tail: &str,
 ) -> Result<Vec<String>, GuiError> {
     let mut titles = localized_limited_monopoly_pool_titles(localization, tail)?;
-    let source_localization = source_monopoly_localization(assets_root, localization);
-    titles.extend(localized_limited_monopoly_pool_titles(
-        &source_localization,
-        tail,
-    )?);
+    titles.extend(localized_limited_monopoly_pool_titles(source_localization, tail)?);
     dedupe_strings(&mut titles);
     Ok(titles)
 }
@@ -445,11 +433,10 @@ fn lottery_show_role_entries(
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let row_id = Regex::new(r"^(?P<item_id>\d+)_LotteryShow_(?P<tail>.+)$")
-        .expect("valid regex");
+    static ROW_ID: LazyLock<Regex> = lazy_regex!(r"^(?P<item_id>\d+)_LotteryShow_(?P<tail>.+)$");
     let mut roles = Vec::new();
     for (id, row) in rows_from_datatable(&path)? {
-        let Some(captures) = row_id.captures(&id) else {
+        let Some(captures) = ROW_ID.captures(&id) else {
             continue;
         };
         let Some(row) = row.as_object() else {
@@ -716,17 +703,17 @@ fn build_limited_identity_graph(
     assets_root: &Path,
     locale: &str,
     localization: &Localization,
+    source_localization: &Localization,
     canonicalizer: &ItemCanonicalizer,
     sources: &[LimitedPoolSource],
     known_item_ids: Option<&BTreeSet<String>>,
 ) -> Result<(LimitedIdentityGraph, Vec<LotteryShowRole>), GuiError> {
     let mut graph = LimitedIdentityGraph::default();
-    let source_localization = source_monopoly_localization(assets_root, localization);
     for source in sources {
         for identity_tail in &source.identity_tails {
             graph.add_edge(tail_node(&source.tail), tail_node(identity_tail));
         }
-        for title in limited_pool_titles_for_graph(assets_root, localization, &source.tail)? {
+        for title in limited_pool_titles_for_graph(source_localization, localization, &source.tail)? {
             graph.add_edge(tail_node(&source.tail), title_node(&title));
         }
         for template in MONOPOLY_DESCRIPTION_KEYS {
@@ -749,7 +736,7 @@ fn build_limited_identity_graph(
         }
     }
 
-    for titles in [&source_localization, localization] {
+    for titles in [source_localization, localization] {
         for (namespace, values) in titles {
             if namespace != MONOPOLY_TITLE_NAMESPACE {
                 continue;
@@ -800,7 +787,7 @@ fn build_limited_identity_graph(
         add_character_identity_edges(
             &mut graph,
             assets_root,
-            &source_localization,
+            source_localization,
             canonicalizer,
             known_item_ids,
         )?;
@@ -908,10 +895,13 @@ fn limited_monopoly_banners(
     if sources.is_empty() {
         return Ok(Vec::new());
     }
+    let source = source_monopoly_localization(assets_root);
+    let source_localization = source.as_ref().unwrap_or(localization);
     let (mut graph, roles) = build_limited_identity_graph(
         assets_root,
         locale,
         localization,
+        source_localization,
         canonicalizer,
         &sources,
         known_item_ids,
@@ -943,7 +933,7 @@ fn limited_monopoly_banners(
     {
         let oversea_end_at = oversea_end_boundary.map(AssetDateTime::banner_end_at);
         let mainland_end_at = mainland_end_boundary.map(AssetDateTime::banner_end_at);
-        let title = limited_banner_title(assets_root, locale, localization, &source.tail)?
+        let title = limited_banner_title(source_localization, locale, localization, &source.tail)?
             .ok_or_else(|| invalid(format!("missing title for {}", source.lottery_id)))?;
         if rate_up_5.is_empty() {
             return Err(invalid(format!(

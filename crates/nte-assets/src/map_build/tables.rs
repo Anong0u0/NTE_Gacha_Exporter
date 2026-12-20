@@ -24,7 +24,11 @@ fn load_localization(assets_root: &Path, locale: &str) -> Result<Localization, G
             if let Value::Object(values) = values {
                 let target = localization.entry(namespace).or_default();
                 for (key, value) in values {
-                    if let Some(text) = value_to_text(&value) {
+                    let text = match value {
+                        Value::String(text) => Some(text),
+                        _ => value_to_text(&value),
+                    };
+                    if let Some(text) = text {
                         target.insert(key, text);
                     }
                 }
@@ -36,13 +40,10 @@ fn load_localization(assets_root: &Path, locale: &str) -> Result<Localization, G
 
 fn rows_from_datatable(path: &Path) -> Result<JsonObject, GuiError> {
     match load_json(path)? {
-        Value::Array(values) => values
-            .first()
-            .and_then(Value::as_object)
-            .and_then(|object| object.get("Rows"))
-            .and_then(Value::as_object)
-            .cloned()
-            .ok_or_else(|| invalid(format!("cannot locate Rows in {}", path.display()))),
+        Value::Array(mut values) => match values.first_mut().and_then(|v| v.get_mut("Rows")) {
+            Some(Value::Object(rows)) => Ok(std::mem::take(rows)),
+            _ => Err(invalid(format!("cannot locate Rows in {}", path.display()))),
+        },
         Value::Object(mut object) => {
             if let Some(Value::Object(rows)) = object.remove("Rows") {
                 Ok(rows)
@@ -129,12 +130,9 @@ fn localized_key(localization: &Localization, namespace: &str, key: &str) -> Opt
 }
 
 fn unique_localized_key(localization: &Localization, key: &str) -> Option<String> {
-    let hits = localization
-        .values()
-        .filter_map(|values| values.get(key).cloned())
-        .collect::<Vec<_>>();
-    let unique = hits.iter().collect::<BTreeSet<_>>();
-    (unique.len() == 1).then(|| hits[0].clone())
+    let mut hits = localization.values().filter_map(|values| values.get(key));
+    let first = hits.next()?;
+    hits.all(|hit| hit == first).then(|| first.clone())
 }
 
 fn clean_name(value: Option<String>) -> Option<String> {

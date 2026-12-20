@@ -8,30 +8,22 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-[[bin]]
-name = "nte-gacha-exporter"
-path = "src/bin/nte-gacha-exporter.rs"
-
-[[bin]]
-name = "nte-gacha-exporter-cli"
-path = "src/bin/nte-gacha-exporter-cli.rs"
-
-[[bin]]
-name = "nte-gacha-exporter-updater"
-path = "src/bin/nte-gacha-exporter-updater.rs"
-
 [dependencies]
 chrono = { workspace = true, default-features = false, features = ["clock"] }
-clap = { workspace = true, features = ["derive"] }
+clap = { workspace = true, features = ["color", "derive", "std", "suggestions", "usage"] }
 crossterm.workspace = true
 ctrlc.workspace = true
 nte-assets = { path = "../../crates/nte-assets" }
 nte-automation = { path = "../../crates/nte-automation" }
 nte-capture = { path = "../../crates/nte-capture" }
 nte-core = { path = "../../crates/nte-core" }
-nte-store = { path = "../../crates/nte-store" }
 nte-update = { path = "../../crates/nte-update" }
 serde_json.workspace = true
+
+[build-dependencies]
+clap = { workspace = true, features = ["default", "derive"] }
+
+[dev-dependencies]
 tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]

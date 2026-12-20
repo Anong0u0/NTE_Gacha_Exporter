@@ -1,6 +1,46 @@
 use super::*;
 
 #[test]
+fn generated_ids_follow_the_current_records_through_a_mixed_batch() {
+    let records = records();
+    let user = UserData {
+        manual: vec![manual(
+            "m9000000000000000",
+            "fork_dustbin",
+            Some("2026-05-02"),
+        )],
+        ..UserData::default()
+    };
+    let put = |id: Option<&str>| UserChange::PutManual {
+        record: ManualRecordInput {
+            id: id.map(str::to_owned),
+            ..input("fork_dustbin", Some("2026-05-02 11:00"))
+        },
+    };
+    let added = apply(
+        &records,
+        &user,
+        UserChange::Batch {
+            changes: vec![
+                put(None),
+                put(None),
+                put(Some("m9100000000000000")),
+                put(None),
+                UserChange::DeleteManual {
+                    id: "m9100000000000001".into(),
+                },
+                UserChange::DeleteManual {
+                    id: "m9100000000000000".into(),
+                },
+                put(None),
+            ],
+        },
+    );
+    assert_eq!(added.focus.as_deref(), Some("m9000000000000003"));
+    assert_eq!(apply(&records, &added.user, added.undo).user, user);
+}
+
+#[test]
 fn a_batch_focuses_its_last_focused_change() {
     let records = records();
     let put = |time| UserChange::PutManual {

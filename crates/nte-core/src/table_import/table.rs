@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
-use regex::Regex;
+use nte_pattern::lazy_regex;
+use regex_lite::Regex;
 
 use super::lexicon::{Field, Lexicon};
 use crate::GuiError;
@@ -12,26 +13,16 @@ const MONTHS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
-static YMD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([0-9]{4})\s?[-/.年]\s?([0-9]{1,2})\s?[-/.月]\s?([0-9]{1,2})日?(.*)$")
-        .expect("date pattern")
-});
-static MDY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^([a-z]{3})[a-z]*\.? ([0-9]{1,2}), ?([0-9]{4})(.*)$").expect("date pattern")
-});
-static CLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(上午|下午|午前|午後|[ap]m)?\s*([0-9:：]+)\s*([ap]m)?$")
-        .expect("clock pattern")
-});
-static HMS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([0-9]{1,2}):?([0-9]{2})(?::?([0-9]{2}))?$").expect("clock pattern")
-});
-static DATE_LIKE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^[0-9]{4}\s?[-/.年]\s?[0-9]|^[a-z]{3,9}\.? [0-9]{1,2}, ?[0-9]{4}")
-        .expect("date pattern")
-});
-static SMALL_NUMBER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[0-9]{1,2}$").expect("number pattern"));
+static YMD: LazyLock<Regex> =
+    lazy_regex!(r"^([0-9]{4})\s?[-/.年]\s?([0-9]{1,2})\s?[-/.月]\s?([0-9]{1,2})日?(.*)$");
+static MDY: LazyLock<Regex> =
+    lazy_regex!(r"(?i)^([a-z]{3})[a-z]*\.? ([0-9]{1,2}), ?([0-9]{4})(.*)$");
+static CLOCK: LazyLock<Regex> =
+    lazy_regex!(r"(?i)^(上午|下午|午前|午後|[ap]m)?\s*([0-9:：]+)\s*([ap]m)?$");
+static HMS: LazyLock<Regex> = lazy_regex!(r"^([0-9]{1,2}):?([0-9]{2})(?::?([0-9]{2}))?$");
+static DATE_LIKE: LazyLock<Regex> =
+    lazy_regex!(r"(?i)^[0-9]{4}\s?[-/.年]\s?[0-9]|^[a-z]{3,9}\.? [0-9]{1,2}, ?[0-9]{4}");
+static SMALL_NUMBER: LazyLock<Regex> = lazy_regex!(r"^[0-9]{1,2}$");
 
 pub(super) struct Table {
     fields: BTreeMap<Field, usize>,
@@ -157,6 +148,9 @@ fn rough_cells(line: &str) -> impl Iterator<Item = &str> {
 
 pub(super) fn stamp(text: &str) -> Option<String> {
     let text = text.trim();
+    if crate::user::is_canonical_time(text) {
+        return Some(text.to_string());
+    }
     let (year, month, day, rest) = if let Some(caps) = YMD.captures(text) {
         (
             caps[1].parse().ok()?,

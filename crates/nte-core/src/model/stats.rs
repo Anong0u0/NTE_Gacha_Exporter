@@ -50,7 +50,7 @@ pub struct BannerSummary {
     pub version: Option<String>,
     pub active_from: Option<String>,
     pub active_until: Option<String>,
-    pub asset_refs: BTreeMap<String, serde_json::Value>,
+    pub asset_refs: AssetRefs,
     pub total_pulls: u64,
     pub roll_points_total: i64,
     pub known_roll_point_records: u64,
@@ -73,7 +73,7 @@ pub struct BannerSummary {
     pub unknown_rate_up_4_count: u64,
     pub average_roll_points_to_5star: Option<f64>,
     pub roll_point_cost_samples_5star: u64,
-    pub latest_hit: Option<DisplayRecord>,
+    pub latest_hit: Option<SharedRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -133,8 +133,8 @@ pub struct PoolKindSummary {
     pub fork_loss_count: u64,
     pub fork_forced_up_count: u64,
     pub fork_observed_25_75_win_rate: Option<f64>,
-    pub latest_5star: Option<DisplayRecord>,
-    pub latest_5star_any: Option<DisplayRecord>,
+    pub latest_5star: Option<SharedRecord>,
+    pub latest_5star_any: Option<SharedRecord>,
     pub four_star_count: u64,
     pub rate_up_4_count: u64,
     pub off_rate_4_count: u64,
@@ -204,7 +204,7 @@ pub struct BannerPullSplit {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FiveStarRecord {
-    pub record: DisplayRecord,
+    pub record: SharedRecord,
     pub pity_distance: u64,
     pub five_star_distance: u64,
     pub focused_distance: Option<u64>,
@@ -258,7 +258,7 @@ pub struct PullRarityBucket {
 pub struct ItemRank {
     pub item_id: String,
     pub item_name: String,
-    pub item_asset_refs: BTreeMap<String, serde_json::Value>,
+    pub item_asset_refs: AssetRefs,
     pub rarity: Option<u8>,
     pub reward_count: i64,
     pub count: u64,

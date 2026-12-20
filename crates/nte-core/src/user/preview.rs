@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::timeline::{PitySnapshot, Timeline};
 use crate::{
@@ -187,7 +188,7 @@ fn changed_view(before: &HashMap<String, PityView>, id: &str, after: PityView) -
 }
 
 fn is_same(focus: &Focus, record: &DisplayRecord) -> bool {
-    if record.record_id == focus.id || record.item_id != focus.item_id {
+    if record.record_id == focus.id || record.reward.item_id != focus.item_id {
         return false;
     }
     let other = record.time.as_deref().unwrap_or_default();
@@ -198,7 +199,8 @@ fn is_same(focus: &Focus, record: &DisplayRecord) -> bool {
         }
         None => {
             focus.occurrence_id.is_some()
-                && (record.derived.banner_occurrence_id == focus.occurrence_id
+                && (record.derived.banner_occurrence_id.as_deref()
+                    == focus.occurrence_id.as_deref()
                     || focus.period.as_ref().is_some_and(|(from, until)| {
                         let date = other.get(..10).unwrap_or_default();
                         !date.is_empty() && date >= from.as_str() && date <= until.as_str()
@@ -248,13 +250,11 @@ fn preview_rows(
             if let Some(role) = role {
                 let mut shown = record.clone();
                 if is_focus && shown.record_id == new_id {
-                    shown.record_id = PREVIEW_ID.to_string();
+                    Arc::make_mut(&mut shown).record_id = PREVIEW_ID.into();
                 }
                 rows.push(PreviewTimelineRow {
                     before: changed_view(&before.views, &record.record_id, pity_view(record)),
-                    row: RecordRow::Record {
-                        record: Box::new(shown),
-                    },
+                    row: RecordRow::Record { record: shown },
                     role,
                 });
             }
@@ -299,9 +299,9 @@ fn effects(
             let after_view = pity_view(record);
             let before_view = changed_view(&before.views, &record.record_id, after_view)?;
             Some(PreviewEffect {
-                record_id: record.record_id.clone(),
-                item_id: record.item_id.clone(),
-                item_name: record.item_name.clone(),
+                record_id: record.record_id.to_string(),
+                item_id: record.reward.item_id.to_string(),
+                item_name: record.reward.item_name.to_string(),
                 before: before_view,
                 after: after_view,
                 from_game: record.origin != RecordOrigin::Manual,

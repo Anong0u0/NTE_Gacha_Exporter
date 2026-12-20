@@ -15,7 +15,7 @@ pub use merge::{
     UserMergeCounts, merge_imported_user_data, replace_manual_in_game_range, restore_user_data,
 };
 pub use preview::user_preview;
-pub(crate) use problems::{Limits, problem};
+pub(crate) use problems::{Limits, is_canonical_time, problem};
 pub use table_context::preview_table_import;
 
 #[cfg(test)]

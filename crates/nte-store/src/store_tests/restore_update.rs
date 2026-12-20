@@ -204,7 +204,12 @@ fn full_update_import_creates_backup_and_restores_on_failure() {
 
     assert!(
         store
-            .import_public_document_with_backup("default", &bad, "auto_page_full", None)
+            .import_document_with_backup(
+                "default",
+                nte_core::RecordInput::PublicJson(&bad),
+                "auto_page_full",
+                None
+            )
             .is_err()
     );
 
@@ -236,7 +241,12 @@ fn full_update_import_prunes_generated_backups_after_success() {
     )]);
 
     store
-        .import_public_document_with_backup("default", &document, "auto_page_full", None)
+        .import_document_with_backup(
+            "default",
+            nte_core::RecordInput::PublicJson(&document),
+            "auto_page_full",
+            None,
+        )
         .unwrap();
 
     let backups = std::fs::read_dir(tmp.path().join("data/backups"))
@@ -278,7 +288,12 @@ fn full_update_import_merges_partial_records_without_replacing_existing_data() {
     ]);
 
     let report = store
-        .import_public_document_with_backup("default", &partial, "auto_page_full", None)
+        .import_document_with_backup(
+            "default",
+            nte_core::RecordInput::PublicJson(&partial),
+            "auto_page_full",
+            None,
+        )
         .unwrap();
     let records = store
         .list_records("default", "zh-Hant", &RecordFilter::default())

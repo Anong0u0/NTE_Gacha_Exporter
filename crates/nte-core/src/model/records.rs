@@ -1,3 +1,5 @@
+use arcstr::ArcStr;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum PityBadge {
     #[serde(rename = "fork_up_guarantee")]
@@ -8,7 +10,7 @@ pub enum PityBadge {
     ForkFourStarGuarantee,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum ForkResultMark {
     Win,
@@ -18,10 +20,10 @@ pub enum ForkResultMark {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RecordDerived {
-    pub record_id: String,
-    pub banner_source_id: Option<String>,
-    pub banner_occurrence_id: Option<String>,
-    pub banner_occurrence_version: Option<String>,
+    pub record_id: ArcStr,
+    pub banner_source_id: Option<ArcStr>,
+    pub banner_occurrence_id: Option<ArcStr>,
+    pub banner_occurrence_version: Option<ArcStr>,
     pub counts_as_pull: bool,
     pub global_pull_no: Option<u64>,
     pub pull_no_in_pool_kind: Option<u64>,
@@ -40,7 +42,7 @@ pub struct RecordDerived {
     pub fork_up_pity_after: Option<u64>,
     pub fork_forced_up: Option<bool>,
     pub pity_5_state: PityState,
-    pub rule: GachaRuleView,
+    pub rule: Arc<GachaRuleView>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
@@ -71,34 +73,42 @@ pub struct OriginalRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DisplayRecord {
-    pub record_id: String,
-    pub source_order: u64,
-    pub record_type: String,
-    pub time: Option<String>,
-    pub pool_kind: PoolKind,
-    pub pool_id: String,
-    pub lottery_id: Option<String>,
-    pub pool_label: String,
-    pub banner_source: ResolvedBannerSource,
-    pub banner_occurrence: ResolvedBannerOccurrence,
-    pub item_id: String,
-    pub item_name: String,
-    pub item_asset_refs: BTreeMap<String, serde_json::Value>,
+pub struct DisplayReward {
+    pub item_id: ArcStr,
+    pub item_name: ArcStr,
+    pub item_asset_refs: AssetRefs,
     pub item_kind: ItemKind,
     pub rarity: Option<u8>,
     pub count: Option<i64>,
     pub roll_points: Option<i64>,
-    pub roll_label_id: Option<String>,
-    pub roll_label: Option<String>,
+    pub roll_label_id: Option<ArcStr>,
+    pub roll_label: Option<ArcStr>,
     pub roll_bucket: RollBucket,
     pub fork_result_mark: Option<ForkResultMark>,
-    pub secondary_item_id: Option<String>,
-    pub secondary_item_name: Option<String>,
-    pub secondary_item_asset_refs: BTreeMap<String, serde_json::Value>,
+    pub secondary_item_id: Option<ArcStr>,
+    pub secondary_item_name: Option<ArcStr>,
+    pub secondary_item_asset_refs: AssetRefs,
     pub secondary_count: Option<i64>,
+}
+
+pub type SharedRecord = Arc<DisplayRecord>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DisplayRecord {
+    pub record_id: ArcStr,
+    pub source_order: u64,
+    pub record_type: ArcStr,
+    pub time: Option<ArcStr>,
+    pub pool_kind: PoolKind,
+    pub pool_id: ArcStr,
+    pub lottery_id: Option<ArcStr>,
+    pub pool_label: ArcStr,
+    pub banner_source: Arc<ResolvedBannerSource>,
+    pub banner_occurrence: Arc<ResolvedBannerOccurrence>,
+    #[serde(flatten)]
+    pub reward: Arc<DisplayReward>,
     pub origin: RecordOrigin,
-    pub original: Option<OriginalRecord>,
+    pub original: Option<Box<OriginalRecord>>,
     pub pulls_set_by_user: bool,
     pub detail: bool,
     pub derived: RecordDerived,
@@ -142,7 +152,7 @@ pub struct RecordList {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RecordRow {
-    Record { record: Box<DisplayRecord> },
+    Record { record: SharedRecord },
     NoDetail(Box<NoDetailRow>),
     CurrentPity(CurrentPityRow),
 }
@@ -154,8 +164,8 @@ pub struct NoDetailRow {
     pub pulls: u64,
     pub pull_no_from: u64,
     pub pull_no_to: u64,
-    pub banner_occurrence: ResolvedBannerOccurrence,
-    pub banner_source: ResolvedBannerSource,
+    pub banner_occurrence: Arc<ResolvedBannerOccurrence>,
+    pub banner_source: Arc<ResolvedBannerSource>,
     pub time: Option<String>,
 }
 

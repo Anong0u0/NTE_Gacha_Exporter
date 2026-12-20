@@ -66,7 +66,10 @@ fn dashboard_five_star_wall_history_is_newest_first_without_pull_number_sort() {
         detail
             .five_star_wall_history
             .iter()
-            .map(|hit| (hit.record.item_id.as_str(), hit.record.time.as_deref()))
+            .map(|hit| (
+                hit.record.reward.item_id.as_str(),
+                hit.record.time.as_deref()
+            ))
             .collect::<Vec<_>>(),
         vec![
             ("Dice_ticket_01", Some("2026-06-03 16:42:17")),
@@ -96,18 +99,21 @@ fn dashboard_five_star_wall_history_is_newest_first_without_pull_number_sort() {
         .five_star_wall_history
         .iter()
         .find(|hit| {
-            hit.record.item_id == "Dice_ticket_01"
+            hit.record.reward.item_id == "Dice_ticket_01"
                 && hit.record.time.as_deref() == Some("2026-05-15 12:00:00")
         })
         .unwrap();
-    assert_eq!(same_time_sleep.record.roll_label.as_deref(), Some("沉眠地"));
+    assert_eq!(
+        same_time_sleep.record.reward.roll_label.as_deref(),
+        Some("沉眠地")
+    );
     assert!(!same_time_sleep.record.derived.counts_as_pull);
     assert_eq!(
         detail
             .summary
             .latest_5star_any
             .as_ref()
-            .map(|record| (record.item_id.as_str(), record.time.as_deref())),
+            .map(|record| (record.reward.item_id.as_str(), record.time.as_deref())),
         Some(("Dice_ticket_01", Some("2026-06-03 16:42:17")))
     );
 }
@@ -181,7 +187,7 @@ fn dashboard_five_wall_distance_uses_effective_pull_intervals() {
             .iter()
             .map(|hit| {
                 (
-                    hit.record.item_id.as_str(),
+                    hit.record.reward.item_id.as_str(),
                     hit.five_star_distance,
                     hit.focused_distance,
                 )

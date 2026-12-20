@@ -45,3 +45,9 @@ impl CliError {
         Self::new(2, error.to_string())
     }
 }
+
+impl From<nte_core::GuiError> for CliError {
+    fn from(error: nte_core::GuiError) -> Self {
+        Self::from_error(error)
+    }
+}

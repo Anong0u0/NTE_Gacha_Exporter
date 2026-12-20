@@ -1,11 +1,14 @@
 struct EncodedAsset {
-    bytes: Vec<u8>,
+    bytes: webp::WebPMemory,
     width: u32,
     height: u32,
 }
 
 fn encode_asset_webp(path: &Path, max_edge: u32, quality: f32) -> Result<EncodedAsset, GuiError> {
-    let image = image::open(path).map_err(|error| invalid_pack(format!("{path:?}: {error}")))?;
+    let bytes = fs::read(path).map_err(|error| invalid_pack(format!("{path:?}: {error}")))?;
+    let image = nte_image::decode_png(&bytes)
+        .map_err(|error| invalid_pack(format!("{path:?}: {error}")))?;
+    drop(bytes);
     let (source_width, source_height) = image.dimensions();
     let scale = if source_width <= max_edge && source_height <= max_edge {
         1.0
@@ -14,18 +17,9 @@ fn encode_asset_webp(path: &Path, max_edge: u32, quality: f32) -> Result<Encoded
     };
     let width = scaled_dimension(source_width, scale);
     let height = scaled_dimension(source_height, scale);
-    let rgba = if width == source_width && height == source_height {
-        image.to_rgba8()
-    } else {
-        imageops::resize(
-            &image.to_rgba8(),
-            width,
-            height,
-            imageops::FilterType::Lanczos3,
-        )
-    };
+    let rgba = nte_image::resize(&image, width, height, nte_image::Filter::Lanczos3);
     let encoder = webp::Encoder::from_rgba(rgba.as_raw(), width, height);
-    let bytes = encoder.encode(quality).deref().to_vec();
+    let bytes = encoder.encode(quality);
     Ok(EncodedAsset {
         bytes,
         width,

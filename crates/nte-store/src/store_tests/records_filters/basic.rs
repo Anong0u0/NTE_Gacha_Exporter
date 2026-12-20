@@ -39,16 +39,16 @@ fn missing_rarity_records_are_retained_but_excluded_from_distribution_denominato
     assert!(
         list.records()
             .into_iter()
-            .any(|record| record.item_id == "UnknownItem" && record.rarity.is_none())
+            .any(|record| record.reward.item_id == "UnknownItem" && record.reward.rarity.is_none())
     );
     let missing = list
         .records()
         .into_iter()
-        .find(|record| record.item_id == "UnknownItem")
+        .find(|record| record.reward.item_id == "UnknownItem")
         .unwrap();
     assert_eq!(missing.derived.hit_rarity, None);
     assert_eq!(missing.derived.pity_5_after, 2);
-    assert!(missing.item_asset_refs.is_empty());
+    assert!(missing.reward.item_asset_refs.is_empty());
 }
 
 #[test]
@@ -105,7 +105,12 @@ fn records_list_resolves_limited_banner_boundaries() {
         list.records()[0].derived.pull_no_in_banner_occurrence,
         Some(1)
     );
-    assert!(list.records()[0].item_asset_refs.contains_key("icon"));
+    assert!(
+        list.records()[0]
+            .reward
+            .item_asset_refs
+            .contains_key("icon")
+    );
     assert_eq!(
         list.records()[1].banner_source.source_id.as_deref(),
         Some("Lottery_Xun")
@@ -296,10 +301,10 @@ fn records_list_filters_by_derived_fields() {
         .unwrap();
 
     assert_eq!(banner.total, 1);
-    assert_eq!(banner.records()[0].item_id, "fork_Rose");
+    assert_eq!(banner.records()[0].reward.item_id, "fork_Rose");
     assert_eq!(banner.records()[0].derived.guarantee_5_before, Some(true));
     assert_eq!(off_rate.total, 1);
-    assert_eq!(off_rate.records()[0].item_id, "fork_Arachne");
+    assert_eq!(off_rate.records()[0].reward.item_id, "fork_Arachne");
 }
 
 #[test]
@@ -366,13 +371,13 @@ fn records_list_standard_five_star_results_use_item_kind() {
     assert_eq!(
         up.records()
             .into_iter()
-            .map(|record| record.item_id.as_str())
+            .map(|record| record.reward.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1023", "1054", "1055"]
     );
     assert_eq!(off_rate.total, 0);
     assert_eq!(not_applicable.total, 1);
-    assert_eq!(not_applicable.records()[0].item_id, "DiceNormal");
+    assert_eq!(not_applicable.records()[0].reward.item_id, "DiceNormal");
     assert_eq!(detail.summary.up_count, 3);
     assert_eq!(detail.summary.off_rate_count, 0);
     assert_eq!(detail.summary.not_applicable_rate_up_count, 1);
@@ -429,7 +434,7 @@ fn records_list_focused_five_star_filter_uses_pool_kind_wall_semantics() {
     assert_eq!(
         list.records()
             .into_iter()
-            .map(|record| record.item_id.as_str())
+            .map(|record| record.reward.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1003", "1010"]
     );
@@ -490,7 +495,7 @@ fn records_list_filters_by_fork_result_marks() {
     assert_eq!(
         wins.records()
             .into_iter()
-            .map(|record| record.fork_result_mark)
+            .map(|record| record.reward.fork_result_mark)
             .collect::<Vec<_>>(),
         vec![Some(ForkResultMark::Win), Some(ForkResultMark::Guaranteed)]
     );
@@ -502,7 +507,7 @@ fn records_list_filters_by_fork_result_marks() {
     );
     assert_eq!(losses.total, 1);
     assert_eq!(
-        losses.records()[0].fork_result_mark,
+        losses.records()[0].reward.fork_result_mark,
         Some(ForkResultMark::Lose)
     );
 }

@@ -14,7 +14,7 @@ pub fn derive_records(
     Ok(build_timeline(data, map)?
         .records
         .into_iter()
-        .map(|record| record.derived)
+        .map(|record| std::sync::Arc::unwrap_or_clone(record).derived)
         .collect())
 }
 

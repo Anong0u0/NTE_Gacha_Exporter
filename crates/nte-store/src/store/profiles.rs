@@ -1,3 +1,14 @@
+impl DiskProfile {
+    fn into_api(self, active_profile: &str) -> Profile {
+        Profile {
+            active: self.name == active_profile,
+            name: self.name,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
 impl JsonStore {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, GuiError> {
         Self::open_with_defaults(root, StoreDefaults::default())
@@ -9,6 +20,8 @@ impl JsonStore {
     ) -> Result<Self, GuiError> {
         let store = Self {
             root: root.as_ref().to_path_buf(),
+            last_records: Mutex::default(),
+            table_importer: Mutex::default(),
         };
         store.bootstrap(&defaults)?;
         Ok(store)
@@ -77,7 +90,10 @@ impl JsonStore {
     }
 
     pub fn list_profiles(&self) -> Result<Vec<Profile>, GuiError> {
-        let active_profile = self.read_settings()?.active_profile;
+        self.profiles_with_active(&self.read_settings()?.active_profile)
+    }
+
+    fn profiles_with_active(&self, active_profile: &str) -> Result<Vec<Profile>, GuiError> {
         let profiles_dir = self.profiles_dir();
         let mut profiles = Vec::new();
         if profiles_dir.exists() {
@@ -87,13 +103,7 @@ impl JsonStore {
                     continue;
                 }
                 let name = entry.file_name().to_string_lossy().to_string();
-                let profile = self.read_profile(&name)?;
-                profiles.push(Profile {
-                    active: profile.name == active_profile,
-                    name: profile.name,
-                    created_at: profile.created_at,
-                    updated_at: profile.updated_at,
-                });
+                profiles.push(self.read_profile(&name)?.into_api(active_profile));
             }
         }
         profiles.sort_by(|left, right| left.name.cmp(&right.name));
@@ -132,7 +142,8 @@ impl JsonStore {
         let old_name = validate_profile_name(old_name)?;
         let new_name = validate_profile_name(new_name)?;
         if old_name == new_name {
-            return self.profile_for_api(&old_name);
+            let active = self.read_settings()?.active_profile;
+            return Ok(self.read_profile(&old_name)?.into_api(&active));
         }
         self.read_profile(&old_name)?;
         self.ensure_profile_absent(&new_name)?;
@@ -147,7 +158,7 @@ impl JsonStore {
             settings.active_profile = new_name.clone();
             self.write_settings(&settings)?;
         }
-        self.profile_for_api(&new_name)
+        Ok(profile.into_api(&settings.active_profile))
     }
 
     pub fn delete_profile(&self, name: &str) -> Result<Settings, GuiError> {
@@ -183,20 +194,35 @@ impl JsonStore {
         source_kind: &str,
         source_path: Option<&str>,
     ) -> Result<ImportReport, GuiError> {
+        self.import_document(
+            profile_name,
+            RecordInput::PublicJson(document_text),
+            source_kind,
+            source_path,
+        )
+    }
+
+    pub fn import_document(
+        &self,
+        profile_name: &str,
+        input: RecordInput<'_>,
+        source_kind: &str,
+        source_path: Option<&str>,
+    ) -> Result<ImportReport, GuiError> {
         let mut loaded = self.load_profile(profile_name)?;
         let profile_name = &loaded.profile.name;
-        let map = bundled_map(&self.read_settings()?.locale)?;
-        canonicalize_records(&mut loaded.records, map);
+        let map = bundled_map(&loaded.locale)?;
+        canonicalize_records(self.records_for_merge(&mut loaded.records), map);
         let old_last_run = self.read_last_run(profile_name)?;
         let ImportedProfile {
             records: merged,
             user,
             report,
-        } = merge_public_document(
+        } = merge_document(
             profile_name,
             loaded.data(),
             map,
-            document_text,
+            input,
             (source_kind, source_path),
         )?;
         let saved = self
@@ -226,15 +252,15 @@ impl JsonStore {
         Ok(report)
     }
 
-    pub fn import_public_document_with_backup(
+    pub fn import_document_with_backup(
         &self,
         profile_name: &str,
-        document_text: &str,
+        input: RecordInput<'_>,
         source_kind: &str,
         source_path: Option<&str>,
     ) -> Result<ImportReport, GuiError> {
         let backup = self.create_generated_data_backup()?;
-        match self.import_public_document(profile_name, document_text, source_kind, source_path) {
+        match self.import_document(profile_name, input, source_kind, source_path) {
             Ok(report) => {
                 self.cleanup_generated_backups_keep_latest()?;
                 Ok(report)
@@ -250,9 +276,9 @@ impl JsonStore {
         let profile_name = validate_profile_name(profile_name)?;
         self.read_profile(&profile_name)?;
         Ok(self
-            .read_records(&profile_name)?
-            .into_iter()
-            .map(|record| record.record_id)
+            .read_records(&profile_name, &self.read_settings()?.locale)?
+            .iter()
+            .map(|record| record.record_id.clone())
             .collect())
     }
 
@@ -260,7 +286,7 @@ impl JsonStore {
         let profile_name = validate_profile_name(profile_name)?;
         self.read_profile(&profile_name)?;
         Ok(self
-            .read_records(&profile_name)?
+            .read_records(&profile_name, &self.read_settings()?.locale)?
             .iter()
             .map(record_semantic_key)
             .collect())

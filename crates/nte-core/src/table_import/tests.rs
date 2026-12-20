@@ -1,5 +1,5 @@
 use chrono::{Duration, NaiveDateTime};
-use regex::Regex;
+use nte_pattern::lazy_regex;
 
 use super::table::stamp;
 use super::*;
@@ -31,7 +31,7 @@ fn context(records: Vec<TableImportExisting>) -> TableImportContext<'static> {
         })
         .collect();
     TableImportContext {
-        maps,
+        importer: TableImporter(Arc::new(Lexicon::new(&maps))),
         occurrences,
         pools: vec![TableImportPool {
             pool_kind: PoolKind::MonopolyLimited,
@@ -51,10 +51,10 @@ fn empty_context() -> TableImportContext<'static> {
 
 fn existing(id: &str, manual: bool, item_id: &str, time: Option<&str>) -> TableImportExisting {
     TableImportExisting {
-        id: id.to_string(),
+        id: id.into(),
         manual,
-        item_id: item_id.to_string(),
-        time: time.map(str::to_string),
+        item_id: item_id.into(),
+        time: time.map(Into::into),
         occurrence_id: None,
         gift: false,
         five: None,
@@ -251,9 +251,7 @@ fn sample_sheet_marks_have_and_suggests_typo_fixes() {
 
 #[test]
 fn minute_only_times_still_match_game_records() {
-    let text = Regex::new(r"(\d\d:\d\d):\d\d\t")
-        .expect("pattern")
-        .replace_all(SAMPLE, "$1\t");
+    let text = lazy_regex!(r"(\d\d:\d\d):\d\d\t").replace_all(SAMPLE, "$1\t");
     let ctx = context(game_records());
     let fixed = preview(&text, &ctx, 0, false, &FIXES);
     assert_eq!(counts(&fixed), [271, 227, 44, 0, 0, 0]);
@@ -272,7 +270,7 @@ fn rows_take_the_closest_of_two_same_records() {
         five("g2", "2026-10-02 10:00:10", 57, false),
         five("g3", "2026-10-02 10:00:30", 8, true),
     ]);
-    let name = |id: &str| ctx.maps[0].item_name(id);
+    let name = |id: &str| ctx.importer.map().item_name(id);
 
     let text = format!(
         "時間\t道具\t抽數\n2026-10-02 10:00\t{five}\t8\n2026-10-02 10:00\t{five}\t60\n2026-10-01 10:00:00\t{three}\t\n2026-10-01\t{three}\t",
@@ -300,6 +298,10 @@ fn whole_sheet_eight_hours_early_is_detected_and_shifted() {
     let plain = preview(&early, &ctx, 0, false, &FIXES);
     assert_eq!(counts(&plain), [271, 227, 0, 0, 44, 0]);
     assert_eq!(plain.suggested_shift_hours, Some(8));
+
+    let accepted = preview(&early, &ctx, 0, true, &FIXES);
+    assert_eq!(counts(&accepted), [271, 271, 0, 0, 0, 0]);
+    assert_eq!(accepted.suggested_shift_hours, Some(8));
 
     let shifted = preview(&early, &ctx, 8, false, &FIXES);
     assert_eq!(counts(&shifted), [271, 227, 44, 0, 0, 0]);
@@ -398,7 +400,7 @@ fn five_star_list_fills_open_pulls_and_skips_known() {
 fn rows_replace_coarser_manual_records() {
     let mut records = game_records();
     records.push(TableImportExisting {
-        occurrence_id: Some("Lottery_AnHunQu@2026-05".to_string()),
+        occurrence_id: Some("Lottery_AnHunQu@2026-05".into()),
         five: Some(TableImportFive {
             pulls: 64,
             exact: true,
@@ -444,8 +446,11 @@ fn rows_replace_coarser_manual_records() {
 fn stamp_reads_game_sheet_and_english_dates() {
     let cases = [
         ("2026-06-05 23:02:15", Some("2026-06-05 23:02:15")),
+        ("2026-02-29 12:00:00", None),
+        ("2026-06-05 23:59:60", None),
         ("2026年6月5日 23:02:15", Some("2026-06-05 23:02:15")),
         ("2026/6/5 下午 11:02:15", Some("2026-06-05 23:02:15")),
+        ("2026　年　6月5日 下午　1：05", Some("2026-06-05 13:05")),
         ("2026/6/5 上午 12:05", Some("2026-06-05 00:05")),
         ("Jun 5, 2026 23:02:15", Some("2026-06-05 23:02:15")),
         ("2026/6/5", Some("2026-06-05")),

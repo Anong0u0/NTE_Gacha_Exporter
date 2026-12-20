@@ -14,7 +14,8 @@ pub use diagnostic::{
     DiagnosticTransportEvidence, DiagnosticVlanTagEvidence, run_diagnostic_capture,
 };
 pub use document::{
-    CapturePublicRecord, CaptureRecordBuilder, build_capture_document, import_document,
+    CaptureImport, CaptureRecordBuilder, build_capture_document, build_capture_import,
+    import_document,
 };
 pub use live::{
     CaptureAttemptSummary, CaptureBackend, CaptureCounters, CaptureOptions, CaptureProgress,

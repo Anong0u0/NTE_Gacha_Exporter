@@ -102,7 +102,7 @@ fn capture_import_failure_is_terminal_without_saved_document() {
     status.counters.decoded_packets = 155;
     status.target = Some(json!({ "interface": "pktmon" }));
     status.auto_page = Some(json!({ "state": "partial" }));
-    status.document = Some(json!({ "nte": { "list": [] } }));
+    status.pending_records = Some(Vec::new());
 
     apply_capture_import_failure(
         &mut status,
@@ -118,7 +118,7 @@ fn capture_import_failure_is_terminal_without_saved_document() {
         status.error.as_ref().map(|error| error.message.as_str()),
         Some("records write failed")
     );
-    assert!(status.document.is_none());
+    assert!(status.pending_records.is_none());
     assert!(status.import_report.is_none());
     assert!(status.latest_records.is_empty());
     assert_eq!(status.records_count, 155);
@@ -134,7 +134,8 @@ fn partial_merge_imports_only_safe_pool_records_and_is_idempotent() {
     let mut existing = capture_result("test", "port_filtered", "default", 1, 12);
     existing.rows = vec![parsed_row("CardPool_NewRole", 100)];
     let existing_text =
-        serde_json::to_string(&build_capture_document(&existing.rows, "en").unwrap()).unwrap();
+        serde_json::to_string(&nte_capture::build_capture_document(&existing.rows, "en").unwrap())
+            .unwrap();
     store
         .import_public_document("default", &existing_text, "test", None)
         .unwrap();
@@ -150,12 +151,16 @@ fn partial_merge_imports_only_safe_pool_records_and_is_idempotent() {
     auto_result.completed_pools = vec!["limited".to_string()];
     let mergeable_rows = mergeable_auto_page_rows(&partial_rows, &auto_result);
     assert_eq!(mergeable_rows.len(), 1);
-    let partial_text =
-        serde_json::to_string(&build_capture_document(&mergeable_rows, "en").unwrap()).unwrap();
     let mut status = test_status("partial-merge", crate::lifecycle::STATE_PARTIAL, 1.0);
     let mut meta = test_meta();
+    status.pending_records = Some(
+        build_capture_import(mergeable_rows, "en", LATEST_RECORDS)
+            .unwrap()
+            .records,
+    );
 
-    merge_capture_document_with_store(&store, &mut status, &mut meta, &partial_text).unwrap();
+    merge_capture_document_with_store(&store, &mut status, &mut meta).unwrap();
+    assert!(status.pending_records.is_none());
 
     let report = status.import_report.as_ref().unwrap();
     assert_eq!(report.records_inserted, 1);
@@ -169,21 +174,17 @@ fn partial_merge_imports_only_safe_pool_records_and_is_idempotent() {
         2
     );
 
-    let mut builder = CaptureRecordBuilder::new("en").unwrap();
-    let safe_record = builder.build_record(&safe_row);
-    let unsafe_records = builder.build_records(&unsafe_rows);
+    let builder = CaptureRecordBuilder::new("en").unwrap();
     let known_keys = store.profile_record_keys("default").unwrap();
-    assert!(known_keys.contains(&safe_record.record_key));
-    for record in &unsafe_records {
-        assert!(!known_keys.contains(&record.record_key));
-    }
-
-    let snapshots = unsafe_records
+    assert!(known_keys.contains(&builder.record_key(&safe_row)));
+    let snapshots = unsafe_rows
         .iter()
         .enumerate()
-        .map(|(index, record)| {
+        .map(|(index, row)| {
+            let key = builder.record_key(row);
+            assert!(!known_keys.contains(&key));
             capture_record(
-                &record.record_key,
+                &key,
                 "standard",
                 "monopoly:CardPool_NewRole",
                 0,
@@ -199,7 +200,8 @@ fn partial_merge_imports_only_safe_pool_records_and_is_idempotent() {
     );
 
     status.import_report = None;
-    merge_capture_document_with_store(&store, &mut status, &mut meta, &partial_text).unwrap();
+    merge_capture_document_with_store(&store, &mut status, &mut meta).unwrap();
+    assert!(status.pending_records.is_none());
 
     assert_eq!(status.import_report.as_ref().unwrap().records_inserted, 1);
     assert_eq!(
@@ -216,18 +218,25 @@ fn full_update_partial_merge_keeps_existing_records_and_creates_backup() {
     let tmp = tempfile::tempdir().unwrap();
     let store = nte_store::JsonStore::open(tmp.path()).unwrap();
     let existing = capture_result("test", "port_filtered", "default", 1, 12);
-    let existing_text = serde_json::to_string(&build_capture_document(&existing.rows, "en").unwrap()).unwrap();
+    let existing_text =
+        serde_json::to_string(&nte_capture::build_capture_document(&existing.rows, "en").unwrap())
+            .unwrap();
     store
         .import_public_document("default", &existing_text, "test", None)
         .unwrap();
 
     let partial = capture_result("test", "port_filtered", "default", 2, 12);
-    let partial_text = serde_json::to_string(&build_capture_document(&partial.rows, "en").unwrap()).unwrap();
     let mut status = test_status("full-partial-merge", crate::lifecycle::STATE_PARTIAL, 1.0);
     let mut meta = test_meta();
     meta.full_update = true;
+    status.pending_records = Some(
+        build_capture_import(&partial.rows, "en", LATEST_RECORDS)
+            .unwrap()
+            .records,
+    );
 
-    merge_capture_document_with_store(&store, &mut status, &mut meta, &partial_text).unwrap();
+    merge_capture_document_with_store(&store, &mut status, &mut meta).unwrap();
+    assert!(status.pending_records.is_none());
 
     let report = status.import_report.as_ref().unwrap();
     assert_eq!(report.records_inserted, 1);

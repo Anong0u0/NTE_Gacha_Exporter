@@ -3,6 +3,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn description_titles_recognize_unicode_digits_spaces_and_word_boundaries() {
+        let title = |text: &str| description_pool_title(Some(text.to_string()));
+        assert_eq!(title("１．　Aurora IS AN event").as_deref(), Some("Aurora"));
+        assert_eq!(title("1. Aurora is année"), None);
+    }
+
+    #[test]
     fn character_icons_use_default_appearance_heads_across_legacy_paths() {
         let tmp = tempfile::tempdir().unwrap();
         write_minimal_assets(tmp.path());

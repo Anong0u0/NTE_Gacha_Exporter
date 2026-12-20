@@ -15,9 +15,9 @@ use nte_automation::{
     run_auto_page,
 };
 use nte_capture::{
-    CaptureAttemptSummary, CaptureBackend, CaptureOptions, CaptureRecordBuilder, CaptureRows, CaptureStrategy,
-    CaptureStrategyKind, CaptureStrategyReason, CaptureTarget, build_capture_document,
-    candidate_ports, capture_live, detect_pppoe, find_process_pid,
+    CaptureAttemptSummary, CaptureBackend, CaptureImport, CaptureOptions, CaptureRecordBuilder,
+    CaptureRows, CaptureStrategy, CaptureStrategyKind, CaptureStrategyReason, CaptureTarget,
+    build_capture_import, candidate_ports, capture_live, detect_pppoe, find_process_pid,
 };
 use nte_core::{ImportReport, SettingsPatch, load_map};
 use nte_store::load_locale_or_settings;
@@ -448,8 +448,8 @@ pub(crate) struct CaptureStatus {
     auto_page: Option<Value>,
     raw_path: Option<String>,
     error: Option<RuntimeError>,
-    #[serde(default, skip_serializing)]
-    document: Option<Value>,
+    #[serde(skip)]
+    pending_records: Option<Vec<nte_core::InternalRecord>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     import_report: Option<ImportReport>,
 }

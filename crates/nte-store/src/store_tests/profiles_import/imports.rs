@@ -1,4 +1,25 @@
 #[test]
+fn raw_capture_and_public_export_merge_as_the_same_records() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let raw = include_str!("../../../../../fixtures/sample.raw.jsonl");
+    let (input, kind) = nte_capture::import_document(raw, "zh-Hant")
+        .unwrap()
+        .unwrap();
+    let first = store.import_document("default", input, kind, None).unwrap();
+    assert_eq!(first.source_kind, "raw_jsonl");
+    assert_eq!(first.records_inserted, 2);
+
+    let path = tmp.path().join("export.json");
+    store.export_public_json("default", "en", &path).unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    let (input, kind) = nte_capture::import_document(&text, "en").unwrap().unwrap();
+    let second = store.import_document("default", input, kind, None).unwrap();
+    assert_eq!(second.source_kind, "public_json");
+    assert_eq!((second.records_inserted, second.records_skipped), (0, 2));
+}
+
+#[test]
 fn duplicate_import_is_skipped_and_internal_records_omit_display_fields() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
@@ -144,12 +165,15 @@ fn import_canonicalizes_case_folded_item_ids_before_duplicate_merge() {
     assert_eq!(first.records_skipped, 0);
     assert_eq!(second.records_inserted, 0);
     assert_eq!(second.records_skipped, 1);
-    assert_eq!(store.profile_record_ids("default").unwrap(), vec![expected_id]);
+    assert_eq!(
+        store.profile_record_ids("default").unwrap(),
+        vec![expected_id]
+    );
     assert!(stored.contains("fork_wushoutieyu"));
     assert!(!stored.contains("fork_Wushoutieyu"));
-    assert_eq!(list.records()[0].item_id, "fork_wushoutieyu");
-    assert_eq!(list.records()[0].item_name, "弧盤·焰魂狂飆");
-    assert_eq!(list.records()[0].rarity, Some(5));
+    assert_eq!(list.records()[0].reward.item_id, "fork_wushoutieyu");
+    assert_eq!(list.records()[0].reward.item_name, "弧盤·焰魂狂飆");
+    assert_eq!(list.records()[0].reward.rarity, Some(5));
 }
 
 #[test]
@@ -472,6 +496,37 @@ fn lottery_id_conflict_rejects_entire_import_without_enrichment_write() {
 
     assert!(error.to_string().contains("lottery_id conflict"));
     assert_eq!(std::fs::read_to_string(&records_path).unwrap(), before);
+}
+
+#[test]
+fn first_import_numbers_equal_time_duplicates_in_source_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let mut first = record_with_lottery_id(
+        "a",
+        "CardPool_Character",
+        "Lottery_Canhong",
+        "fork_dustbin",
+        Some("2026-01-01 10:00:00"),
+    );
+    first["source_order"] = json!(0);
+    let mut second = first.clone();
+    second["lottery_id"] = json!("Lottery_Nanali");
+    second["source_order"] = json!(1);
+    let expected = [
+        expected_record_id_with_occurrence(&first, 0),
+        expected_record_id_with_occurrence(&first, 1),
+    ];
+    let reversed = public_document_v21(vec![second, first]);
+    store
+        .import_public_document("default", &reversed, "json", None)
+        .unwrap();
+    let stored = std::fs::read(tmp.path().join("data/profiles/default/records.json")).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+    assert_eq!(data["records"][0]["record_id"], expected[0]);
+    assert_eq!(data["records"][0]["lottery_id"], "Lottery_Canhong");
+    assert_eq!(data["records"][1]["record_id"], expected[1]);
+    assert_eq!(data["records"][1]["lottery_id"], "Lottery_Nanali");
 }
 
 #[test]

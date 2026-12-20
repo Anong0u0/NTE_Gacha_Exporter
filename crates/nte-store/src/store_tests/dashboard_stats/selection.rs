@@ -136,17 +136,17 @@ fn banner_scope_keeps_focused_wall_distance_from_pool_kind_history() {
     let xun_up = pool
         .five_star_wall_history
         .iter()
-        .find(|hit| hit.record.item_id == "1052")
+        .find(|hit| hit.record.reward.item_id == "1052")
         .unwrap();
     let pool_anhunqu_up = pool
         .five_star_wall_history
         .iter()
-        .find(|hit| hit.record.item_id == "1004")
+        .find(|hit| hit.record.reward.item_id == "1004")
         .unwrap();
     let banner_anhunqu_up = banner
         .five_star_wall_history
         .iter()
-        .find(|hit| hit.record.item_id == "1004")
+        .find(|hit| hit.record.reward.item_id == "1004")
         .unwrap();
 
     assert_eq!(xun_up.focused_distance, Some(9));
@@ -200,7 +200,7 @@ fn fork_banner_scope_keeps_no_hit_pulls_from_pool_kind_history() {
     assert_eq!(detail.summary.total_pulls, 20);
     assert_eq!(detail.five_star_wall_history.len(), 1);
     let hit = &detail.five_star_wall_history[0];
-    assert_eq!(hit.record.item_id, "fork_LunarPhase");
+    assert_eq!(hit.record.reward.item_id, "fork_LunarPhase");
     assert_eq!(hit.record.derived.pull_no_in_pool_kind, Some(60));
     assert_eq!(hit.record.derived.pull_no_in_banner_occurrence, Some(20));
     assert_eq!(hit.pity_distance, 60);
@@ -267,7 +267,7 @@ fn fork_banner_scope_keeps_off_rate_and_paid_boundary_history() {
     assert_eq!(detail.summary.total_pulls, 20);
     assert_eq!(detail.five_star_wall_history.len(), 1);
     let hit = &detail.five_star_wall_history[0];
-    assert_eq!(hit.record.item_id, "fork_LunarPhase");
+    assert_eq!(hit.record.reward.item_id, "fork_LunarPhase");
     assert_eq!(hit.pity_distance, 25);
     assert_eq!(hit.five_star_distance, 25);
     assert_eq!(hit.focused_distance, Some(60));
@@ -317,7 +317,7 @@ fn limited_focused_wall_includes_non_up_character_and_all_wall_resets_on_items()
             .iter()
             .map(|hit| {
                 (
-                    hit.record.item_id.as_str(),
+                    hit.record.reward.item_id.as_str(),
                     hit.five_star_distance,
                     hit.focused_distance,
                     hit.result.clone(),
@@ -392,18 +392,24 @@ fn profile_analysis_view_matches_detail_options_and_record_page_contracts() {
     assert_eq!(view.record_filter_options, options);
     assert_eq!(view.record_page, page);
     assert_eq!(view.record_page.total, 1);
-    assert_eq!(view.record_page.records()[0].item_id, "fork_Rose");
+    assert_eq!(view.record_page.records()[0].reward.item_id, "fork_Rose");
     assert_eq!(
-        view.record_page.records()[0].fork_result_mark,
+        view.record_page.records()[0].reward.fork_result_mark,
         Some(ForkResultMark::Win)
     );
-    assert_eq!(view.record_page.records()[0].item_kind, ItemKind::Fork);
-    assert_eq!(view.record_page.records()[0].roll_bucket, RollBucket::One);
+    assert_eq!(
+        view.record_page.records()[0].reward.item_kind,
+        ItemKind::Fork
+    );
+    assert_eq!(
+        view.record_page.records()[0].reward.roll_bucket,
+        RollBucket::One
+    );
     assert!(
         view.selected_detail
             .five_star_history
             .iter()
-            .any(|hit| hit.record.item_id == "fork_Arachne"
-                && hit.record.fork_result_mark == Some(ForkResultMark::Lose))
+            .any(|hit| hit.record.reward.item_id == "fork_Arachne"
+                && hit.record.reward.fork_result_mark == Some(ForkResultMark::Lose))
     );
 }

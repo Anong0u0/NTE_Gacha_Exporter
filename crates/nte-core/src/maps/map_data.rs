@@ -38,12 +38,7 @@ impl MapData {
 
     pub fn item_kind(&self, item_id: &str) -> ItemKind {
         self.item(item_id)
-            .map(|(_, item)| {
-                item_kind_from_taxonomy(
-                    item.category.as_deref(),
-                    item.subtype.as_deref(),
-                )
-            })
+            .map(|(_, item)| item.kind())
             .unwrap_or(ItemKind::Unknown)
     }
 
@@ -91,7 +86,7 @@ impl MapData {
             .unwrap_or_else(|| pool.name.clone())
     }
 
-    pub fn pool_kind_label(&self, kind: PoolKind) -> String {
+    pub fn pool_kind_label(&self, kind: PoolKind) -> &str {
         let pool_id = match kind {
             PoolKind::MonopolyLimited => "CardPool_Character",
             PoolKind::MonopolyStandard => "CardPool_NewRole",
@@ -106,11 +101,24 @@ impl MapData {
             .get(pool_id)
             .map(|pool| {
                 pool.group_label
-                    .clone()
+                    .as_deref()
                     .filter(|value| !value.is_empty())
-                    .unwrap_or_else(|| pool.name.clone())
+                    .unwrap_or(&pool.name)
             })
-            .unwrap_or_else(|| kind.as_str().to_string())
+            .unwrap_or(kind.as_str())
+    }
+
+    pub fn validate_record_pools(&self, records: &[crate::InternalRecord]) -> Result<(), GuiError> {
+        for record in records {
+            let pool = &record.pool_id;
+            if !self.has_pool_id(pool)
+                && pool != "CardPool_Character"
+                && !pool.starts_with("ForkLottery_")
+            {
+                return Err(GuiError::UnknownPoolId(pool.clone()));
+            }
+        }
+        Ok(())
     }
 
     pub fn has_pool_id(&self, pool_id: &str) -> bool {
@@ -155,7 +163,7 @@ impl MapData {
         }
     }
 
-    fn banner_source(
+    pub fn banner_source(
         &self,
         input: BannerResolveInput<'_>,
     ) -> Result<&MapBannerSource, (BannerResolutionIssue, String)> {
@@ -195,6 +203,12 @@ impl MapData {
             ));
         }
         Ok(source)
+    }
+}
+
+impl MapItem {
+    pub(crate) fn kind(&self) -> ItemKind {
+        item_kind_from_taxonomy(self.category.as_deref(), self.subtype.as_deref())
     }
 }
 

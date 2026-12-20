@@ -1,5 +1,18 @@
+impl RecordSnapshot {
+    fn new(source: String, locale: &str, mut records: Vec<InternalRecord>) -> Self {
+        normalize_records(&mut records);
+        sort_records(&mut records);
+        Self {
+            source,
+            locale: locale.to_owned(),
+            records: Arc::new(records),
+            analysis: None,
+        }
+    }
+}
+
 impl JsonStore {
-fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> {
+    fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> {
         let snapshot = self.read_backup_snapshot(&backup.path)?;
         if self.settings_path().exists() {
             fs::remove_file(self.settings_path())?;
@@ -60,20 +73,49 @@ fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> 
 
     fn touch_profile(&self, name: &str) -> Result<(), GuiError> {
         let mut profile = self.read_profile(name)?;
-        profile.updated_at = now_stamp();
+        let now = now_stamp();
+        if profile.updated_at == now {
+            return Ok(());
+        }
+        profile.updated_at = now;
         self.write_profile(&profile)
     }
 
-    fn read_records(&self, profile_name: &str) -> Result<Vec<InternalRecord>, GuiError> {
+    fn read_records(
+        &self,
+        profile_name: &str,
+        locale: &str,
+    ) -> Result<Arc<Vec<InternalRecord>>, GuiError> {
         let path = self.records_path(profile_name);
         if !path.exists() {
-            return Ok(Vec::new());
+            return Ok(Arc::default());
         }
-        let map = bundled_map(&self.read_settings()?.locale)?;
-        let mut disk = migrate_disk_records(read_json(&path)?, map)?;
-        normalize_records(&mut disk.records);
-        sort_records(&mut disk.records);
-        Ok(disk.records)
+        let source = fs::read_to_string(path)?;
+        // External edits can preserve both length and modification time.
+        let mut last = self.last_records.lock().expect("record cache poisoned");
+        if let Some(cached) = last.as_ref()
+            && cached.locale == locale
+            && cached.source == source
+        {
+            return Ok(Arc::clone(&cached.records));
+        }
+        let disk = migrate_disk_records(serde_json::from_str(&source)?, bundled_map(locale)?)?;
+        let snapshot = RecordSnapshot::new(source, locale, disk.records);
+        let records = Arc::clone(&snapshot.records);
+        *last = Some(snapshot);
+        Ok(records)
+    }
+
+    fn records_for_merge<'a>(
+        &self,
+        records: &'a mut Arc<Vec<InternalRecord>>,
+    ) -> &'a mut Vec<InternalRecord> {
+        // Release the cache's reference first. Only concurrent readers require a copy.
+        self.last_records
+            .lock()
+            .expect("record cache poisoned")
+            .take_if(|cached| Arc::ptr_eq(&cached.records, records));
+        Arc::make_mut(records)
     }
 
     fn write_records(
@@ -114,7 +156,7 @@ fn replace_data_from_backup(&self, backup: &DataBackup) -> Result<(), GuiError> 
             &self.last_run_path(profile_name),
             &DiskLastRun {
                 schema_version: 1,
-                report: report.clone(),
+                report,
             },
         )
     }

@@ -29,7 +29,7 @@ pub fn build_assets_pack(options: &AssetPackBuildOptions) -> Result<AssetPackBui
         fs::create_dir_all(parent)?;
     }
     let file = fs::File::create(&options.out_path)?;
-    let mut zip = ZipWriter::new(file);
+    let mut zip = ZipWriter::new(BufWriter::new(file));
     let options_zip = FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut manifest_assets = Vec::new();
     let mut used_pack_paths = BTreeSet::new();
@@ -86,7 +86,7 @@ pub fn build_assets_pack(options: &AssetPackBuildOptions) -> Result<AssetPackBui
     zip.start_file("manifest.json", options_zip)?;
     zip.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
     zip.write_all(b"\n")?;
-    zip.finish()?;
+    zip.finish()?.flush()?;
 
     Ok(AssetPackBuild {
         out_path: options.out_path.clone(),

@@ -1,11 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read, Seek, Write};
-use std::ops::Deref;
+use std::io::{BufWriter, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use image::{GenericImageView, imageops};
 use nte_core::{
     ASSETS_PACK_SCHEMA, ASSETS_PACK_SCHEMA_VERSION, AssetsPackAsset, AssetsPackManifest, GuiError,
     validate_assets_pack_manifest,
@@ -14,7 +12,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use zip::{ZipWriter, write::FileOptions};
 
-pub const DEFAULT_WEBP_QUALITY: u8 = 82;
+include!("pack_build/defaults.rs");
 
 #[derive(Debug, Clone)]
 pub struct AssetPackSource {

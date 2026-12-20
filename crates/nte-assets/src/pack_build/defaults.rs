@@ -1,0 +1,1 @@
+pub const DEFAULT_WEBP_QUALITY: u8 = 82;

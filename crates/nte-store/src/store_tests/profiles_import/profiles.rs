@@ -121,3 +121,40 @@ fn profile_delete_rejects_last_profile_and_unknown_files() {
             .exists()
     );
 }
+
+#[test]
+fn profile_reads_observe_same_size_external_edits_and_deletion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let document = public_document(vec![record(
+        "r1",
+        "CardPool_Character",
+        "fork_dustbin",
+        "2026-01-01 10:00:00",
+    )]);
+    store
+        .import_public_document("default", &document, "json", None)
+        .unwrap();
+    let path = tmp.path().join("data/profiles/default/records.json");
+    let [id] = <[String; 1]>::try_from(store.profile_record_ids("default").unwrap()).unwrap();
+    let position = |id: &str| {
+        store.record_position("default", "en", &RecordFilter::default(), id).unwrap()
+    };
+    assert_eq!(position(&id), Some(0));
+    let source = std::fs::read_to_string(&path).unwrap();
+    let modified = path.metadata().unwrap().modified().unwrap();
+    let replacement = "a".repeat(id.len());
+    std::fs::write(&path, source.replace(&id, &replacement)).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(position(&replacement), Some(0));
+    assert_eq!(position(&id), None);
+    assert_eq!(store.profile_record_ids("default").unwrap(), [replacement]);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(position(&id), None);
+    assert!(store.profile_record_ids("default").unwrap().is_empty());
+}

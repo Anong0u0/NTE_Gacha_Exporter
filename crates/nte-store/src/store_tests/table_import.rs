@@ -105,8 +105,10 @@ fn sample_sheet_counts_every_pull_once_and_no_gift() {
         .unwrap()
         .records()
         .into_iter()
-        .filter(|record| record.roll_label_id.as_deref() == Some("BPUI_LotteryResult_jidianzengli"))
-        .map(|record| (record.derived.counts_as_pull, record.roll_points))
+        .filter(|record| {
+            record.reward.roll_label_id.as_deref() == Some("BPUI_LotteryResult_jidianzengli")
+        })
+        .map(|record| (record.derived.counts_as_pull, record.reward.roll_points))
         .collect::<Vec<_>>();
     assert_eq!(gifts, vec![(false, None); 24]);
     let again = preview(&store);
@@ -145,14 +147,14 @@ fn rows_matching_an_edited_record_before_the_edit_are_had() {
         .unwrap()
         .records()
         .into_iter()
-        .find(|record| record.roll_label_id.is_none())
+        .find(|record| record.reward.roll_label_id.is_none())
         .unwrap()
         .record_id
         .clone();
     apply(
         &store,
         UserChange::EditGame {
-            record_id: edited,
+            record_id: edited.to_string(),
             item_id: Some("1004".to_string()),
             time: None,
             five_pulls: None,

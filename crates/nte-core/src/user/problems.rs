@@ -22,8 +22,26 @@ pub(crate) fn opened_date(occurrences: &[UserOccurrence], today: &str) -> String
         .map_or_else(|| today.to_string(), |from| from[..10].to_string())
 }
 
+pub(crate) fn is_canonical_time(value: &str) -> bool {
+    // Imported game timestamps need no rewriting. Sheet clocks exclude leap seconds.
+    const SHAPE: &[u8] = b"0000-00-00 00:00:00";
+    value.len() == SHAPE.len()
+        && value.as_bytes()[17] < b'6'
+        && value.bytes().zip(SHAPE).all(|(byte, &expected)| {
+            if expected == b'0' {
+                byte.is_ascii_digit()
+            } else {
+                byte == expected
+            }
+        })
+        && NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").is_ok()
+}
+
 pub(super) fn normalize_time(value: &str) -> Option<String> {
     let value = value.trim();
+    if is_canonical_time(value) {
+        return Some(value.to_string());
+    }
     if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
         return Some(date.format("%Y-%m-%d").to_string());
     }

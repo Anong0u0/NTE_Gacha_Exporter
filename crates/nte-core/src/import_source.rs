@@ -1,8 +1,5 @@
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-
-use crate::PUBLIC_JSON_SCHEMA;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ImportSource {
@@ -12,10 +9,9 @@ pub struct ImportSource {
     pub path: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportFormat {
-    PublicJson,
-    RawJsonl,
+pub enum RecordInput<'a> {
+    PublicJson(&'a str),
+    Capture(Vec<crate::InternalRecord>),
 }
 
 /// Excel saves CSV in the system's legacy encoding and "Unicode text" in UTF-16.
@@ -27,17 +23,6 @@ pub fn decode_text(bytes: Vec<u8>) -> String {
         let encoding = detector.guess(None, Utf8Detection::Deny);
         encoding.decode(bytes).0.into_owned()
     })
-}
-
-pub fn import_format(text: &str) -> Option<ImportFormat> {
-    let text = text.trim_start();
-    let json = |text: &str| serde_json::from_str::<Value>(text).ok();
-    if json(text).is_some_and(|document| document["info"]["schema"] == PUBLIC_JSON_SCHEMA) {
-        return Some(ImportFormat::PublicJson);
-    }
-    json(text.lines().next()?)
-        .is_some_and(|record| record["type"] == "capture_start")
-        .then_some(ImportFormat::RawJsonl)
 }
 
 #[cfg(test)]
@@ -66,20 +51,5 @@ mod tests {
             .flat_map(u16::to_le_bytes)
             .collect();
         assert_eq!(decode_text(utf16), "時間\t道具名稱\r\n");
-    }
-
-    #[test]
-    fn import_format_is_told_by_content() {
-        let public =
-            r#"{"info":{"schema":"nte-gacha-export","schema_version":"2.2"},"nte":{"list":[]}}"#;
-        let raw = include_str!("../../../fixtures/sample.raw.jsonl");
-
-        assert_eq!(
-            import_format(&format!("\n {public}")),
-            Some(ImportFormat::PublicJson)
-        );
-        assert_eq!(import_format(raw), Some(ImportFormat::RawJsonl));
-        assert_eq!(import_format("道具\t抽數\n安魂曲\t64"), None);
-        assert_eq!(import_format(r#"{"info":{"schema":"other"}}"#), None);
     }
 }

@@ -98,6 +98,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
 
 [[package]]
+name = "arcstr"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03918c3dbd7701a85c6b9887732e2921175f26c350b4563841d0958c21d57e6d"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "async-stream"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1923,6 +1932,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "libdeflate-sys"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1be553e65dd566bc924b53a099b6ada959e724965b3599d4414f8e472ef393a0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "libdeflater"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5820a4ffd7233da18345b0e2e3566baaf126e05ca6a373036dd21299427ef6c9"
+dependencies = [
+ "libdeflate-sys",
+]
+
+[[package]]
 name = "libloading"
 version = "0.7.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2130,7 +2157,9 @@ dependencies = [
  "chrono",
  "image",
  "nte-core",
- "regex",
+ "nte-image",
+ "nte-pattern",
+ "regex-lite",
  "serde_json",
  "sha2",
  "tempfile",
@@ -2188,12 +2217,17 @@ dependencies = [
 name = "nte-core"
 version = "1.2.9"
 dependencies = [
+ "arcstr",
  "atomic-write-file",
  "chardetng",
  "chrono",
  "csv",
  "encoding_rs",
- "regex",
+ "itoa",
+ "miniz_oxide",
+ "nte-pack",
+ "nte-pattern",
+ "regex-lite",
  "serde",
  "serde_json",
  "sha2",
@@ -2214,7 +2248,6 @@ dependencies = [
  "nte-automation",
  "nte-capture",
  "nte-core",
- "nte-store",
  "nte-update",
  "serde_json",
  "tempfile",
@@ -2251,6 +2284,28 @@ dependencies = [
  "bytemuck",
  "image",
  "wide",
+]
+
+[[package]]
+name = "nte-pack"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "libdeflater",
+ "rawzip",
+ "tempfile",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
+name = "nte-pattern"
+version = "1.2.9"
+dependencies = [
+ "quote",
+ "regex-lite",
+ "regex-syntax",
+ "syn 2.0.117",
 ]
 
 [[package]]
@@ -2875,6 +2930,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
+name = "rawzip"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d9575f44c8cf85bc843ad666dcdf20d05a7753772bef56eb2a5140282b32150"
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2936,6 +2997,12 @@ dependencies = [
  "memchr",
  "regex-syntax",
 ]
+
+[[package]]
+name = "regex-lite"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "regex-syntax"

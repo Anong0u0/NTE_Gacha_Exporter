@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::rules::TEN_PULL_SIZE;
 use crate::{
-    CurrentPity, CurrentPityRow, DisplayRecord, GuiError, InternalRecord, MapData, NoDetailRow,
-    PoolKind, UserData, fallback_rule_for,
+    CurrentPity, CurrentPityRow, GuiError, InternalRecord, MapData, NoDetailRow, PoolKind,
+    SharedRecord, UserData, fallback_rule_for,
 };
 
 pub(crate) use entries::{Entries, UserOccurrence, build_entries, game_from, user_occurrences};
@@ -91,7 +91,7 @@ pub(crate) fn current_row_id(pool_kind: PoolKind) -> String {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Timeline {
-    pub records: Vec<DisplayRecord>,
+    pub records: Vec<SharedRecord>,
     pub gaps: Vec<TimelineGap>,
     pub pools: BTreeMap<PoolKind, PoolState>,
     pub hits: HashMap<String, HitPlan>,
@@ -119,7 +119,7 @@ pub(crate) fn build_timeline(data: ProfileData<'_>, map: &MapData) -> Result<Tim
 pub fn display_records(
     data: ProfileData<'_>,
     map: &MapData,
-) -> Result<Vec<DisplayRecord>, GuiError> {
+) -> Result<Vec<SharedRecord>, GuiError> {
     Ok(build_timeline(data, map)?.records)
 }
 

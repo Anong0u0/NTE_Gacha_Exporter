@@ -473,12 +473,12 @@ fn fork_stats_separate_twenty_five_seventy_five_wins_losses_and_forced_up() {
     let forced = detail
         .five_star_history
         .iter()
-        .find(|hit| hit.record.item_id == "fork_Rose")
+        .find(|hit| hit.record.reward.item_id == "fork_Rose")
         .unwrap();
     let forced_display = detail
         .five_star_wall_history
         .iter()
-        .find(|hit| hit.record.item_id == "fork_Rose")
+        .find(|hit| hit.record.reward.item_id == "fork_Rose")
         .unwrap();
     let loss_display = detail
         .five_star_wall_history

@@ -1,5 +1,6 @@
-use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::ops::Deref;
+use std::sync::Arc;
 
 use crate::{
     BannerOccurrenceResolution, GuiError, InternalRecord, ManualRecord, MapData, PoolKind,
@@ -63,13 +64,33 @@ pub(crate) fn user_occurrences(map: &MapData) -> Vec<UserOccurrence> {
         .collect()
 }
 
+// Keep the common game entry small even when a manual edit owns a full record.
+pub(super) enum EffectiveRecord<'a> {
+    Game(&'a InternalRecord),
+    Edited {
+        original: &'a InternalRecord,
+        record: Box<InternalRecord>,
+    },
+    Manual(Box<InternalRecord>),
+}
+
+impl Deref for EffectiveRecord<'_> {
+    type Target = InternalRecord;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Game(record) => record,
+            Self::Edited { record, .. } | Self::Manual(record) => record,
+        }
+    }
+}
+
 pub(super) struct Entry<'a> {
-    pub record: Cow<'a, InternalRecord>,
+    pub record: EffectiveRecord<'a>,
     pub pool_kind: PoolKind,
-    pub key: String,
+    manual_key: Option<String>,
     occurrence: Option<&'a UserOccurrence>,
     pub manual: Option<&'a ManualRecord>,
-    pub original: Option<&'a InternalRecord>,
     pub edited: bool,
     pub hidden: bool,
     pub counts: bool,
@@ -77,6 +98,15 @@ pub(super) struct Entry<'a> {
     pub detail: bool,
     pub hit: Option<u8>,
     pub five_pulls: Option<u64>,
+}
+
+impl Entry<'_> {
+    pub(super) fn key(&self) -> &str {
+        self.manual_key
+            .as_deref()
+            .or(self.record.time.as_deref())
+            .unwrap_or(NO_TIME_KEY)
+    }
 }
 
 pub(crate) struct Entries<'a> {
@@ -101,13 +131,9 @@ pub(crate) fn build_entries<'a>(
         let hidden = data.user.hidden.contains(id);
         let counts = !hidden && counts_as_pull(&record);
         entries.push(Entry {
-            key: record
-                .time
-                .clone()
-                .unwrap_or_else(|| NO_TIME_KEY.to_string()),
+            manual_key: None,
             occurrence: None,
             manual: None,
-            original: Some(original),
             edited: data.user.edits.contains_key(id) || data.user.five_pulls.contains_key(id),
             hidden,
             counts,
@@ -136,12 +162,11 @@ pub(crate) fn build_entries<'a>(
             data.today,
         );
         entries.push(Entry {
-            record: Cow::Owned(record),
+            record: EffectiveRecord::Manual(Box::new(record)),
             pool_kind: manual.pool_kind,
-            key,
+            manual_key: Some(key),
             occurrence,
             manual: Some(manual),
-            original: None,
             edited: false,
             hidden: false,
             counts,
@@ -188,19 +213,20 @@ impl Entries<'_> {
     pub(super) fn resolve_occurrences(
         &self,
         map: &MapData,
-    ) -> Result<Vec<ResolvedBannerOccurrence>, GuiError> {
+    ) -> Result<Vec<Arc<ResolvedBannerOccurrence>>, GuiError> {
         let game = self.entries.iter().filter(|entry| entry.manual.is_none());
-        let mut resolved = map.resolve_banner_occurrences(game.map(|entry| entry.record.as_ref()));
+        let mut resolved = map.resolve_banner_occurrences(game.map(|entry| &*entry.record));
         self.entries
             .iter()
             .map(|entry| {
                 if entry.manual.is_some() {
-                    return Ok(entry
-                        .occurrence
-                        .map_or_else(unresolved_manual_occurrence, UserOccurrence::resolved));
+                    return Ok(Arc::new(entry.occurrence.map_or_else(
+                        unresolved_manual_occurrence,
+                        UserOccurrence::resolved,
+                    )));
                 }
                 let id = &entry.record.record_id;
-                resolved.remove(id).ok_or_else(|| {
+                resolved.remove(id.as_str()).ok_or_else(|| {
                     GuiError::InvalidDocument(format!("banner occurrence missing: {id}"))
                 })
             })
@@ -209,20 +235,20 @@ impl Entries<'_> {
 }
 
 fn effective_record<'a>(
-    record: &'a InternalRecord,
+    original: &'a InternalRecord,
     data: ProfileData<'_>,
-) -> Cow<'a, InternalRecord> {
-    let Some(edit) = data.user.edits.get(&record.record_id) else {
-        return Cow::Borrowed(record);
+) -> EffectiveRecord<'a> {
+    let Some(edit) = data.user.edits.get(&original.record_id) else {
+        return EffectiveRecord::Game(original);
     };
-    let mut record = record.clone();
+    let mut record = Box::new(original.clone());
     if let Some(item_id) = &edit.item_id {
         record.item_id.clone_from(item_id);
     }
     if let Some(time) = &edit.time {
         record.time = Some(time.clone());
     }
-    Cow::Owned(record)
+    EffectiveRecord::Edited { original, record }
 }
 
 fn counts_as_gift(record: &InternalRecord) -> bool {
@@ -242,7 +268,7 @@ fn pool_order(entries: &[Entry<'_>], kind: PoolKind) -> Vec<usize> {
     manual.sort_by(|&left, &right| {
         let (a, b) = (&entries[left], &entries[right]);
         let (a_timed, b_timed) = (a.record.time.is_some(), b.record.time.is_some());
-        (&a.key, a_timed).cmp(&(&b.key, b_timed)).then_with(|| {
+        (a.key(), a_timed).cmp(&(b.key(), b_timed)).then_with(|| {
             let (a_seq, b_seq) = (manual_seq(a), manual_seq(b));
             if a_timed {
                 a_seq.cmp(&b_seq)
@@ -252,7 +278,7 @@ fn pool_order(entries: &[Entry<'_>], kind: PoolKind) -> Vec<usize> {
         })
     });
     manual.extend(game);
-    manual.sort_by(|&left, &right| entries[left].key.cmp(&entries[right].key));
+    manual.sort_by(|&left, &right| entries[left].key().cmp(entries[right].key()));
     manual
 }
 

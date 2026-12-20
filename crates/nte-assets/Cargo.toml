@@ -10,13 +10,15 @@ workspace = true
 
 [dependencies]
 chrono.workspace = true
-image = { workspace = true, default-features = false, features = ["png"] }
 nte-core = { path = "../nte-core" }
-regex.workspace = true
+nte-image = { path = "../nte-image" }
+nte-pattern = { path = "../nte-pattern" }
+regex-lite.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 webp.workspace = true
 zip = { workspace = true, default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 tempfile.workspace = true

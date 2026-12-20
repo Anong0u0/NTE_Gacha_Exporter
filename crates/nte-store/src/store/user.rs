@@ -1,6 +1,7 @@
 struct LoadedProfile {
     profile: Profile,
-    records: Vec<InternalRecord>,
+    locale: String,
+    records: Arc<Vec<InternalRecord>>,
     user: UserData,
     today: String,
 }
@@ -21,9 +22,12 @@ fn local_today() -> String {
 
 impl JsonStore {
     fn load_profile(&self, profile_name: &str) -> Result<LoadedProfile, GuiError> {
-        let profile = self.profile_for_api(profile_name)?;
+        let name = validate_profile_name(profile_name)?;
+        let settings = self.read_settings()?;
+        let profile = self.read_profile(&name)?.into_api(&settings.active_profile);
         Ok(LoadedProfile {
-            records: self.read_records(&profile.name)?,
+            records: self.read_records(&profile.name, &settings.locale)?,
+            locale: settings.locale,
             user: self.read_user(&profile.name)?,
             today: local_today(),
             profile,
@@ -39,7 +43,7 @@ impl JsonStore {
         if !path.exists() {
             return Ok(UserData::default());
         }
-        disk_user_data(read_json(&path)?)
+        disk_user_data(&fs::read_to_string(&path)?)
     }
 
     fn write_user(&self, profile_name: &str, user: &UserData) -> Result<(), GuiError> {
@@ -47,7 +51,7 @@ impl JsonStore {
             &self.user_path(profile_name),
             &DiskUser {
                 schema_version: USER_SCHEMA_VERSION,
-                data: user.clone(),
+                data: user,
             },
         )
     }
@@ -75,7 +79,18 @@ impl JsonStore {
         request: &TableImportRequest,
     ) -> Result<TableImportPreview, GuiError> {
         let loaded = self.load_profile(profile_name)?;
-        preview_table_import(loaded.data(), bundled_map(locale)?, request)
+        let map = bundled_map(locale)?;
+        let importer = {
+            let mut last = self
+                .table_importer
+                .lock()
+                .expect("table importer cache poisoned");
+            match last.as_ref() {
+                Some(importer) if std::ptr::eq(map, importer.map()) => importer.clone(),
+                _ => last.insert(TableImporter::new(map)?).clone(),
+            }
+        };
+        importer.preview(loaded.data(), request)
     }
 
     pub fn user_apply(
@@ -110,12 +125,19 @@ fn carry_pulls(
     carry_user_pulls(before, replaced, after, map)
 }
 
-fn disk_user_data(disk: DiskUser) -> Result<UserData, GuiError> {
-    if disk.schema_version != USER_SCHEMA_VERSION {
+fn disk_user_data(text: &str) -> Result<UserData, GuiError> {
+    #[derive(Deserialize)]
+    struct Header {
+        schema_version: u32,
+    }
+
+    // Read the version independently to avoid buffering a flattened record list.
+    let header: Header = serde_json::from_str(text)?;
+    if header.schema_version != USER_SCHEMA_VERSION {
         return Err(GuiError::InvalidDocument(format!(
             "unsupported user schema_version: {}",
-            disk.schema_version
+            header.schema_version
         )));
     }
-    Ok(disk.data)
+    Ok(serde_json::from_str(text)?)
 }

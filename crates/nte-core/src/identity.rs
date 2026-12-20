@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, hash_map::Entry};
 
 use crate::{InternalRecord, MapData, public_record_id_from_material};
 
@@ -30,7 +30,22 @@ pub fn record_semantic_key(record: &InternalRecord) -> String {
 }
 
 pub fn record_semantic_key_from_parts(input: RecordIdentityInput<'_>) -> String {
-    public_record_id_from_material(&record_semantic_material(input))
+    fn number(value: Option<i64>, buf: &mut itoa::Buffer) -> &str {
+        value.map_or("", |number| buf.format(number))
+    }
+
+    public_record_id_from_material(&[
+        "semantic_v1",
+        input.record_type,
+        input.time.unwrap_or_default(),
+        input.pool_id,
+        input.item_id,
+        number(input.count, &mut itoa::Buffer::new()),
+        number(input.roll_points, &mut itoa::Buffer::new()),
+        input.roll_label_id.unwrap_or_default(),
+        input.secondary_item_id.unwrap_or_default(),
+        number(input.secondary_count, &mut itoa::Buffer::new()),
+    ])
 }
 
 pub fn stable_record_id_from_key(base_key: &str, occurrence: u64) -> String {
@@ -38,15 +53,14 @@ pub fn stable_record_id_from_key(base_key: &str, occurrence: u64) -> String {
         return base_key.to_string();
     }
     public_record_id_from_material(&[
-        base_key.to_string(),
-        "duplicate_occurrence".to_string(),
-        occurrence.to_string(),
+        base_key,
+        "duplicate_occurrence",
+        itoa::Buffer::new().format(occurrence),
     ])
 }
 
 pub fn canonicalize_records(records: &mut [InternalRecord], map: &MapData) {
-    let mut seen = HashMap::<String, u64>::with_capacity(records.len());
-    for record in records {
+    for record in &mut *records {
         let ids = std::iter::once(&mut record.item_id).chain(&mut record.secondary_item_id);
         for id in ids {
             let canonical = map.canonical_item_id(id);
@@ -54,35 +68,26 @@ pub fn canonicalize_records(records: &mut [InternalRecord], map: &MapData) {
                 *id = canonical.to_owned();
             }
         }
-        let key = record_semantic_key(record);
-        let occurrence = seen.entry(key.clone()).or_default();
-        record.record_id = stable_record_id_from_key(&key, *occurrence);
-        *occurrence += 1;
     }
+    assign_record_ids(records);
 }
 
-fn record_semantic_material(input: RecordIdentityInput<'_>) -> Vec<String> {
-    vec![
-        "semantic_v1".to_string(),
-        input.record_type.to_string(),
-        input.time.unwrap_or_default().to_string(),
-        input.pool_id.to_string(),
-        input.item_id.to_string(),
-        input
-            .count
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        input
-            .roll_points
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-        input.roll_label_id.unwrap_or_default().to_string(),
-        input.secondary_item_id.unwrap_or_default().to_string(),
-        input
-            .secondary_count
-            .map(|value| value.to_string())
-            .unwrap_or_default(),
-    ]
+pub fn assign_record_ids(records: &mut [InternalRecord]) {
+    let mut seen = HashMap::<String, u64>::with_capacity(records.len());
+    for record in records {
+        match seen.entry(record_semantic_key(record)) {
+            Entry::Vacant(first) => {
+                if &record.record_id != first.key() {
+                    record.record_id.clone_from(first.key());
+                }
+                first.insert(1);
+            }
+            Entry::Occupied(mut group) => {
+                record.record_id = stable_record_id_from_key(group.key(), *group.get());
+                *group.get_mut() += 1;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

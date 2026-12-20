@@ -1,4 +1,7 @@
 use std::borrow::Cow;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use arcstr::ArcStr;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::MapData;
@@ -6,13 +9,12 @@ use crate::RuleResolutionIssue;
 use crate::rules::{CURRENCY_PER_PULL, TEN_PULL_SIZE};
 use crate::timeline::{PoolState, Timeline, TimelineGap, build_timeline, current_row_id};
 use crate::{
-    BannerSummary, DashboardOverview, DashboardSelection, DashboardSelectionDetail,
-    DisplayRecord, FiveStarRecord, FiveStarResult, GuiError, ImportReport,
-    ItemKind, ItemRank, NoDetailRow, PityState, PoolKind, PoolKindDetail, PoolKindSummary,
-    Profile, ProfileAnalysisView, ProfileData, PullRarityBucket, PullRarityBucketKey,
-    RarityBucket, RateUpResult, RecordBannerOption, RecordFilter, RecordFilterOptions,
-    RecordItemKindOption, RecordList, RecordOrigin, RecordRollBucketOption, RecordRow, RollBucket,
-    SortDirection, TimeBucketSummary, TimeStats,
+    BannerSummary, DashboardOverview, DashboardSelection, DashboardSelectionDetail, FiveStarRecord,
+    FiveStarResult, GuiError, ImportReport, ItemKind, ItemRank, NoDetailRow, PityState, PoolKind,
+    PoolKindDetail, PoolKindSummary, Profile, ProfileAnalysisView, ProfileData, PullRarityBucket,
+    PullRarityBucketKey, RarityBucket, RateUpResult, RecordBannerOption, RecordFilter,
+    RecordFilterOptions, RecordItemKindOption, RecordList, RecordOrigin, RecordRollBucketOption,
+    RecordRow, RollBucket, SharedRecord, SortDirection, TimeBucketSummary, TimeStats,
 };
 use crate::{fallback_rule_for, fallback_rule_resolution};
 
@@ -22,7 +24,7 @@ pub fn dashboard_overview(
     data: ProfileData<'_>,
     map: &MapData,
 ) -> Result<DashboardOverview, GuiError> {
-    Ok(AnalysisSnapshot::new(data, map)?.dashboard_overview(profile, last_run, None))
+    Ok(AnalysisSnapshot::new(data, map)?.dashboard_overview(profile, last_run))
 }
 
 pub fn pool_kind_detail(
@@ -51,24 +53,71 @@ pub fn profile_analysis_view(
     selection: &DashboardSelection,
     record_filter: &RecordFilter,
 ) -> Result<ProfileAnalysisView, GuiError> {
-    Ok(AnalysisSnapshot::new(data, map)?
-        .profile_analysis_view(profile, last_run, selection, record_filter))
+    Ok(AnalysisSnapshot::new(data, map)?.profile_analysis_view(
+        profile,
+        last_run,
+        selection,
+        record_filter,
+    ))
 }
 
-struct AnalysisSnapshot<'a> {
+pub struct AnalysisSnapshot<'a> {
     timeline: Timeline,
     map: &'a MapData,
+    dashboard: OnceLock<DashboardIndex>,
+    filtered: Mutex<Option<FilteredRecords>>,
+}
+
+#[derive(Default)]
+struct PoolIndex {
+    records: Vec<SharedRecord>,
+    distances: OnceLock<HashMap<ArcStr, FiveStarDistances>>,
+}
+
+struct DashboardIndex {
+    pools: BTreeMap<PoolKind, PoolIndex>,
+    banners: BTreeMap<ArcStr, Vec<SharedRecord>>,
+}
+
+impl DashboardIndex {
+    fn new(records: &[SharedRecord]) -> Self {
+        let mut pools =
+            BTreeMap::from(crate::timeline::POOL_KINDS.map(|kind| (kind, PoolIndex::default())));
+        let mut banners = BTreeMap::<ArcStr, Vec<SharedRecord>>::new();
+        for record in records {
+            pools
+                .get_mut(&record.pool_kind)
+                .unwrap()
+                .records
+                .push(record.clone());
+            if let Some(id) = &record.derived.banner_occurrence_id {
+                banners.entry(id.clone()).or_default().push(record.clone());
+            }
+        }
+        Self { pools, banners }
+    }
 }
 
 impl<'a> AnalysisSnapshot<'a> {
-    fn new(data: ProfileData<'_>, map: &'a MapData) -> Result<Self, GuiError> {
+    pub fn new(data: ProfileData<'_>, map: &'a MapData) -> Result<Self, GuiError> {
         Ok(Self {
             timeline: build_timeline(data, map)?,
             map,
+            dashboard: OnceLock::new(),
+            filtered: Mutex::new(None),
         })
     }
 
-    fn profile_analysis_view(
+    fn dashboard(&self) -> &DashboardIndex {
+        self.dashboard
+            .get_or_init(|| DashboardIndex::new(&self.timeline.records))
+    }
+
+    pub fn export_csv(&self, path: &std::path::Path) -> Result<(), GuiError> {
+        crate::export::write_csv(path, &self.timeline.records, self.map)
+    }
+
+    pub fn profile_analysis_view(
         &self,
         profile: Profile,
         last_run: Option<ImportReport>,
@@ -79,23 +128,29 @@ impl<'a> AnalysisSnapshot<'a> {
         let pool_summary = matches!(selection, DashboardSelection::PoolKind { .. })
             .then_some(&selected_detail.summary);
         ProfileAnalysisView {
-            overview: self.dashboard_overview(profile, last_run, pool_summary),
+            overview: self.overview(profile, last_run, pool_summary),
             selected_detail,
-            record_filter_options: record_filter_options_from_display_records(
-                &self.timeline.records,
-                self.map,
-            ),
-            record_page: record_page_from_timeline(&self.timeline, record_filter),
+            record_filter_options: self.record_filter_options(),
+            record_page: self.list_records(record_filter),
         }
     }
 
-    fn dashboard_overview(
+    pub fn dashboard_overview(
+        &self,
+        profile: Profile,
+        last_run: Option<ImportReport>,
+    ) -> DashboardOverview {
+        self.overview(profile, last_run, None)
+    }
+
+    fn overview(
         &self,
         profile: Profile,
         last_run: Option<ImportReport>,
         selected: Option<&PoolKindSummary>,
     ) -> DashboardOverview {
         let records = &self.timeline.records;
+        let dashboard = self.dashboard();
         DashboardOverview {
             profile,
             last_run,
@@ -106,38 +161,33 @@ impl<'a> AnalysisSnapshot<'a> {
                     if let Some(summary) = selected.filter(|summary| summary.pool_kind == kind) {
                         return summary.clone();
                     }
-                    let pool_records = records
-                        .iter()
-                        .filter(|record| record.pool_kind == kind)
-                        .collect::<Vec<_>>();
                     pool_summary(
                         &self.timeline,
                         kind,
-                        self.map.pool_kind_label(kind),
+                        self.map.pool_kind_label(kind).to_owned(),
                         None,
-                        &pool_records,
+                        &dashboard.pools[&kind].records,
                         self.timeline.pool(kind).no_detail_pulls,
                     )
                 })
                 .collect(),
-            banner_occurrences: banner_summaries(records, &self.timeline.gaps),
+            banner_occurrences: banner_summaries(&dashboard.banners, &self.timeline.gaps),
             time_stats: time_stats(records),
             rarity_distribution: rarity_distribution_from_display_refs(records.iter()),
-            item_ranking: item_ranking_from_display_refs(records.iter(), self.map),
+            item_ranking: item_ranking_from_display_refs(records.iter()),
         }
     }
 
-    fn pool_kind_detail(&self, pool_kind: PoolKind) -> DashboardSelectionDetail {
+    pub fn pool_kind_detail(&self, pool_kind: PoolKind) -> DashboardSelectionDetail {
         selection_detail(
-            &self.timeline,
-            self.map,
+            self,
             pool_kind,
-            self.map.pool_kind_label(pool_kind),
+            self.map.pool_kind_label(pool_kind).to_owned(),
             None,
         )
     }
 
-    fn dashboard_selection_detail(
+    pub fn dashboard_selection_detail(
         &self,
         selection: &DashboardSelection,
     ) -> DashboardSelectionDetail {
@@ -148,22 +198,13 @@ impl<'a> AnalysisSnapshot<'a> {
                 occurrence_id,
             } => {
                 let label = self
-                    .timeline
-                    .records
-                    .iter()
-                    .find(|record| {
-                        record.derived.banner_occurrence_id.as_deref()
-                            == Some(occurrence_id.as_str())
-                    })
+                    .dashboard()
+                    .banners
+                    .get(occurrence_id.as_str())
+                    .and_then(|records| records.first())
                     .map(banner_occurrence_title)
                     .unwrap_or_else(|| occurrence_id.clone());
-                selection_detail(
-                    &self.timeline,
-                    self.map,
-                    *pool_kind,
-                    label,
-                    Some(occurrence_id.as_str()),
-                )
+                selection_detail(self, *pool_kind, label, Some(occurrence_id.as_str()))
             }
         }
     }
@@ -181,35 +222,44 @@ impl From<DashboardSelectionDetail> for PoolKindDetail {
 }
 
 fn selection_detail(
-    timeline: &Timeline,
-    map: &MapData,
+    snapshot: &AnalysisSnapshot<'_>,
     pool_kind: PoolKind,
     label: String,
     occurrence_id: Option<&str>,
 ) -> DashboardSelectionDetail {
-    let pool_kind_records = timeline
-        .records
-        .iter()
-        .filter(|record| record.pool_kind == pool_kind)
-        .collect::<Vec<_>>();
-    let pool_records = pool_kind_records
-        .iter()
-        .copied()
-        .filter(|record| {
-            occurrence_id.is_none_or(|occurrence_id| {
-                record.derived.banner_occurrence_id.as_deref() == Some(occurrence_id)
-            })
-        })
-        .collect::<Vec<_>>();
+    let timeline = &snapshot.timeline;
+    let dashboard = snapshot.dashboard();
+    let pool = &dashboard.pools[&pool_kind];
+    let matching;
+    let pool_records = if let Some(id) = occurrence_id {
+        let records = dashboard
+            .banners
+            .get(id)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if records.iter().all(|record| record.pool_kind == pool_kind) {
+            records
+        } else {
+            matching = records
+                .iter()
+                .filter(|record| record.pool_kind == pool_kind)
+                .cloned()
+                .collect::<Vec<_>>();
+            &matching
+        }
+    } else {
+        &pool.records
+    };
     let no_detail_pulls = occurrence_id.map_or_else(
         || timeline.pool(pool_kind).no_detail_pulls,
         |id| no_detail_pulls_in(&timeline.gaps, id),
     );
-    let five_star_distances = five_star_distances_by_record_id(&pool_kind_records, pool_kind);
+    let five_star_distances = pool
+        .distances
+        .get_or_init(|| five_star_distances_by_record_id(&pool.records, pool_kind));
 
     let mut five_star_records = pool_records
         .iter()
-        .copied()
         .filter(|record| record.derived.hit_rarity == Some(5))
         .collect::<Vec<_>>();
     five_star_records.sort_by_key(|record| scoped_pull_no(record, occurrence_id));
@@ -220,7 +270,6 @@ fn selection_detail(
     let five_star_wall_history = pool_records
         .iter()
         .rev()
-        .copied()
         .filter(|record| is_five_star_wall_record(record, pool_kind))
         .map(|record| five_star_record(record, five_star_distances.get(&record.record_id).copied()))
         .collect::<Vec<_>>();
@@ -232,22 +281,20 @@ fn selection_detail(
             pool_kind,
             label,
             occurrence_id,
-            &pool_records,
+            pool_records,
             no_detail_pulls,
         ),
         five_star_wall,
         five_star_history,
         five_star_wall_history,
-        rarity_distribution: rarity_distribution_from_display_refs(pool_records.iter().copied()),
-        hit_rarity_distribution: hit_rarity_distribution_from_display_refs(
-            pool_records.iter().copied(),
-        ),
+        rarity_distribution: rarity_distribution_from_display_refs(pool_records),
+        hit_rarity_distribution: hit_rarity_distribution_from_display_refs(pool_records),
         pull_rarity_distribution: pull_rarity_distribution_from_display_refs(
-            pool_records.iter().copied(),
+            pool_records,
             pool_kind,
             no_detail_pulls,
         ),
-        item_ranking: item_ranking_from_display_refs(pool_records.iter().copied(), map),
+        item_ranking: item_ranking_from_display_refs(pool_records),
     }
 }
 
@@ -256,37 +303,35 @@ fn pool_summary(
     pool_kind: PoolKind,
     label: String,
     occurrence_id: Option<&str>,
-    pool_records: &[&DisplayRecord],
+    pool_records: &[SharedRecord],
     no_detail_pulls: u64,
 ) -> PoolKindSummary {
     let pool = occurrence_id.is_none().then(|| timeline.pool(pool_kind));
-    let total_pulls = count_pulls(pool_records) + no_detail_pulls;
+    let counts = summary_counts(pool_records);
+    let total_pulls = counts.known + counts.missing + no_detail_pulls;
     let pity_distances = pool_records
         .iter()
         .filter_map(|record| hit_pity_distance(record, 5))
         .collect::<Vec<_>>();
-    let hit_count = count_hits(pool_records, 5);
-    let five_star_item_count = count_items_by_rarity(pool_records, 5);
-    let four_star_count = count_hits(pool_records, 4);
+    let hit_count = counts.five_hits;
+    let five_star_item_count = counts.five_items.total();
+    let four_star_count = counts.four_hits.total();
     let average_5star_pity = average_u64(&pity_distances);
-    let average_4star_pity =
-        average_4star_pity_from_display_refs(pool_records.iter().copied(), occurrence_id);
+    let average_4star_pity = average_4star_pity_from_display_refs(pool_records, occurrence_id);
     let min_5star_pity = pity_distances.iter().min().copied();
     let max_5star_pity = pity_distances.iter().max().copied();
 
-    let up_count = count_item_rate_up(pool_records, 5, RateUpResult::Up);
-    let off_rate_count = count_item_rate_up(pool_records, 5, RateUpResult::OffRate);
-    let not_applicable_rate_up_count =
-        count_item_rate_up(pool_records, 5, RateUpResult::NotApplicable);
-    let unknown_rate_up_count = count_item_rate_up(pool_records, 5, RateUpResult::Unknown);
-    let rate_up_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::Up);
-    let off_rate_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::OffRate);
-    let not_applicable_rate_up_4_count =
-        count_hit_rate_up(pool_records, 4, RateUpResult::NotApplicable);
-    let unknown_rate_up_4_count = count_hit_rate_up(pool_records, 4, RateUpResult::Unknown);
+    let up_count = counts.five_items.up;
+    let off_rate_count = counts.five_items.off_rate;
+    let not_applicable_rate_up_count = counts.five_items.not_applicable;
+    let unknown_rate_up_count = counts.five_items.unknown;
+    let rate_up_4_count = counts.four_hits.up;
+    let off_rate_4_count = counts.four_hits.off_rate;
+    let not_applicable_rate_up_4_count = counts.four_hits.not_applicable;
+    let unknown_rate_up_4_count = counts.four_hits.unknown;
     let summary_rule = pool_records
         .first()
-        .map(|record| record.derived.rule.clone())
+        .map(|record| record.derived.rule.as_ref().clone())
         .unwrap_or_else(|| {
             fallback_rule_resolution(
                 pool_kind,
@@ -306,22 +351,19 @@ fn pool_summary(
     let rate_up_sample_count = up_count + off_rate_count;
     let observed_up_rate =
         (rate_up_sample_count > 0).then(|| up_count as f64 / rate_up_sample_count as f64);
-    let fork_win_stats = fork_win_stats(pool_records.iter().copied());
+    let fork_win_stats = fork_win_stats(pool_records);
     let latest_5star = pool_records
         .iter()
-        .copied()
         .filter(|record| record.derived.hit_rarity == Some(5))
         .max_by_key(|record| scoped_pull_no(record, occurrence_id))
         .cloned();
     let latest_5star_any = pool_records
         .iter()
         .rev()
-        .copied()
         .find(|record| is_five_star_wall_record(record, pool_kind))
         .cloned();
     let latest = latest_countable_record(pool_records, occurrence_id);
-    let resource = resource_counters(pool_records.iter().copied());
-    let roll_point_costs = roll_point_costs_to_5star(pool_records.iter().copied(), occurrence_id);
+    let roll_point_costs = roll_point_costs_to_5star(pool_records, occurrence_id);
 
     PoolKindSummary {
         pool_kind,
@@ -329,9 +371,9 @@ fn pool_summary(
         total_pulls,
         pull_currency: total_pulls * CURRENCY_PER_PULL,
         ten_pull_size: TEN_PULL_SIZE,
-        roll_points_total: resource.total,
-        known_roll_point_records: resource.known,
-        missing_roll_point_records: resource.missing + no_detail_pulls,
+        roll_points_total: counts.roll_points,
+        known_roll_point_records: counts.known,
+        missing_roll_point_records: counts.missing + no_detail_pulls,
         hit_count,
         five_star_item_count,
         current_pity: pool.map_or_else(
@@ -390,7 +432,7 @@ struct FiveStarDistances {
     focused_state: Option<PityState>,
 }
 
-fn five_star_record(record: &DisplayRecord, distances: Option<FiveStarDistances>) -> FiveStarRecord {
+fn five_star_record(record: &SharedRecord, distances: Option<FiveStarDistances>) -> FiveStarRecord {
     let fallback_distance = record.derived.pity_5_before + 1;
     FiveStarRecord {
         record: record.clone(),
@@ -408,9 +450,9 @@ fn five_star_record(record: &DisplayRecord, distances: Option<FiveStarDistances>
 }
 
 fn five_star_distances_by_record_id(
-    pool_kind_records: &[&DisplayRecord],
+    pool_kind_records: &[SharedRecord],
     pool_kind: PoolKind,
-) -> HashMap<String, FiveStarDistances> {
+) -> HashMap<ArcStr, FiveStarDistances> {
     let mut distances = HashMap::new();
     let records_with_pool_pull = records_with_effective_pull(pool_kind_records);
     let mut last_five_star_pull = None;
@@ -478,19 +520,19 @@ fn five_star_distances_by_record_id(
     distances
 }
 
-fn records_with_effective_pull<'a>(
-    records: &[&'a DisplayRecord],
-) -> Vec<(&'a DisplayRecord, u64)> {
+fn records_with_effective_pull(records: &[SharedRecord]) -> Vec<(&SharedRecord, u64)> {
     let mut fallback_pull = 0_u64;
     let mut current_pull = 0_u64;
-    let mut records_with_effective_pull = Vec::with_capacity(records.len());
-    for record in records.iter().copied() {
+    let mut records_with_effective_pull = Vec::new();
+    for record in records {
         if record.derived.counts_as_pull {
             fallback_pull += 1;
-            current_pull = record
-                .derived
-                .pull_no_in_pool_kind
-                .unwrap_or(fallback_pull);
+            current_pull = record.derived.pull_no_in_pool_kind.unwrap_or(fallback_pull);
+        }
+        if record.derived.hit_rarity != Some(5)
+            && !is_five_star_wall_record(record, record.pool_kind)
+        {
+            continue;
         }
         let effective_pull = if current_pull > 0 {
             current_pull
@@ -514,12 +556,14 @@ fn records_with_effective_pull<'a>(
     records_with_effective_pull
 }
 
-fn is_five_star_wall_record(record: &DisplayRecord, pool_kind: PoolKind) -> bool {
+fn is_five_star_wall_record(record: &SharedRecord, pool_kind: PoolKind) -> bool {
     record.origin != RecordOrigin::Hidden
         && match pool_kind {
-        PoolKind::ForkLottery => record.derived.hit_rarity == Some(5),
-        PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => record.rarity == Some(5),
-    }
+            PoolKind::ForkLottery => record.derived.hit_rarity == Some(5),
+            PoolKind::MonopolyLimited | PoolKind::MonopolyStandard => {
+                record.reward.rarity == Some(5)
+            }
+        }
 }
 
 fn five_star_result(result: RateUpResult) -> FiveStarResult {
@@ -529,36 +573,4 @@ fn five_star_result(result: RateUpResult) -> FiveStarResult {
         RateUpResult::NotApplicable => FiveStarResult::NotApplicable,
         RateUpResult::Unknown => FiveStarResult::Unknown,
     }
-}
-
-#[derive(Default)]
-struct ForkWinStats {
-    win_count: u64,
-    loss_count: u64,
-    forced_up_count: u64,
-}
-
-impl ForkWinStats {
-    fn observed_win_rate(&self) -> Option<f64> {
-        let sample_count = self.win_count + self.loss_count;
-        (sample_count > 0).then(|| self.win_count as f64 / sample_count as f64)
-    }
-}
-
-fn fork_win_stats<'a>(records: impl IntoIterator<Item = &'a DisplayRecord>) -> ForkWinStats {
-    let mut stats = ForkWinStats::default();
-    for record in records {
-        if record.pool_kind != PoolKind::ForkLottery || record.derived.hit_rarity != Some(5) {
-            continue;
-        }
-        match record.derived.rate_up_result {
-            RateUpResult::Up if record.derived.fork_forced_up == Some(true) => {
-                stats.forced_up_count += 1;
-            }
-            RateUpResult::Up => stats.win_count += 1,
-            RateUpResult::OffRate => stats.loss_count += 1,
-            RateUpResult::NotApplicable | RateUpResult::Unknown => {}
-        }
-    }
-    stats
 }

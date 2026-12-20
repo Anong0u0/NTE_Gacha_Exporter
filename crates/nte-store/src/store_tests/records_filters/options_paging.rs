@@ -107,7 +107,7 @@ fn records_list_filters_by_roll_buckets_and_item_kinds() {
         roll_filtered
             .records()
             .into_iter()
-            .map(|record| (record.item_id.as_str(), record.roll_bucket))
+            .map(|record| (record.reward.item_id.as_str(), record.reward.roll_bucket))
             .collect::<Vec<_>>(),
         vec![
             ("fork_Rose", RollBucket::Six),
@@ -119,7 +119,7 @@ fn records_list_filters_by_roll_buckets_and_item_kinds() {
         item_filtered
             .records()
             .into_iter()
-            .map(|record| record.item_id.as_str())
+            .map(|record| record.reward.item_id.as_str())
             .collect::<Vec<_>>(),
         vec!["1010", "Fashion_Glide_1010", "Fashion_character_1010"]
     );
@@ -127,7 +127,7 @@ fn records_list_filters_by_roll_buckets_and_item_kinds() {
         rarity_filtered
             .records()
             .into_iter()
-            .map(|record| record.item_id.as_str())
+            .map(|record| record.reward.item_id.as_str())
             .collect::<Vec<_>>(),
         vec![
             "fork_Rose",

@@ -7,9 +7,11 @@ members = [
     "crates/nte-capture",
     "crates/nte-core",
     "crates/nte-image",
+    "crates/nte-pattern",
     "crates/nte-store",
     "crates/nte-update",
     "tools/browser-backend",
+    "tools/nte-pack",
     "tools/xtask",
 ]
 exclude = ["tools/agent-smoke"]
@@ -23,24 +25,29 @@ version = "1.2.9"
 
 [workspace.dependencies]
 anyhow = "1"
+arcstr = { version = "1", default-features = false }
 atomic-write-file = "0.3"
 base64 = "0.22"
 chardetng = "1"
 chrono = { version = "0.4", default-features = false }
-clap = "4"
+clap = { version = "4", default-features = false }
 crossterm = "0.28"
-ctrlc = "3"
 csv = "1.4"
+ctrlc = "3"
 encoding_rs = "0.8"
 hex = "0.4"
 image = { version = "0.25", default-features = false }
+miniz_oxide = "0.8"
 pktmon = "0.6.2"
-regex = "1"
+quote = "1"
+regex-lite = "0.1.9"
+regex-syntax = "0.8"
 semver = "1"
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 strsim = "0.11"
+syn = "2"
 tauri = "2"
 tauri-build = "2"
 tauri-plugin-dialog = "2.7.1"

@@ -28,7 +28,7 @@ pub fn carry_user_pulls(
             .filter(|record| {
                 record.origin != RecordOrigin::Manual
                     && record.pool_kind == manual.pool_kind
-                    && record.item_id == manual.item_id
+                    && record.reward.item_id == manual.item_id
                     && record
                         .time
                         .as_deref()
@@ -36,8 +36,8 @@ pub fn carry_user_pulls(
             })
             .find_map(|record| {
                 Some((
-                    record.record_id.clone(),
-                    timeline.hits.get(&record.record_id)?,
+                    record.record_id.to_string(),
+                    timeline.hits.get(record.record_id.as_str())?,
                 ))
             })
             .filter(|(_, hit)| hit.edge && pulls > hit.known);
@@ -89,11 +89,11 @@ pub fn carry_user_pulls(
             });
             if pull.hit_rarity == Some(5) {
                 let pulls = five.min(hard_pity);
-                if pulls > session.timeline()?.hits[&pull.record_id].known {
+                if pulls > session.timeline()?.hits[pull.record_id.as_str()].known {
                     session
                         .user
                         .five_pulls
-                        .entry(pull.record_id)
+                        .entry(pull.record_id.to_string())
                         .or_insert(pulls);
                     session.changed();
                 }

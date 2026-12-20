@@ -1,4 +1,42 @@
 impl JsonStore {
+    fn analysis(
+        &self,
+        profile_name: &str,
+        locale: &str,
+    ) -> Result<(Profile, Arc<AnalysisSnapshot<'static>>), GuiError> {
+        let loaded = self.load_profile(profile_name)?;
+        let mut last = self.last_records.lock().expect("record cache poisoned");
+        // Another reader can switch profiles between loading the data and taking the lock.
+        let current = last
+            .as_mut()
+            .filter(|entry| Arc::ptr_eq(&entry.records, &loaded.records));
+        if let Some(cached) = current.as_ref().and_then(|entry| entry.analysis.as_ref())
+            && cached.today == loaded.today
+            && cached.locale == locale
+            && cached.user == loaded.user
+        {
+            return Ok((loaded.profile, Arc::clone(&cached.snapshot)));
+        }
+        let snapshot = Arc::new(AnalysisSnapshot::new(loaded.data(), bundled_map(locale)?)?);
+        if let Some(entry) = current {
+            entry.analysis = Some(CachedAnalysis {
+                today: loaded.today,
+                locale: locale.to_owned(),
+                user: loaded.user,
+                snapshot: Arc::clone(&snapshot),
+            });
+        }
+        Ok((loaded.profile, snapshot))
+    }
+
+    fn snapshot(
+        &self,
+        profile_name: &str,
+        locale: &str,
+    ) -> Result<Arc<AnalysisSnapshot<'static>>, GuiError> {
+        Ok(self.analysis(profile_name, locale)?.1)
+    }
+
     pub fn profile_analysis_view(
         &self,
         profile_name: &str,
@@ -6,16 +44,9 @@ impl JsonStore {
         selection: &DashboardSelection,
         record_filter: &RecordFilter,
     ) -> Result<ProfileAnalysisView, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        let last_run = self.read_last_run(&loaded.profile.name)?;
-        profile_analysis_view(
-            loaded.profile.clone(),
-            last_run,
-            loaded.data(),
-            bundled_map(locale)?,
-            selection,
-            record_filter,
-        )
+        let (profile, snapshot) = self.analysis(profile_name, locale)?;
+        let last_run = self.read_last_run(&profile.name)?;
+        Ok(snapshot.profile_analysis_view(profile, last_run, selection, record_filter))
     }
 
     pub fn dashboard_overview(
@@ -23,14 +54,9 @@ impl JsonStore {
         profile_name: &str,
         locale: &str,
     ) -> Result<DashboardOverview, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        let last_run = self.read_last_run(&loaded.profile.name)?;
-        dashboard_overview(
-            loaded.profile.clone(),
-            last_run,
-            loaded.data(),
-            bundled_map(locale)?,
-        )
+        let (profile, snapshot) = self.analysis(profile_name, locale)?;
+        let last_run = self.read_last_run(&profile.name)?;
+        Ok(snapshot.dashboard_overview(profile, last_run))
     }
 
     pub fn pool_kind_detail(
@@ -39,8 +65,10 @@ impl JsonStore {
         locale: &str,
         pool_kind: PoolKind,
     ) -> Result<PoolKindDetail, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        pool_kind_detail(loaded.data(), bundled_map(locale)?, pool_kind)
+        Ok(self
+            .snapshot(profile_name, locale)?
+            .pool_kind_detail(pool_kind)
+            .into())
     }
 
     pub fn dashboard_selection_detail(
@@ -49,8 +77,9 @@ impl JsonStore {
         locale: &str,
         selection: &DashboardSelection,
     ) -> Result<DashboardSelectionDetail, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        dashboard_selection_detail(loaded.data(), bundled_map(locale)?, selection)
+        Ok(self
+            .snapshot(profile_name, locale)?
+            .dashboard_selection_detail(selection))
     }
 
     pub fn dashboard_scope_detail(
@@ -68,8 +97,7 @@ impl JsonStore {
         locale: &str,
         filter: &RecordFilter,
     ) -> Result<RecordList, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        list_records(loaded.data(), bundled_map(locale)?, filter)
+        Ok(self.snapshot(profile_name, locale)?.list_records(filter))
     }
 
     pub fn record_page(
@@ -88,8 +116,9 @@ impl JsonStore {
         filter: &RecordFilter,
         record_id: &str,
     ) -> Result<Option<usize>, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        record_position(loaded.data(), bundled_map(locale)?, filter, record_id)
+        Ok(self
+            .snapshot(profile_name, locale)?
+            .record_position(filter, record_id))
     }
 
     pub fn record_filter_options(
@@ -97,8 +126,7 @@ impl JsonStore {
         profile_name: &str,
         locale: &str,
     ) -> Result<RecordFilterOptions, GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        record_filter_options(loaded.data(), bundled_map(locale)?)
+        Ok(self.snapshot(profile_name, locale)?.record_filter_options())
     }
 
     pub fn export_public_json(
@@ -117,8 +145,8 @@ impl JsonStore {
         locale: &str,
         path: impl AsRef<Path>,
     ) -> Result<(), GuiError> {
-        let loaded = self.load_profile(profile_name)?;
-        export_csv(path.as_ref(), loaded.data(), bundled_map(locale)?)
+        self.snapshot(profile_name, locale)?
+            .export_csv(path.as_ref())
     }
 
     fn bootstrap(&self, defaults: &StoreDefaults) -> Result<(), GuiError> {
@@ -142,14 +170,19 @@ impl JsonStore {
                 capture_windivert_backend_enabled: false,
             })?;
         } else {
-            let mut settings = self.read_settings()?;
+            let previous = fs::read_to_string(self.settings_path())?;
+            let mut settings: DiskSettings = serde_json::from_str(&previous)?;
             if settings.locale.trim().is_empty() {
                 settings.locale = defaults.locale.clone();
             }
             settings.ui_locale =
                 normalize_ui_locale_or_default(&settings.ui_locale, &defaults.ui_locale)?;
             validate_locale(&settings.locale)?;
-            self.write_settings(&settings)?;
+            let mut normalized = serde_json::to_string_pretty(&settings)?;
+            normalized.push('\n');
+            if previous != normalized {
+                self.write_settings(&settings)?;
+            }
         }
         let profiles = self.list_profiles()?;
         if !profiles.iter().any(|profile| profile.active) {
@@ -159,7 +192,7 @@ impl JsonStore {
             };
             self.set_active_profile(&active_profile)?;
         }
-        self.migrate_record_files()?;
+        self.migrate_record_files(&profiles)?;
         Ok(())
     }
 }

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::model::{
     BannerOccurrenceResolution, InternalRecord, ResolvedBannerOccurrence,
 };
@@ -8,41 +10,52 @@ impl MapData {
     pub fn resolve_banner_occurrences<'a>(
         &self,
         records: impl IntoIterator<Item = &'a InternalRecord>,
-    ) -> BTreeMap<String, ResolvedBannerOccurrence> {
-        let mut resolved = BTreeMap::new();
-        let mut unmatched: BTreeMap<String, Vec<(&InternalRecord, chrono::NaiveDateTime, String)>> =
-            BTreeMap::new();
+    ) -> HashMap<&'a str, Arc<ResolvedBannerOccurrence>> {
+        let records = records.into_iter();
+        let (min, max) = records.size_hint();
+        let mut resolved = HashMap::with_capacity(max.unwrap_or(min));
+        let mut catalog = BTreeMap::new();
+        let mut unmatched = BTreeMap::<&str, Vec<_>>::new();
+        let mut last_catalog_match = None;
 
         for record in records {
-            let banner_source = self.banner_source(BannerResolveInput {
+            let input = BannerResolveInput {
                 pool_id: &record.pool_id,
                 lottery_id: record.lottery_id.as_deref(),
-            });
+            };
+            // A multi-pull produces several consecutive records with the same timestamp.
+            let key = (input, record.time.as_deref());
+            if let Some((previous, shared)) = &last_catalog_match
+                && key == *previous
+            {
+                resolved.insert(record.record_id.as_str(), Arc::clone(shared));
+                continue;
+            }
             let Some(source_id) = source_id_for_record(record) else {
                 resolved.insert(
-                    record.record_id.clone(),
-                    unresolved_occurrence(None, "record has no banner source ID"),
+                    record.record_id.as_str(),
+                    Arc::new(unresolved_occurrence(None, "record has no banner source ID")),
                 );
                 continue;
             };
-            if let Err((BannerResolutionIssue::LotteryPoolMismatch, detail)) = banner_source {
+            if let Err((BannerResolutionIssue::LotteryPoolMismatch, detail)) = self.banner_source(input) {
                 resolved.insert(
-                    record.record_id.clone(),
-                    unresolved_occurrence(
-                        Some(source_id.clone()),
+                    record.record_id.as_str(),
+                    Arc::new(unresolved_occurrence(
+                        Some(source_id.to_owned()),
                         format!(
                             "banner source/pool conflict: source_id={source_id} pool_id={}; {detail}",
                             record.pool_id
                         ),
-                    ),
+                    )),
                 );
                 continue;
             }
             let Some((normalized_time, parsed_time)) = normalize_game_time(record.time.as_deref())
             else {
                 resolved.insert(
-                    record.record_id.clone(),
-                    unresolved_occurrence(Some(source_id), "record has no valid time"),
+                    record.record_id.as_str(),
+                    Arc::new(unresolved_occurrence(Some(source_id.to_owned()), "record has no valid time")),
                 );
                 continue;
             };
@@ -54,10 +67,11 @@ impl MapData {
                         && occurrence_matches_time(occurrence, &normalized_time)
                 })
             {
-                resolved.insert(
-                    record.record_id.clone(),
-                    catalog_occurrence(occurrence),
-                );
+                let shared = catalog
+                    .entry(&occurrence.occurrence_id)
+                    .or_insert_with(|| Arc::new(catalog_occurrence(occurrence)));
+                last_catalog_match = Some((key, Arc::clone(shared)));
+                resolved.insert(record.record_id.as_str(), Arc::clone(shared));
             } else {
                 unmatched.entry(source_id).or_default().push((
                     record,
@@ -84,20 +98,18 @@ impl MapData {
                 }
                 let segment = &source_records[segment_start..index];
                 let first_time = &segment[0].2;
-                let occurrence_id = observed_occurrence_id(&source_id, first_time);
+                let occurrence_id = observed_occurrence_id(source_id, first_time);
+                let occurrence = Arc::new(ResolvedBannerOccurrence {
+                    occurrence_id: Some(occurrence_id),
+                    source_id: Some(source_id.to_owned()),
+                    resolution_source: BannerOccurrenceResolution::ObservedGap,
+                    reason: None,
+                    version: None,
+                    active_from: Some(first_time.to_string()),
+                    active_until: None,
+                });
                 for (record, _, _) in segment {
-                    resolved.insert(
-                        record.record_id.clone(),
-                        ResolvedBannerOccurrence {
-                            occurrence_id: Some(occurrence_id.clone()),
-                            source_id: Some(source_id.clone()),
-                            resolution_source: BannerOccurrenceResolution::ObservedGap,
-                            reason: None,
-                            version: None,
-                            active_from: Some(first_time.clone()),
-                            active_until: None,
-                        },
-                    );
+                    resolved.insert(record.record_id.as_str(), Arc::clone(&occurrence));
                 }
                 segment_start = index;
             }
@@ -106,15 +118,14 @@ impl MapData {
     }
 }
 
-fn source_id_for_record(record: &InternalRecord) -> Option<String> {
+fn source_id_for_record(record: &InternalRecord) -> Option<&str> {
     match record.pool_id.as_str() {
         "CardPool_Character" | "CardPool_NewRole" => record
             .lottery_id
             .as_deref()
             .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned),
-        pool_id if pool_id.starts_with("ForkLottery_") => Some(pool_id.to_string()),
+            .filter(|value| !value.is_empty()),
+        pool_id if pool_id.starts_with("ForkLottery_") => Some(pool_id),
         _ => None,
     }
 }
@@ -343,6 +354,12 @@ mod occurrence_tests {
                 Some("2026-08-13 06:00:00"),
             ),
             record(
+                "permanent-same-pull",
+                "CardPool_NewRole",
+                Some("Lottery_Permanent"),
+                Some("2026-08-13 06:00:00"),
+            ),
+            record(
                 "limited-with-permanent-id",
                 "CardPool_Character",
                 Some("Lottery_Permanent"),
@@ -362,6 +379,7 @@ mod occurrence_tests {
             resolved["permanent"].occurrence_id.as_deref(),
             Some("Lottery_Permanent@permanent")
         );
+        assert_eq!(resolved["permanent"], resolved["permanent-same-pull"]);
         for (record_id, source_id) in [
             ("limited-with-permanent-id", "Lottery_Permanent"),
             ("standard-with-limited-id", "Lottery_Nanali"),

@@ -36,7 +36,7 @@ fn maps_build(args: MapBuildArgs) -> CliResult<()> {
         .ok_or_else(|| CliError::new(2, "no asset map locales found"))?;
     let core_path = out_dir.join("core.json");
     if args.locale.is_some() {
-        let existing = fs::read(&core_path).map_err(|error| {
+        let existing = fs::read_to_string(&core_path).map_err(|error| {
             CliError::new(
                 2,
                 format!(
@@ -46,7 +46,7 @@ fn maps_build(args: MapBuildArgs) -> CliResult<()> {
             )
         })?;
         let existing: serde_json::Value =
-            serde_json::from_slice(&existing).map_err(CliError::from_error)?;
+            serde_json::from_str(&existing).map_err(CliError::from_error)?;
         if existing != first.core {
             return Err(CliError::new(
                 2,
@@ -104,15 +104,18 @@ fn progress_callback(
     locale: &str,
     verbose: bool,
 ) -> Arc<dyn Fn(CaptureProgress) + Send + Sync + 'static> {
-    let builder = Arc::new(Mutex::new(CaptureRecordBuilder::new(locale).ok()));
+    let builder = if verbose {
+        CaptureRecordBuilder::new(locale).ok().map(Mutex::new)
+    } else {
+        None
+    };
     Arc::new(move |progress: CaptureProgress| {
-        if verbose && !progress.new_rows.is_empty() {
-            if let Ok(mut guard) = builder.lock() {
-                if let Some(builder) = guard.as_mut() {
-                    for record in builder.build_records(progress.new_rows) {
-                        println!("{}", record.value);
-                    }
-                }
+        if !progress.new_rows.is_empty()
+            && let Some(builder) = &builder
+            && let Ok(mut builder) = builder.lock()
+        {
+            for row in progress.new_rows {
+                println!("{}", builder.build_record(row));
             }
         }
         eprint!(

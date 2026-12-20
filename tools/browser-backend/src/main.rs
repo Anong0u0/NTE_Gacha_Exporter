@@ -135,13 +135,8 @@ impl Session {
                 else {
                     return reply(());
                 };
-                let imported = nte_store::merge_public_document(
-                    &profile.name,
-                    data,
-                    map,
-                    &document,
-                    (kind, None),
-                )?;
+                let imported =
+                    nte_store::merge_document(&profile.name, data, map, document, (kind, None))?;
                 dataset.records = imported.records;
                 dataset.user = imported.user;
                 dataset.last_run = Some(imported.report);

@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
-use regex::Regex;
+use nte_pattern::lazy_regex;
+use regex_lite::Regex;
 use serde_json::{json, Map, Value};
 
 use nte_core::GuiError;
