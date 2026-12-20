@@ -331,3 +331,36 @@ test("settings groups data actions into import, export and backup", async ({ pag
   await page.locator('[data-agent-id="settings-import"]').click();
   await expect(page.locator('[role="dialog"]')).toBeVisible();
 });
+
+test("paired manual stays editable and deleting it keeps the game pull", async ({ page }) => {
+  await useScenario(page, "empty");
+  await expect(page.locator('[data-agent-id="nav-records"]')).toBeVisible();
+  const report = await page.evaluate(async (path) => {
+    const { api } = await import(path);
+    const time = "2026-03-02 10:00:20";
+    await api.userApply("default", {
+      kind: "put_manual",
+      record: { id: null, pool_kind: "monopoly_limited", occurrence_id: null, item_id: "1010", time, pulls: 40, roll_points: null, count: null, detail: false },
+    }, "zh-Hant");
+    const text = JSON.stringify({
+      info: { schema: "nte-gacha-export", schema_version: "2.0" },
+      nte: { list: [{ record_id: "a", record_type: "monopoly", pool_id: "CardPool_Character", time, item_id: "1010", count: 1, roll_points: 1, source_order: 0 }] },
+    });
+    return api.importData("default", { text }, "zh-Hant");
+  }, "/src/api/index.ts");
+  expect(report.manual_matched).toBe(1);
+  await openRecords(page);
+  const game = page.locator('.history-line[data-origin="game"]');
+  await expect(game).toHaveCount(1);
+  const paired = game.locator('[data-origin-mark="manual"]');
+  await paired.click();
+  await expect(page.locator("#manual-pulls")).toHaveValue("40");
+  await page.locator('[data-agent-id="manual-close"]').click();
+  await game.hover();
+  await game.getByTitle("只刪除配對的手動紀錄").click();
+  await expect(paired).toHaveCount(0);
+  await expect(game).toHaveCount(1);
+  await toast(page).getByRole("button").first().click();
+  await expect(paired).toBeVisible();
+  await expect(game).toHaveCount(1);
+});

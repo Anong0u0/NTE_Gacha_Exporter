@@ -60,7 +60,7 @@ export function createRecordJump(deps: RecordJumpDeps) {
     hotRecordId.value = id;
     await nextTick();
     const key = CSS.escape(id);
-    document.querySelector(`[data-agent-id="records-history"] :is([data-record-id="${key}"], [data-row-id="${key}"])`)?.scrollIntoView({ block: "center" });
+    document.querySelector(`[data-agent-id="records-history"] :is([data-record-id="${key}"], [data-manual-id="${key}"], [data-row-id="${key}"])`)?.scrollIntoView({ block: "center" });
   }
 
   return { hotRecordId };

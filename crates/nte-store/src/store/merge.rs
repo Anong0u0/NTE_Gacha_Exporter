@@ -18,7 +18,6 @@ pub fn merge_document(
     let mut incoming = document.records;
     map.validate_record_pools(&incoming)?;
     let mut user = data.user.clone();
-    let replaced = replace_manual_in_game_range(&mut user, &incoming);
     let incoming_pity = document
         .user
         .as_ref()
@@ -29,11 +28,6 @@ pub fn merge_document(
                 .any(|kind| !user.current_pity.contains_key(kind))
         })
         .cloned();
-    let user_counts = document
-        .user
-        .map(|incoming| merge_imported_user_data(&mut user, incoming))
-        .unwrap_or_default();
-
     let (mut merged, inserted, skipped) = if data.records.is_empty() && incoming_pity.is_none() {
         // Imports count identical pulls in source order. An export can list them
         // newest first, so reassign their IDs in merge order before breaking ties.
@@ -47,13 +41,19 @@ pub fn merge_document(
     } else {
         let mut merged = data.records.to_vec();
         let (inserted, skipped) = merge_record_sets(&mut merged, &incoming)?;
-        sort_records(&mut merged);
         (merged, inserted, skipped)
     };
-    if !replaced.is_empty() || !data.user.current_pity.is_empty() {
+    if !data.records.is_empty() || incoming_pity.is_some() {
+        sort_records(&mut merged);
+    }
+    let user_counts = document
+        .user
+        .map(|incoming| merge_imported_user_data(&mut user, incoming))
+        .unwrap_or_default();
+
+    if !data.user.current_pity.is_empty() {
         user = carry_user_pulls(
             data,
-            &replaced,
             ProfileData {
                 records: &merged,
                 user: &user,
@@ -72,7 +72,6 @@ pub fn merge_document(
                 user: &incoming_user,
                 ..data
             },
-            &[],
             ProfileData {
                 records: &merged,
                 user: &user,
@@ -82,6 +81,8 @@ pub fn merge_document(
         )?;
     }
 
+    normalize_records(&mut merged);
+    let matches = manual_matches(ProfileData { records: &merged, user: &user, ..data }, map);
     let report = ImportReport {
         profile_name: profile_name.to_string(),
         source_kind: source.0.to_string(),
@@ -90,12 +91,13 @@ pub fn merge_document(
         records_inserted: inserted,
         records_skipped: skipped,
         manual_added: user_counts.manual_added,
-        manual_replaced: replaced.len() as u64,
+        manual_matched: matches.by_game.len() as u64,
+        manual_ambiguous: matches.ambiguous as u64,
+        manual_kept: (user.manual.len() - matches.by_game.len() - matches.ambiguous) as u64,
         user_entries_added: user_counts.entries_added,
         completed_at: now_stamp(),
     };
 
-    normalize_records(&mut merged);
     Ok(ImportedProfile {
         records: merged,
         user,

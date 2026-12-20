@@ -188,6 +188,8 @@ struct Record {
     reward: Arc<DisplayReward>,
     origin: RecordOrigin,
     original: Option<Box<OriginalRecord>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matched_manual_id: Option<ArcStr>,
     pulls_set_by_user: bool,
     #[serde(with = "Derived")]
     derived: RecordDerived,

@@ -518,35 +518,35 @@ fn restored_user_data_prefers_the_backup() {
 }
 
 #[test]
-fn game_records_replace_manual_records_inside_their_time_range() {
-    let mut user = UserData {
-        manual: vec![
-            manual("m1", "fork_dustbin", Some("2026-05-02")),
-            manual("m2", "fork_dustbin", Some("2026-05-03 09:00:00")),
-            manual("m3", "fork_dustbin", Some("2026-05-04 11:00:00")),
-            manual("m4", "1010", None),
-            ManualRecord {
-                pool_kind: PoolKind::ForkLottery,
-                ..manual("m5", "fork_dustbin", Some("2026-05-03"))
-            },
-        ],
+fn only_precise_one_to_one_matches_are_combined() {
+    let map = map();
+    let time = "2026-05-02 10:00:20";
+    let game = limited("g1", "1010", time);
+    let manual = manual("m1", "1010", Some(time));
+    let user = UserData {
+        manual: vec![manual],
         ..UserData::default()
     };
-    let incoming = [
-        limited("g1", "fork_dustbin", "2026-05-02 10:00:00"),
-        limited("g2", "fork_dustbin", "2026-05-04 10:00:00"),
-    ];
+    let matched = manual_matches(data(std::slice::from_ref(&game), &user), &map);
+    assert_eq!(matched.by_game["g1"].id, "m1");
+    assert_eq!(matched.ambiguous, 0);
 
-    let removed = replace_manual_in_game_range(&mut user, &incoming);
-
-    assert_eq!(removed.len(), 2);
-    assert_eq!(
-        user.manual
-            .iter()
-            .map(|record| record.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["m3", "m4", "m5"]
-    );
+    for time in [
+        None,
+        Some("2026-05-02"),
+        Some("2026-05-02 10:00"),
+        Some("2026-05-02 10:00:00"),
+    ] {
+        let mut user = user.clone();
+        user.manual[0].time = time.map(str::to_owned);
+        let mut game = game.clone();
+        game.time.clone_from(&user.manual[0].time);
+        assert!(
+            manual_matches(data(&[game], &user), &map)
+                .by_game
+                .is_empty()
+        );
+    }
 }
 
 #[test]
@@ -596,4 +596,43 @@ fn catalog_lists_pools_periods_and_normalized_names() {
         "最後一朵玫瑰"
     );
     assert_eq!(normalize_item_name("Arc·The Last Rose"), "thelastrose");
+}
+
+#[test]
+fn ambiguous_pairs_and_different_periods_or_rolls_are_not_combined() {
+    let map = map();
+    let g = limited("g1", "1010", "2026-05-02 10:00:20");
+    let m = manual("m1", "1010", Some("2026-05-02 10:00:20"));
+    let other = limited("g2", "1010", "2026-05-02 10:00:20");
+    let duplicate = ManualRecord {
+        id: "m2".into(),
+        ..m.clone()
+    };
+    let wrong_period = ManualRecord {
+        occurrence_id: Some("Lottery_Canhong@2026-05".into()),
+        ..m.clone()
+    };
+    let wrong_roll = ManualRecord {
+        roll_points: Some(5),
+        ..m.clone()
+    };
+    for (manual, games, ambiguous) in [
+        (vec![m.clone()], vec![g.clone(), other], 1),
+        (vec![m.clone(), duplicate], vec![g.clone()], 2),
+        (vec![wrong_period], vec![g.clone()], 0),
+        (vec![wrong_roll], vec![g.clone()], 0),
+        (
+            vec![m],
+            vec![limited("g3", "1010", "2026-05-02 10:00:21")],
+            0,
+        ),
+    ] {
+        let user = UserData {
+            manual,
+            ..UserData::default()
+        };
+        let matches = manual_matches(data(&games, &user), &map);
+        assert!(matches.by_game.is_empty());
+        assert_eq!(matches.ambiguous, ambiguous);
+    }
 }

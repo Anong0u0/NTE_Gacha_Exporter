@@ -27,7 +27,7 @@ import { createDashboardUi } from "./dashboardUi";
 import { createDataOperations, type DataOperationKind } from "./dataOperations";
 import { createDiagnosticActions } from "./diagnosticActions";
 import { createAppFormatters } from "./formatters";
-import { createTranslator, type I18nKey } from "./i18n";
+import { createTranslator } from "./i18n";
 import { createMaintenanceActions } from "./maintenance";
 import { navItems, type ViewId } from "./navigation";
 import { kindOrder, type ExportMode } from "./options";
@@ -38,6 +38,7 @@ import { createRecordState } from "./recordState";
 import { createAppRuntime } from "./runtime";
 import { createSettingsActions } from "./settingsActions";
 import { createTaskRunner } from "./task";
+import { countParts, manualSummary } from "./viewHelpers";
 
 export function useApp() {
   const activeView = ref<ViewId>("dashboard"), profiles = ref<Profile[]>([]), activeProfileName = ref("default");
@@ -104,23 +105,21 @@ export function useApp() {
     if (!captureAutoPageEnabled.value) return "live_only";
     return captureFullUpdateEnabled.value ? "auto_page_full" : "auto_page_incremental";
   });
-  const countParts = (counts: [I18nKey, number][]) =>
-    counts.filter(([, count]) => count > 0).map(([key, count]) => ` · ${t(key)} ${count}`).join("");
   const dataOperationSummary = computed(() => {
     if (lastDataOperation.value === "import" && lastReport.value) {
       const report = lastReport.value;
-      const userParts = countParts([["import.manualAdded", report.manual_added], ["import.manualReplaced", report.manual_replaced], ["import.userEntriesAdded", report.user_entries_added]]);
-      return `${t("import.lastImport")} · ${report.source_kind} · ${t("common.seen")} ${report.records_seen} · ${t("common.inserted")} ${report.records_inserted} · ${t("common.skipped")} ${report.records_skipped}${userParts}`;
+      const userParts = countParts(t, [["import.manualAdded", report.manual_added], ["import.userEntriesAdded", report.user_entries_added]]);
+      return `${t("import.lastImport")} · ${report.source_kind} · ${t("common.seen")} ${report.records_seen} · ${t("common.inserted")} ${report.records_inserted} · ${t("common.skipped")} ${report.records_skipped}${userParts}${manualSummary(t, report)}`;
     }
     if (lastDataOperation.value === "export") {
       const mode = exportMode.value === "json" ? t("import.publicJson") : "CSV";
       return `${t("import.export")} ${mode} · ${t("status.exportCompleted")}`;
     }
     if (lastDataOperation.value === "backup" && lastBackup.value) {
-      return `${t("import.lastBackup")} · ${t("common.profiles")} ${lastBackup.value.profile_count} · ${t("common.records")} ${lastBackup.value.record_count}${countParts([["import.manualCount", lastBackup.value.manual_count]])}`;
+      return `${t("import.lastBackup")} · ${t("common.profiles")} ${lastBackup.value.profile_count} · ${t("common.records")} ${lastBackup.value.record_count}${countParts(t, [["import.manualCount", lastBackup.value.manual_count]])}`;
     }
     if (lastDataOperation.value === "restore" && lastRestore.value) {
-      const userParts = countParts([["import.manualAdded", lastRestore.value.manual_added], ["import.userEntriesRestored", lastRestore.value.user_entries_added]]);
+      const userParts = countParts(t, [["import.manualAdded", lastRestore.value.manual_added], ["import.userEntriesRestored", lastRestore.value.user_entries_added]]);
       return `${t("import.lastRestore")} · ${t("common.profiles")} ${lastRestore.value.profiles_seen} · ${t("common.created")} ${lastRestore.value.profiles_created} · ${t("common.merged")} ${lastRestore.value.profiles_merged} · ${t("common.inserted")} ${lastRestore.value.records_inserted} · ${t("common.skipped")} ${lastRestore.value.records_skipped}${userParts}`;
     }
     return "";

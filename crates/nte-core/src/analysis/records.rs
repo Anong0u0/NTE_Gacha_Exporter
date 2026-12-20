@@ -95,7 +95,7 @@ impl AnalysisSnapshot<'_> {
         // before the target, leaving the existing page index intact.
         let records = &self.timeline.records;
         let descending = filter.sort_direction.unwrap_or_default() == SortDirection::Desc;
-        let target = |record: &SharedRecord| record.record_id == row_id;
+        let target = |record: &SharedRecord| record.represents(row_id);
         let index = if descending {
             records.iter().rposition(target)
         } else {

@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::AddAssign;
 
-use crate::{InternalRecord, ManualRecord, PoolKind, UserData, classify_pool_id};
+use crate::{ManualRecord, MapData, ProfileData, UserData, classify_pool_id};
 
 use super::change::{next_manual_number, now_micros};
+use super::problems::is_canonical_time;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct UserMergeCounts {
@@ -72,42 +73,83 @@ pub fn restore_user_data(local: &mut UserData, backup: UserData) -> UserMergeCou
     counts
 }
 
-pub fn replace_manual_in_game_range(
-    user: &mut UserData,
-    records: &[InternalRecord],
-) -> Vec<ManualRecord> {
-    if user.manual.is_empty() {
-        return Vec::new();
+#[derive(Default)]
+pub struct ManualMatches<'a> {
+    pub by_game: HashMap<&'a str, &'a ManualRecord>,
+    pub ambiguous: usize,
+}
+
+// A match is a property of the current view. A later capture may add another
+// identical pull, so keep both sources and recompute the pairing from all rows.
+pub fn manual_matches<'a>(data: ProfileData<'a>, map: &MapData) -> ManualMatches<'a> {
+    let mut games = HashMap::<_, Vec<_>>::new();
+    for manual in &data.user.manual {
+        // Minute-only input is persisted with zero seconds.
+        if let Some(time) = manual.time.as_deref()
+            && !time.ends_with(":00")
+            && is_canonical_time(time)
+        {
+            games.entry(time).or_default();
+        }
     }
-    let mut ranges = BTreeMap::<PoolKind, (&str, &str)>::new();
-    for record in records {
-        let (Ok(pool_kind), Some(time)) =
-            (classify_pool_id(&record.pool_id), record.time.as_deref())
-        else {
+    if games.is_empty() || data.records.is_empty() {
+        return ManualMatches::default();
+    }
+    for game in data.records {
+        if let Some(rows) = game.time.as_deref().and_then(|time| games.get_mut(time))
+            && !data.user.hidden.contains(&game.record_id)
+            && !data.user.edits.contains_key(&game.record_id)
+        {
+            rows.push(game);
+        }
+    }
+    let periods = data
+        .user
+        .manual
+        .iter()
+        .any(|m| m.occurrence_id.is_some())
+        .then(|| map.resolve_banner_occurrences(data.records));
+    let mut claims = HashMap::new();
+    let mut matches = ManualMatches::default();
+    for manual in &data.user.manual {
+        let Some(rows) = manual.time.as_deref().and_then(|time| games.get(time)) else {
             continue;
         };
-        let range = ranges.entry(pool_kind).or_insert((time, time));
-        range.0 = range.0.min(time);
-        range.1 = range.1.max(time);
+        let item = map.canonical_item_id(&manual.item_id);
+        let (points, label) = crate::split_roll_points(manual.roll_points);
+        let mut count = 0;
+        let mut candidate = None;
+        for game in rows {
+            if game.item_id == item
+                && classify_pool_id(&game.pool_id).ok() == Some(manual.pool_kind)
+                && game.roll_label_id.as_deref() == label
+                && (points.is_none() || points == game.roll_points)
+                && (manual.count.is_none() || manual.count == game.count)
+                && manual.occurrence_id.as_ref().is_none_or(|id| {
+                    periods
+                        .as_ref()
+                        .and_then(|all| all.get(game.record_id.as_str()))
+                        .and_then(|period| period.occurrence_id.as_ref())
+                        == Some(id)
+                })
+            {
+                let id = game.record_id.as_str();
+                *claims.entry(id).or_insert(0usize) += 1;
+                candidate = Some(id);
+                count += 1;
+            }
+        }
+        if let Some(id) = candidate {
+            matches.ambiguous += 1;
+            if count == 1 {
+                matches.by_game.insert(id, manual);
+            }
+        }
     }
-    let (replaced, kept) = std::mem::take(&mut user.manual)
-        .into_iter()
-        .partition(|record| {
-            let Some((from, to)) = ranges.get(&record.pool_kind) else {
-                return false;
-            };
-            record.time.as_deref().is_some_and(|time| {
-                let known = match time.len() {
-                    ..=10 => 10,
-                    // Entered without seconds
-                    _ if time.ends_with(":00") => 16,
-                    _ => from.len(),
-                };
-                time >= &from[..known] && time <= *to
-            })
-        });
-    user.manual = kept;
-    replaced
+    // The game row must also have exactly one claimant.
+    matches.by_game.retain(|id, _| claims[id] == 1);
+    matches.ambiguous -= matches.by_game.len();
+    matches
 }
 
 fn same_content(left: &ManualRecord, right: &ManualRecord) -> bool {

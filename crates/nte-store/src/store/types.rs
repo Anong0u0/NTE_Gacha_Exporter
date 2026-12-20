@@ -12,7 +12,7 @@ use zip::{ZipArchive, ZipWriter, write::FileOptions};
 
 use nte_core::{
     BackupReport, DashboardOverview, DashboardSelection, DashboardSelectionDetail, GuiError,
-    ImportReport, InternalRecord, ManualRecord, PoolKind, PoolKindDetail, Profile,
+    ImportReport, InternalRecord, PoolKind, PoolKindDetail, Profile,
     ProfileAnalysisView, ProfileData, RecordFilter, RecordFilterOptions, RecordList, RestoreReport,
     Settings, SettingsPatch, TableImportPreview, TableImportRequest, TableImporter, UserApplyResult, UserCatalog,
     UserChange, UserData, UserMergeCounts, UserPreview,
@@ -20,7 +20,7 @@ use nte_core::{
 use nte_core::{MapData, bundled_map};
 use nte_core::{
     apply_user_change, carry_user_pulls, merge_imported_user_data,
-    replace_manual_in_game_range, restore_user_data, user_catalog, user_preview,
+    manual_matches, restore_user_data, user_catalog, user_preview,
 };
 use nte_core::{canonicalize_records, record_semantic_key, stable_record_id_from_key};
 use nte_core::{PublicDocument, RecordInput, compare_records_chronological, parse_public_document};

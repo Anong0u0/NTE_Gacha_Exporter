@@ -21,16 +21,10 @@ fn with_pity(five: u64) -> UserData {
 
 fn carry(
     before: (&[InternalRecord], &UserData),
-    replaced: &[ManualRecord],
     after: (&[InternalRecord], &UserData),
 ) -> UserData {
-    carry_user_pulls(
-        data(before.0, before.1),
-        replaced,
-        data(after.0, after.1),
-        &map(),
-    )
-    .expect("pulls should carry")
+    carry_user_pulls(data(before.0, before.1), data(after.0, after.1), &map())
+        .expect("pulls should carry")
 }
 
 #[test]
@@ -44,56 +38,30 @@ fn a_set_current_pity_grows_with_newer_game_records() {
         limited("g5", FILLER, "2026-05-05 10:00:00"),
     ];
 
-    let longer = carry((&records[..2], &user), &[], (&records[..3], &user));
+    let longer = carry((&records[..2], &user), (&records[..3], &user));
     assert_eq!(longer.current_pity, with_pity(31).current_pity);
 
-    let hit = carry((&records[..2], &user), &[], (&records, &user));
+    let hit = carry((&records[..2], &user), (&records, &user));
     assert!(hit.current_pity.is_empty());
     assert_eq!(hit.five_pulls, [("g4".to_string(), 32)].into());
 
-    let older = carry((&records[1..2], &user), &[], (&records[..2], &user));
+    let older = carry((&records[1..2], &user), (&records[..2], &user));
     assert_eq!(older.current_pity, user.current_pity);
 }
 
 #[test]
-fn a_replaced_manual_five_star_hands_over_its_pulls() {
-    let mut five = manual("m1", "1010", Some("2026-05-02 10:00:00"));
-    five.pulls = Some(40);
-    let mut user = UserData {
-        manual: vec![five],
-        ..UserData::default()
-    };
+fn matching_an_existing_manual_pull_does_not_advance_pity_twice() {
+    let time = "2026-05-02 10:00:20";
+    let mut user = with_pity(30);
+    user.manual.push(manual("m1", FILLER, Some(time)));
     let records = [
-        limited("g1", "1010", "2026-05-02 10:00:20"),
-        limited("g2", FILLER, "2026-05-03 10:00:00"),
+        limited("g1", FILLER, time),
+        limited("g2", FILLER, "2026-05-02 10:00:21"),
     ];
-
-    let replaced = replace_manual_in_game_range(&mut user, &records);
-
-    assert!(user.manual.is_empty());
-    let carried = carry((&[], &UserData::default()), &replaced, (&records, &user));
-    assert_eq!(carried.five_pulls, [("g1".to_string(), 40)].into());
-}
-
-#[test]
-fn pulls_are_not_handed_to_another_five_star_or_repeated() {
-    let mut five = manual("m1", "1010", Some("2026-05-02 10:00"));
-    let record = limited("g2", "1010", "2026-05-02 10:00:20");
-    let earlier = limited("g1", "1010", "2026-05-01 10:00:00");
-    let user = UserData::default();
-    let carried = |five: &ManualRecord, records: &[InternalRecord]| {
-        carry((&[], &user), std::slice::from_ref(five), (records, &user)).five_pulls
-    };
-
-    five.pulls = Some(40);
-    assert_eq!(
-        carried(&five, std::slice::from_ref(&record)),
-        [("g2".to_string(), 40)].into()
-    );
-    assert!(carried(&five, &[earlier, record.clone()]).is_empty());
-
-    five.pulls = Some(1);
-    assert!(carried(&five, &[record]).is_empty());
+    assert_eq!(carry((&[], &user), (&records[..1], &user)), user);
+    let grown = carry((&[], &user), (&records, &user));
+    assert_eq!(grown.current_pity, with_pity(31).current_pity);
+    assert_eq!(grown.manual, user.manual);
 }
 
 #[test]
@@ -110,7 +78,7 @@ fn a_set_four_star_count_grows_with_newer_game_records() {
             .into(),
             ..UserData::default()
         };
-        let carried = carry((&records[..1], &user), &[], (records, &user));
+        let carried = carry((&records[..1], &user), (records, &user));
         let pity = &carried.current_pity[&pool_kind];
         (pity.five, pity.four)
     };
@@ -141,7 +109,7 @@ fn newer_pulls_are_counted_from_the_last_record_of_the_same_pool() {
         limited("g2", FILLER, "2026-05-05 10:00:00"),
     ];
 
-    let carried = carry((&records[..2], &user), &[], (&records, &user));
+    let carried = carry((&records[..2], &user), (&records, &user));
 
     assert_eq!(carried.current_pity, with_pity(31).current_pity);
 }
@@ -155,7 +123,7 @@ fn a_five_star_the_records_fully_explain_gets_no_pulls() {
         limited("g3", "1010", "2026-05-03 10:00:00"),
     ];
 
-    let carried = carry((&records[..2], &user), &[], (&records, &user));
+    let carried = carry((&records[..2], &user), (&records, &user));
 
     assert!(carried.five_pulls.is_empty());
 }

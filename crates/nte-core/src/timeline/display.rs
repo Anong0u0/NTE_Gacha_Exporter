@@ -199,6 +199,7 @@ pub(super) fn display_record<'a>(
             RecordOrigin::Game
         },
         original,
+        matched_manual_id: entry.matched_manual.map(|m| ArcStr::from(m.id.as_str())),
         pulls_set_by_user: entry.five_pulls.is_some(),
         detail: entry.detail,
         derived,

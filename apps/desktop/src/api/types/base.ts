@@ -43,7 +43,9 @@ export type ImportReport = {
   records_inserted: number;
   records_skipped: number;
   manual_added: number;
-  manual_replaced: number;
+  manual_matched: number;
+  manual_ambiguous: number;
+  manual_kept: number;
   user_entries_added: number;
   completed_at: string;
 };

@@ -64,7 +64,7 @@ pub use table_import::{
 };
 pub use timeline::{ProfileData, display_records};
 pub use user::{
-    UserApplied, UserMergeCounts, apply_user_change, carry_user_pulls, merge_imported_user_data,
-    normalize_item_name, preview_table_import, replace_manual_in_game_range, restore_user_data,
-    user_catalog, user_preview,
+    ManualMatches, UserApplied, UserMergeCounts, apply_user_change, carry_user_pulls,
+    manual_matches, merge_imported_user_data, normalize_item_name, preview_table_import,
+    restore_user_data, user_catalog, user_preview,
 };

@@ -50,7 +50,7 @@ export function createRecordActions(deps: RecordActionDeps) {
     const back = () => focusRecord(record.record_id, record.pool_kind);
     return deps.runTask(done, async () => {
       const profileName = deps.activeProfileName.value;
-      const { undo } = await save(profileName, { kind: "delete_manual", id: record.record_id });
+      const { undo } = await save(profileName, { kind: "delete_manual", id: record.matched_manual_id ?? record.record_id });
       const batch = undo.kind === "put_manual" ? undo.record.batch : null;
       const peers = batch ? (await api.userCatalog(profileName, deps.locale.value)).user.manual.filter((manual) => manual.batch === batch) : [];
       const restore = undoAction(profileName, undo, back);

@@ -109,9 +109,17 @@ pub struct DisplayRecord {
     pub reward: Arc<DisplayReward>,
     pub origin: RecordOrigin,
     pub original: Option<Box<OriginalRecord>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matched_manual_id: Option<ArcStr>,
     pub pulls_set_by_user: bool,
     pub detail: bool,
     pub derived: RecordDerived,
+}
+
+impl DisplayRecord {
+    pub(crate) fn represents(&self, id: &str) -> bool {
+        self.record_id == id || self.matched_manual_id.as_deref() == Some(id)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

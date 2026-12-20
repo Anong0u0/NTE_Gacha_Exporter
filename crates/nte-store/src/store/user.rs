@@ -112,7 +112,6 @@ impl JsonStore {
 
 fn carry_pulls(
     before: (&[InternalRecord], &UserData),
-    replaced: &[ManualRecord],
     after: (&[InternalRecord], &UserData),
     map: &MapData,
 ) -> Result<UserData, GuiError> {
@@ -122,7 +121,7 @@ fn carry_pulls(
         user,
         today: &today,
     });
-    carry_user_pulls(before, replaced, after, map)
+    carry_user_pulls(before, after, map)
 }
 
 fn disk_user_data(text: &str) -> Result<UserData, GuiError> {

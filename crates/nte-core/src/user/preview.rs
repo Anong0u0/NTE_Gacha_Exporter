@@ -188,7 +188,7 @@ fn changed_view(before: &HashMap<String, PityView>, id: &str, after: PityView) -
 }
 
 fn is_same(focus: &Focus, record: &DisplayRecord) -> bool {
-    if record.record_id == focus.id || record.reward.item_id != focus.item_id {
+    if record.represents(&focus.id) || record.reward.item_id != focus.item_id {
         return false;
     }
     let other = record.time.as_deref().unwrap_or_default();
@@ -234,8 +234,8 @@ fn preview_rows(
     let mut gaps = after.gaps.iter().rev().peekable();
     for (index, record) in after.records.iter().enumerate().rev() {
         if record.pool_kind == pool_kind && record.origin != RecordOrigin::Hidden {
-            let is_focus = focus.is_some_and(|focus| focus.id == record.record_id);
-            let is_last = last_id == Some(record.record_id.as_str());
+            let is_focus = focus.is_some_and(|focus| record.represents(&focus.id));
+            let is_last = last_id.is_some_and(|id| record.represents(id));
             let role = if is_focus {
                 Some(PreviewRole::Focus)
             } else if !record.derived.counts_as_pull && !is_last {
@@ -293,7 +293,7 @@ fn effects(
         .filter(|record| {
             record.pool_kind == pool_kind
                 && record.derived.hit_rarity == Some(5)
-                && focus.is_none_or(|focus| focus.id != record.record_id)
+                && focus.is_none_or(|focus| !record.represents(&focus.id))
         })
         .filter_map(|record| {
             let after_view = pity_view(record);

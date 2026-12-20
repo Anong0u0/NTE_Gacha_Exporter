@@ -21,6 +21,7 @@ const editedTitle = computed(() => {
 });
 const canFillPulls = computed(() => record.value?.derived.counts_as_pull && record.value.derived.pity_5_state === "at_least");
 const period = computed(() => (record.value?.time ? null : app.periodDays(banner.value?.banner_occurrence)));
+const deleteLabel = computed(() => app.t(record.value?.matched_manual_id ? "records.deleteMatched" : "common.delete"));
 const editRecord = () => record.value && openManualDialog({ mode: "edit", recordId: record.value.record_id });
 </script>
 
@@ -66,9 +67,10 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
   <div
     v-else
     class="record-line history-line"
-    :class="{ 'is-hidden': record?.origin === 'hidden', 'no-detail-line': gap, hot: record && record.record_id === app.hotRecordId }"
+    :class="{ 'is-hidden': record?.origin === 'hidden', 'no-detail-line': gap, hot: record && (record.record_id === app.hotRecordId || record.matched_manual_id === app.hotRecordId) }"
     :data-row-kind="row.kind"
     :data-record-id="record?.record_id"
+    :data-manual-id="record?.matched_manual_id"
     :data-row-id="gap?.id"
     :data-item-id="record?.item_id"
     :data-pool-kind="record?.pool_kind ?? gap?.pool_kind"
@@ -111,6 +113,9 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
           <strong class="history-item-name" :class="app.recordRarityClass(record)">
             <button v-if="record.origin === 'manual'" type="button" class="origin-mark" data-origin-mark="manual" :title="app.t('records.markManual')" @click="editRecord">
               <UserPen :size="14" /><span class="sr-only">{{ app.t("records.markManual") }}</span>
+            </button>
+            <button v-else-if="record.matched_manual_id" type="button" class="origin-mark" data-origin-mark="manual" :title="app.t('records.markMatched')" @click="openManualDialog({ mode: 'edit', recordId: record.matched_manual_id })">
+              <UserPen :size="14" /><span class="sr-only">{{ app.t("records.markMatched") }}</span>
             </button>
             <span v-else-if="record.origin === 'hidden'" class="origin-mark" data-origin-mark="hidden" :title="app.t('records.originHidden')">
               <EyeOff :size="14" /><span class="sr-only">{{ app.t("records.originHidden") }}</span>
@@ -158,16 +163,16 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
       </template>
       <template v-else>
         <button
-          v-if="record.origin === 'manual'"
+          v-if="record.origin === 'manual' || record.matched_manual_id"
           type="button"
-          :title="app.t('common.delete')"
-          :aria-label="`${app.t('common.delete')} ${record.item_name}`"
+          :title="deleteLabel"
+          :aria-label="`${deleteLabel} ${record.item_name}`"
           :disabled="app.isWorkflowBusy"
           @click="app.deleteManualRecord(record)"
         >
           <Trash2 :size="15" />
         </button>
-        <template v-else>
+        <template v-if="record.origin !== 'manual'">
           <button
             v-if="record.origin === 'edited'"
             type="button"

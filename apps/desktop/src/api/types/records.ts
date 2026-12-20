@@ -23,6 +23,7 @@ export type DisplayRecord = {
   secondary_count?: number | null;
   origin: RecordOrigin;
   original: { item_id: string; item_name: string; time: string | null } | null;
+  matched_manual_id?: string;
   pulls_set_by_user: boolean;
   derived: RecordDerived;
 };

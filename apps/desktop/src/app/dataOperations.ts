@@ -3,6 +3,7 @@ import type { Ref } from "vue";
 
 import { api, type BackupReport, type ImportReport, type RestoreReport, type Settings } from "../api";
 import type { I18nKey } from "./i18n";
+import { manualSummary } from "./viewHelpers";
 import type { ExportMode } from "./options";
 
 export type DataOperationKind = "import" | "export" | "backup" | "restore";
@@ -28,7 +29,7 @@ type DataOperationDeps = {
 
 export function createDataOperations(deps: DataOperationDeps) {
   function finishImport(report: ImportReport) {
-    return deps.runTask(deps.t("status.importCompleted"), async () => {
+    return deps.runTask(deps.t("status.importCompleted") + manualSummary(deps.t, report), async () => {
       deps.lastReport.value = report;
       deps.lastDataOperation.value = "import";
       await deps.refreshAll();

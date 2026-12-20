@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -91,6 +91,7 @@ pub(super) struct Entry<'a> {
     manual_key: Option<String>,
     occurrence: Option<&'a UserOccurrence>,
     pub manual: Option<&'a ManualRecord>,
+    pub matched_manual: Option<&'a ManualRecord>,
     pub edited: bool,
     pub hidden: bool,
     pub counts: bool,
@@ -120,6 +121,12 @@ pub(crate) fn build_entries<'a>(
     map: &MapData,
     occurrences: &'a [UserOccurrence],
 ) -> Result<Entries<'a>, GuiError> {
+    let matches = crate::manual_matches(data, map);
+    let paired = matches
+        .by_game
+        .values()
+        .map(|m| m.id.as_str())
+        .collect::<HashSet<_>>();
     let mut originals = data.records.iter().collect::<Vec<_>>();
     originals.sort_by(|left, right| compare_records_for_analysis(left, right));
     let mut entries = Vec::with_capacity(originals.len() + data.user.manual.len());
@@ -134,6 +141,7 @@ pub(crate) fn build_entries<'a>(
             manual_key: None,
             occurrence: None,
             manual: None,
+            matched_manual: matches.by_game.get(id.as_str()).copied(),
             edited: data.user.edits.contains_key(id) || data.user.five_pulls.contains_key(id),
             hidden,
             counts,
@@ -148,6 +156,9 @@ pub(crate) fn build_entries<'a>(
         });
     }
     for manual in &data.user.manual {
+        if paired.contains(manual.id.as_str()) {
+            continue;
+        }
         let occurrence = manual_occurrence(manual, occurrences);
         let record = manual_record(manual, occurrence, map);
         let (counts, gift) = (counts_as_pull(&record), counts_as_gift(&record));
@@ -167,6 +178,7 @@ pub(crate) fn build_entries<'a>(
             manual_key: Some(key),
             occurrence,
             manual: Some(manual),
+            matched_manual: None,
             edited: false,
             hidden: false,
             counts,

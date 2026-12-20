@@ -361,7 +361,7 @@ fn public_json_round_trip_carries_the_user_section() {
     let counts = |report: &ImportReport| {
         (
             report.manual_added,
-            report.manual_replaced,
+            report.manual_matched,
             report.user_entries_added,
         )
     };
@@ -380,7 +380,7 @@ fn public_json_round_trip_carries_the_user_section() {
 }
 
 #[test]
-fn imported_game_records_replace_manual_records_in_their_time_range() {
+fn imported_game_records_keep_nonmatching_manual_times() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
     for change in [
@@ -395,14 +395,18 @@ fn imported_game_records_replace_manual_records_in_their_time_range() {
         .import_public_document("default", &public_document(limited_records()), "json", None)
         .unwrap();
 
-    assert_eq!(report.manual_replaced, 2);
+    assert_eq!((report.manual_matched, report.manual_kept), (0, 3));
     let user: UserData = serde_json::from_value(user_json(&store, "default").unwrap()).unwrap();
     assert_eq!(
         user.manual
             .iter()
             .map(|record| record.time.as_deref())
             .collect::<Vec<_>>(),
-        vec![Some("2026-05-05 09:00:00")]
+        vec![
+            Some("2026-05-02"),
+            Some("2026-05-03 09:00:00"),
+            Some("2026-05-05 09:00:00")
+        ]
     );
 }
 
@@ -477,4 +481,162 @@ fn manual_changes_read_external_edits_and_require_the_disk_schema() {
     );
     std::fs::remove_file(&path).unwrap();
     assert!(row_ids(&store, &filter).is_empty());
+}
+
+#[test]
+fn identical_pulls_in_batches_only_merge_the_view_while_the_match_is_unique() {
+    let time = "2026-05-02 10:00:20";
+    let row = |id| record(id, "CardPool_Character", "fork_dustbin", time);
+    let single = public_document(vec![row("a")]);
+    let both = public_document(vec![row("a"), row("b")]);
+    for split in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || JsonStore::open(tmp.path()).unwrap();
+        apply(&open(), "default", put("fork_dustbin", Some(time)));
+        let original = user_json(&open(), "default").unwrap();
+        let import = |text: &str| {
+            let report = open()
+                .import_public_document("default", text, "json", None)
+                .unwrap();
+            assert_eq!(user_json(&open(), "default").unwrap(), original);
+            report
+        };
+        if split {
+            assert_eq!(import(&single).manual_matched, 1);
+            assert_eq!(row_ids(&open(), &RecordFilter::default()).len(), 1);
+        }
+        assert_eq!(import(&both).manual_ambiguous, 1);
+        assert_eq!(open().profile_record_ids("default").unwrap().len(), 2);
+        assert_eq!(row_ids(&open(), &RecordFilter::default()).len(), 3);
+        assert_eq!(import(&both).records_inserted, 0);
+        assert_eq!(row_ids(&open(), &RecordFilter::default()).len(), 3);
+    }
+}
+
+#[test]
+fn paired_manual_survives_json_zip_and_a_later_ambiguous_capture() {
+    let tmp = tempfile::tempdir().unwrap();
+    let open = |name: &str| JsonStore::open(tmp.path().join(name)).unwrap();
+    let store = open("source");
+    let time = "2026-05-02 10:00:20";
+    let row = |id| record(id, "CardPool_Character", "fork_dustbin", time);
+    apply(&store, "default", put("fork_dustbin", Some(time)));
+    let original = user_json(&store, "default").unwrap();
+    store
+        .import_public_document("default", &public_document(vec![row("a")]), "json", None)
+        .unwrap();
+
+    let path = tmp.path().join("paired.json");
+    store
+        .export_public_json("default", "zh-Hant", &path)
+        .unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    let csv = tmp.path().join("paired.csv");
+    store.export_csv("default", "zh-Hant", &csv).unwrap();
+    assert_eq!(std::fs::read_to_string(csv).unwrap().lines().count(), 2);
+    open("json")
+        .import_public_document("default", &text, "json", None)
+        .unwrap();
+    open("zip")
+        .restore_data_backup(&store.create_data_backup().unwrap())
+        .unwrap();
+
+    for name in ["json", "zip"] {
+        let target = open(name);
+        assert_eq!(user_json(&target, "default").unwrap(), original);
+        assert_eq!(target.profile_record_ids("default").unwrap().len(), 1);
+        assert_eq!(row_ids(&target, &RecordFilter::default()).len(), 1);
+        let both = public_document(vec![row("a"), row("b")]);
+        let data =
+            nte_core::parse_public_document(&both, nte_core::bundled_map("zh-Hant").unwrap())
+                .unwrap();
+        let report = target
+            .import_document(
+                "default",
+                nte_core::RecordInput::Capture(data.records),
+                "capture",
+                None,
+            )
+            .unwrap();
+        assert_eq!(report.manual_ambiguous, 1);
+        assert_eq!(row_ids(&open(name), &RecordFilter::default()).len(), 3);
+        assert_eq!(user_json(&open(name), "default").unwrap(), original);
+    }
+}
+
+#[test]
+fn imprecise_manual_time_survives_partial_complete_and_repeated_imports() {
+    let game = |id, time| record(id, "CardPool_Character", "fork_dustbin", time);
+    let first = game("a", "2026-05-02 10:00:00");
+    let second = game("b", "2026-05-02 10:00:50");
+    let all = public_document(vec![first.clone(), second.clone()]);
+    for time in ["2026-05-02", "2026-05-02 10:00", "2026-05-02 10:00:00"] {
+        for partial in [None, Some(&first), Some(&second)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let open = || JsonStore::open(tmp.path()).unwrap();
+            let store = open();
+            apply(&store, "default", put("fork_dustbin", Some(time)));
+            let before = user_json(&store, "default").unwrap();
+            let import = |text: &str| {
+                let report = open()
+                    .import_public_document("default", text, "json", None)
+                    .unwrap();
+                assert_eq!(report.manual_matched, 0, "{time} {text}");
+                assert_eq!(user_json(&open(), "default").unwrap(), before);
+                report
+            };
+            if let Some(row) = partial {
+                assert_eq!(import(&public_document(vec![row.clone()])).manual_kept, 1);
+            }
+            assert_eq!(import(&all).manual_kept, 1);
+            assert_eq!(import(&all).records_inserted, 0);
+            assert_eq!(open().profile_record_ids("default").unwrap().len(), 2);
+        }
+    }
+}
+
+#[test]
+fn sparse_reimport_never_removes_gap_or_new_manual_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let game = |day| {
+        record(
+            "a",
+            "CardPool_Character",
+            "1010",
+            &format!("2026-05-0{day} 10:00:00"),
+        )
+    };
+    let text = public_document(vec![game(1), game(3)]);
+    let import = || {
+        store
+            .import_public_document("default", &text, "json", None)
+            .unwrap()
+    };
+    import();
+    apply(&store, "default", put("1019", Some("2026-05-02 11:00")));
+    apply(&store, "default", put("1010", Some("2026-05-03 10:00")));
+    let before = user_json(&store, "default");
+    let report = import();
+    assert_eq!((report.records_inserted, report.manual_matched), (0, 0));
+    assert_eq!(before, user_json(&store, "default"));
+}
+
+#[test]
+fn date_only_game_time_preserves_more_precise_manual_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    apply(&store, "default", put("1010", Some("2026-05-02 11:00")));
+    let before = user_json(&store, "default");
+    let text = public_document(vec![record(
+        "a",
+        "CardPool_Character",
+        "1010",
+        "2026-05-02",
+    )]);
+    let report = store
+        .import_public_document("default", &text, "json", None)
+        .unwrap();
+    assert_eq!(report.manual_matched, 0);
+    assert_eq!(before, user_json(&store, "default"));
 }

@@ -142,13 +142,20 @@ impl Entries<'_> {
             if entry.hit != Some(5) {
                 continue;
             }
-            let state = match (entry.manual.is_some(), entry.five_pulls) {
+            // Borrow the manual total only where earlier game history is missing.
+            let five_pulls = entry.five_pulls.or_else(|| {
+                entry
+                    .matched_manual?
+                    .pulls
+                    .filter(|&n| planner.edge && n > planner.count)
+            });
+            let state = match (entry.manual.is_some(), five_pulls) {
                 (_, Some(_)) => PityState::Exact,
                 (true, None) if !planner.whole => PityState::Unknown,
                 (_, None) if planner.edge => PityState::AtLeast,
                 (_, None) => PityState::Exact,
             };
-            let pulls = entry.five_pulls.unwrap_or(0).max(planner.count);
+            let pulls = five_pulls.unwrap_or(0).max(planner.count);
             planner.plan.hits.insert(
                 index,
                 HitPlan {

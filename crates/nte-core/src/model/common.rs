@@ -77,7 +77,11 @@ pub struct ImportReport {
     #[serde(default)]
     pub manual_added: u64,
     #[serde(default)]
-    pub manual_replaced: u64,
+    pub manual_matched: u64,
+    #[serde(default)]
+    pub manual_ambiguous: u64,
+    #[serde(default)]
+    pub manual_kept: u64,
     #[serde(default)]
     pub user_entries_added: u64,
     pub completed_at: String,

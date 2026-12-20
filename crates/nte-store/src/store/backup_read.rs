@@ -148,7 +148,7 @@ fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> 
                     let mut user = self.read_user(&target_name)?;
                     user_counts += restore_user_data(&mut user, backup_user.clone());
                     let backup = (snapshot_profile.records.as_slice(), &backup_user);
-                    user = carry_pulls(backup, &[], (merged, &user), map)?;
+                    user = carry_pulls(backup, (merged, &user), map)?;
                     self.write_user(&target_name, &user)?;
                 }
                 self.touch_profile(&target_name)?;

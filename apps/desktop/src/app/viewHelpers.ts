@@ -1,4 +1,4 @@
-import type { DisplayRecord, ForkResultMark, PityBadge, PityView, RecordOrigin, ResolvedBannerOccurrence, RollBucket } from "../api";
+import type { DisplayRecord, ForkResultMark, ImportReport, PityBadge, PityView, RecordOrigin, ResolvedBannerOccurrence, RollBucket } from "../api";
 import type { I18nKey } from "./i18n";
 
 type Translator = (key: I18nKey, params?: Record<string, string | number | boolean | null | undefined>) => string;
@@ -12,6 +12,18 @@ type BannerLike = {
   active_from?: string | null;
   active_until?: string | null;
 };
+
+export function countParts(t: Translator, counts: [I18nKey, number][]) {
+  return counts.filter(([, count]) => count > 0).map(([key, count]) => ` · ${t(key)} ${count}`).join("");
+}
+
+export function manualSummary(t: Translator, report: ImportReport) {
+  return countParts(t, [
+    ["import.manualAmbiguous", report.manual_ambiguous],
+    ["import.manualMatched", report.manual_matched],
+    ["import.manualKept", report.manual_kept],
+  ]);
+}
 
 export function percent(value?: number | null) {
   if (value === null || value === undefined) return "-";

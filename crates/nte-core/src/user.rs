@@ -12,7 +12,7 @@ pub use catalog::{normalize_item_name, user_catalog};
 pub(crate) use change::now_micros;
 pub use change::{UserApplied, apply_user_change};
 pub use merge::{
-    UserMergeCounts, merge_imported_user_data, replace_manual_in_game_range, restore_user_data,
+    ManualMatches, UserMergeCounts, manual_matches, merge_imported_user_data, restore_user_data,
 };
 pub use preview::user_preview;
 pub(crate) use problems::{Limits, is_canonical_time, problem};

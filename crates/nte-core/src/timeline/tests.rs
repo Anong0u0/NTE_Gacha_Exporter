@@ -112,6 +112,49 @@ fn pity(timeline: &Timeline, id: &str) -> (u64, PityState) {
 }
 
 #[test]
+fn paired_five_pulls_only_fill_missing_history_and_never_override_user_edits() {
+    let time = "2026-05-02 10:00:20";
+    let kind = PoolKind::MonopolyLimited;
+    let mut user = user_with(vec![with_pulls(manual("m", kind, "1010", Some(time)), 40)]);
+    let game = limited("g", "1010", time);
+    let single = std::slice::from_ref(&game);
+    let paired = build(single, &user);
+    assert_eq!(ids(&paired, kind), ["g"]);
+    assert_eq!(pity(&paired, "g"), (40, PityState::Exact));
+    let earlier = limited("first", "1003", "2026-05-01 10:00:20");
+    let full = build(&[earlier, game.clone()], &user);
+    assert_eq!(pity(&full, "g"), (1, PityState::Exact));
+    user.five_pulls.insert("g".into(), 50);
+    assert_eq!(pity(&build(single, &user), "g"), (50, PityState::Exact));
+    assert_eq!(user.manual[0].pulls, Some(40));
+}
+
+#[test]
+fn hiding_or_editing_a_paired_game_row_exposes_the_manual_row() {
+    let time = "2026-05-02 10:00:20";
+    let kind = PoolKind::MonopolyLimited;
+    let mut user = user_with(vec![manual("m", kind, "1010", Some(time))]);
+    let games = [limited("g", "1010", time)];
+    user.hidden.insert("g".into());
+    let hidden = build(&games, &user);
+    assert_eq!(find(&hidden, "m").origin, RecordOrigin::Manual);
+    assert!(!find(&hidden, "g").derived.counts_as_pull);
+    user.hidden.clear();
+    user.edits.insert(
+        "g".into(),
+        RecordEdit {
+            item_id: Some("1003".into()),
+            time: None,
+        },
+    );
+    let edited = build(&games, &user);
+    assert_eq!(find(&edited, "m").origin, RecordOrigin::Manual);
+    assert_eq!(find(&edited, "g").origin, RecordOrigin::Edited);
+    user.edits.clear();
+    assert_eq!(ids(&build(&games, &user), kind), ["g"]);
+}
+
+#[test]
 fn manual_records_sort_by_time_date_and_period() {
     let records = [
         limited("g1", "1019", "2026-05-02 10:00:00"),

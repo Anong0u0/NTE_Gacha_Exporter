@@ -1,51 +1,15 @@
 use super::change::Session;
 use crate::rules::TEN_PULL_SIZE;
 use crate::timeline::{build_timeline, pool_hard_pity};
-use crate::{
-    CurrentPity, GuiError, ManualRecord, MapData, PoolKind, ProfileData, RecordOrigin, UserChange,
-    UserData,
-};
+use crate::{CurrentPity, GuiError, MapData, PoolKind, ProfileData, UserChange, UserData};
 
-/// New game records take over the pulls the user entered: those of a replaced manual 5★, and a
-/// set current pity grows with every newer pull.
+/// Advance a manually set pity counter only for pulls after the old timeline.
 pub fn carry_user_pulls(
     before: ProfileData<'_>,
-    replaced: &[ManualRecord],
     after: ProfileData<'_>,
     map: &MapData,
 ) -> Result<UserData, GuiError> {
     let mut session = Session::new(after, map);
-    let gone = |manual: &&ManualRecord| !after.user.manual.contains(*manual);
-    for manual in replaced.iter().filter(gone) {
-        let (Some(time), Some(pulls)) = (manual.time.as_deref(), manual.pulls) else {
-            continue;
-        };
-        let time = time.get(..16).unwrap_or(time);
-        let timeline = session.timeline()?;
-        let hit = timeline
-            .records
-            .iter()
-            .filter(|record| {
-                record.origin != RecordOrigin::Manual
-                    && record.pool_kind == manual.pool_kind
-                    && record.reward.item_id == manual.item_id
-                    && record
-                        .time
-                        .as_deref()
-                        .is_some_and(|known| known.starts_with(time))
-            })
-            .find_map(|record| {
-                Some((
-                    record.record_id.to_string(),
-                    timeline.hits.get(record.record_id.as_str())?,
-                ))
-            })
-            .filter(|(_, hit)| hit.edge && pulls > hit.known);
-        if let Some((record_id, _)) = hit {
-            session.user.five_pulls.entry(record_id).or_insert(pulls);
-            session.changed();
-        }
-    }
     if before.user.current_pity.is_empty() {
         return Ok(session.user);
     }
