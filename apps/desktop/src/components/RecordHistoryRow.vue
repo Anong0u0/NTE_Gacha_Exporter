@@ -12,6 +12,8 @@ const record = computed(() => (props.row.kind === "record" ? props.row.record : 
 const gap = computed(() => (props.row.kind === "no_detail" ? props.row : null));
 const currentPity = computed(() => (props.row.kind === "current_pity" ? props.row : null));
 const banner = computed(() => record.value ?? gap.value);
+const itemImage = computed(() => app.itemVisualUrl(record.value));
+const bannerImage = computed(() => app.bannerVisualUrl(banner.value?.banner_source));
 const poolPrefix = computed(() => (app.recordPoolKind === "all" && currentPity.value ? `${app.kindLabels[currentPity.value.pool_kind]} · ` : ""));
 const editedTitle = computed(() => {
   const original = record.value?.original;
@@ -82,8 +84,8 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
       <template v-else>{{ app.formatTime(record?.time) }}</template>
     </span>
     <span v-if="app.isRecordColumnVisible('banner')" class="history-banner-cell">
-      <span v-if="app.hasBannerVisual(banner?.banner_source)" class="banner-row-thumb">
-        <img :src="app.bannerVisualUrl(banner?.banner_source)" alt="" />
+      <span v-if="bannerImage" class="banner-row-thumb">
+        <img :src="bannerImage" alt="" />
       </span>
       <span v-else class="banner-row-thumb empty">{{ app.bannerTitle(banner?.banner_source).slice(0, 1) }}</span>
       <span>
@@ -93,8 +95,8 @@ const editRecord = () => record.value && openManualDialog({ mode: "edit", record
     </span>
     <span v-if="app.isRecordColumnVisible('item')" class="history-item-cell">
       <template v-if="record">
-        <span v-if="app.hasRecordVisual(record)" class="history-item-thumb">
-          <img :src="app.itemVisualUrl(record)" alt="" />
+        <span v-if="itemImage" class="history-item-thumb">
+          <img :src="itemImage" alt="" />
         </span>
         <span class="history-item-text">
           <span v-if="app.primaryRecordBadge(record) || app.formatPityBadge(record)" class="record-badge-strip">

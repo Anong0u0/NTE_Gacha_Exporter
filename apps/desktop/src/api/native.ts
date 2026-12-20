@@ -1,9 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke, openFile } from "./transport";
 import { recordsApi } from "./records";
 import type {
   AppApi,
-  AssetResolveResult,
   BackupReport,
   CaptureStatus,
   DoctorReport,
@@ -19,10 +17,10 @@ import type {
   UpdateStatus,
 } from "./types";
 
-export const tauriApi: AppApi = {
+export const nativeApi: AppApi = {
   ...recordsApi(invoke),
   async pickImportSource(title, extensions) {
-    const path = await open({ title, multiple: false, filters: [{ name: extensions.join(", ").toUpperCase(), extensions }] });
+    const path = await openFile({ title, filters: [{ name: extensions.join(", ").toUpperCase(), extensions }] });
     return path ? { text: "", path } : null;
   },
   getSettings: () => invoke<Settings>("get_settings"),
@@ -48,7 +46,32 @@ export const tauriApi: AppApi = {
     invoke<UpdateStageReport>("updater_download_and_stage", { package: packageInfo }),
   updaterInstallStaged: (version, relaunch) =>
     invoke<void>("updater_install_staged", { version, relaunch }),
-  assetsResolveRefs: (refs) => invoke<AssetResolveResult[]>("assets_resolve_refs", { refs }),
+  async loadAssetResolver() {
+    const assets = await invoke<[string, string, string][]>("asset_urls");
+    const exact = new Map<string, string>();
+    const fallback = new Map<string, string>();
+    for (const [ref, kind, url] of assets) {
+      exact.set(kind + "\0" + ref, url);
+      if (!fallback.has(ref)) fallback.set(ref, url);
+    }
+    // Keep recent resources alive across v-if unmounts without retaining Vue's DOM trees.
+    const recent = new Map<string, HTMLImageElement>();
+    return (ref, kind, decode) => {
+      const url = exact.get(kind + "\0" + ref) ?? fallback.get(ref);
+      if (url && !recent.has(url)) {
+        const image = new Image();
+        image.src = url;
+        recent.set(url, image);
+        if (decode) {
+          void image.decode().catch(() => {
+            if (recent.get(url) === image) recent.delete(url);
+          });
+        }
+        if (recent.size > 64) recent.delete(recent.keys().next().value!);
+      }
+      return url;
+    };
+  },
   windivertStatus: (checkLoad) => invoke("windivert_status", { checkLoad }),
   windivertInstall: () => invoke("windivert_install"),
   requestAdminCaptureStart: (profileName, locale, mode, options) =>

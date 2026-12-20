@@ -8,11 +8,11 @@ use crate::{
     cli::{APP_TITLE, DEFAULT_KEEP_RUNS, SmokeOptions},
     report::{CleanupReport, ProcessReport, Report},
     runtime::{
-        default_agent_app_root, ensure_agent_app_fresh, launch_app, new_run_dir,
+        default_agent_app_root, ensure_agent_app_fresh, launch_app, new_run_dir, portable_launcher,
         prepare_agent_addr, read_agent_build_manifest, remove_portable_copy, rotate_run_dirs,
         stage_portable,
     },
-    util::{ensure_file, unix_secs, write_json},
+    util::{unix_secs, write_json},
     window::{WindowInfo, close_window, find_window, require_windows, visible_nte_windows},
 };
 
@@ -45,12 +45,7 @@ pub fn run_smoke(options: SmokeOptions) -> Result<()> {
 
     let portable_root = run_dir.join("portable");
     stage_portable(&release_root, &portable_root)?;
-    let launcher = portable_root.join("nte-gacha-exporter.exe");
-    let desktop = portable_root
-        .join("app")
-        .join("nte-gacha-exporter-desktop.exe");
-    ensure_file(&launcher)?;
-    ensure_file(&desktop)?;
+    let launcher = portable_launcher(&portable_root)?;
 
     let mut report = Report {
         schema: "nte-agent-smoke-report",

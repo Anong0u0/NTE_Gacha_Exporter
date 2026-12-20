@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { viteSingleFile } from "vite-plugin-singlefile";
 import { browserBackend } from "./vite.browser";
 
 type CargoMetadata = {
@@ -30,21 +31,15 @@ function readWorkspace() {
 const { projectRoot, target, version } = readWorkspace();
 
 export default defineConfig({
-  plugins: [vue(), browserBackend(projectRoot, target)],
+  plugins: [vue(), browserBackend(projectRoot, target), viteSingleFile()],
   clearScreen: false,
   define: {
     __NTE_APP_VERSION__: JSON.stringify(version),
+    __VUE_OPTIONS_API__: false,
   },
   build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes("node_modules/echarts")) return "charts";
-          if (id.includes("node_modules/vue")) return "vue";
-          if (id.includes("node_modules/lucide-vue-next")) return "icons";
-        },
-      },
-    },
+    target: "es2020",
+    modulePreload: false,
   },
   server: {
     port: 5173,

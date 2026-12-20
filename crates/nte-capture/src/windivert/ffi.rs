@@ -211,7 +211,8 @@ impl WinDivertLibrary {
 
 #[cfg(windows)]
 fn load_windivert_module(installed_dir: Option<&Path>) -> Result<HMODULE, WinDivertLoadError> {
-    for path in windivert_search_paths(installed_dir) {
+    let desktop = std::env::var_os("NTE_GACHA_EXPORTER_LAUNCHER").is_some();
+    for path in windivert_search_paths(installed_dir, desktop) {
         let module = unsafe { LoadLibraryW(wide_null(path.as_os_str()).as_ptr()) };
         if !module.is_null() {
             return Ok(module);
@@ -225,7 +226,7 @@ fn load_windivert_module(installed_dir: Option<&Path>) -> Result<HMODULE, WinDiv
     }
 }
 
-pub(super) fn windivert_search_paths(installed_dir: Option<&Path>) -> Vec<PathBuf> {
+pub(super) fn windivert_search_paths(installed_dir: Option<&Path>, desktop: bool) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if let Some(dir) = installed_dir {
         paths.push(dir.join("WinDivert.dll"));
@@ -235,7 +236,12 @@ pub(super) fn windivert_search_paths(installed_dir: Option<&Path>) -> Vec<PathBu
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            paths.push(dir.join("WinDivert.dll"));
+            // The portable desktop still looks beside its app/ entry point.
+            paths.push(dir.join(if desktop {
+                "app/WinDivert.dll"
+            } else {
+                "WinDivert.dll"
+            }));
         }
     }
     paths

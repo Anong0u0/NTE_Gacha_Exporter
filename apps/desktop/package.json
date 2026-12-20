@@ -7,22 +7,20 @@
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit",
     "test:e2e": "playwright test",
-    "tauri": "tauri"
+    "desktop": "node desktop.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.9.0",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
     "echarts": "^5.6.0",
     "lucide-vue-next": "^0.468.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
-    "@tauri-apps/cli": "^2.0.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "knip": "6.17.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
+    "vite-plugin-singlefile": "2.3.4",
     "vue-tsc": "^2.1.10"
   }
 }

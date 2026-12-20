@@ -2,7 +2,7 @@ import type { AboutLinkTarget, BackupReport, CaptureMode, DoctorReport, ImportRe
 import type { CaptureStartOptions, CaptureStatus, PendingAdminCapture } from "./capture";
 import type { DashboardOverview, DashboardSelection, DashboardSelectionDetail, PoolKindDetail, ProfileAnalysisView } from "./dashboard";
 import type { DiagnosticMode, DiagnosticStatus, PendingAdminDiagnostic } from "./diagnostic";
-import type { AssetResolveRequest, AssetResolveResult } from "./assets-pack";
+import type { AssetResolver } from "./assets-pack";
 import type { RecordFilter, RecordFilterOptions, RecordList } from "./records";
 import type { ImportSource, TableImportPreview, TableImportRequest, UserApplyResult, UserCatalog, UserChange, UserPreview } from "./user";
 import type { UpdateCheckReport, UpdatePackage, UpdateStageReport, UpdateStatus } from "./update";
@@ -44,7 +44,7 @@ export type AppApi = {
   updaterCheck(channel?: string): Promise<UpdateCheckReport>;
   updaterDownloadAndStage(packageInfo: UpdatePackage): Promise<UpdateStageReport>;
   updaterInstallStaged(version: string, relaunch?: boolean): Promise<void>;
-  assetsResolveRefs(refs: AssetResolveRequest[]): Promise<AssetResolveResult[]>;
+  loadAssetResolver(): Promise<AssetResolver>;
   windivertStatus(checkLoad?: boolean): Promise<WinDivertInstallStatus>;
   windivertInstall(): Promise<WinDivertInstallReport>;
   requestAdminCaptureStart(profileName: string, locale?: string, mode?: CaptureMode, options?: CaptureStartOptions): Promise<boolean>;

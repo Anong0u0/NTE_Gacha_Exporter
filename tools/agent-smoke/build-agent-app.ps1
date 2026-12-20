@@ -117,7 +117,10 @@ function Get-BuildInputFiles {
         "rust-toolchain.toml",
         "apps/desktop",
         "apps/cli",
+        "apps/portable",
         "crates",
+        "tools/nte-pack",
+        "packaging/scripts/build-win-runtime.ps1",
         "tools/agent-smoke/build-agent-app.ps1"
     )
 }
@@ -173,7 +176,7 @@ function Assert-RustHost {
             Write-Warning "Rust host is not MSVC: $hostLine"
         }
         else {
-            throw "Rust host must be x86_64-pc-windows-msvc for native Windows Tauri build. Current: $hostLine"
+            throw "Rust host must be x86_64-pc-windows-msvc for native Windows build. Current: $hostLine"
         }
     }
     Write-Ok $hostLine
@@ -237,6 +240,7 @@ function Stop-AgentAppBuildOwnedProcesses {
     $ownedPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($path in @(
         (Join-Path $AgentApp "nte-gacha-exporter.exe"),
+        (Join-Path $AgentApp "nte-gacha-exporter-cli.exe"),
         (Join-Path $AgentApp "app\nte-gacha-exporter-desktop.exe"),
         (Join-Path $AgentApp "app\nte-gacha-exporter-updater.exe")
     )) {
@@ -372,19 +376,12 @@ try {
     Write-Ok "CARGO_TARGET_DIR -> $env:CARGO_TARGET_DIR"
 
     Invoke-External -Name "bun install" -FilePath "bun" -Arguments @("install", "--frozen-lockfile") -WorkingDirectory $desktopRoot
-    Invoke-External -Name "Tauri agent app build" -FilePath "bun" -Arguments @("run", "tauri", "build", "--no-bundle", "--features", "agent-smoke") -WorkingDirectory $desktopRoot
-    Invoke-External -Name "Portable CLI build" -FilePath "cargo" -Arguments @("build", "--release", "-p", "nte-gacha-exporter-cli") -WorkingDirectory $projectRoot
+    Invoke-External -Name "Desktop frontend" -FilePath "bun" -Arguments @("run", "build") -WorkingDirectory $desktopRoot
+    Invoke-External -Name "Agent app build" -FilePath "cargo" -Arguments @("build", "--locked", "--release", "-p", "nte-gacha-exporter-desktop", "--features", "agent-smoke") -WorkingDirectory $projectRoot
+    Invoke-External -Name "Portable tools build" -FilePath "cargo" -Arguments @("build", "--locked", "--release", "-p", "nte-portable") -WorkingDirectory $projectRoot
 
-    $targetRelease = Join-Path $agentBuildTargetDir "release"
-    $launcher = Join-Path $targetRelease "nte-gacha-exporter.exe"
-    $cli = Join-Path $targetRelease "nte-gacha-exporter-cli.exe"
-    $desktopExe = Join-Path $targetRelease "nte-gacha-exporter-desktop.exe"
-    $updater = Join-Path $targetRelease "nte-gacha-exporter-updater.exe"
-    foreach ($path in @($launcher, $cli, $desktopExe, $updater)) {
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Agent app artifact missing: $path"
-        }
-    }
+    . (Join-Path $projectRoot "packaging\scripts\build-win-runtime.ps1")
+    $runtime = Get-PortableRuntime -TargetRelease (Join-Path $agentBuildTargetDir "release")
 
     if (-not (Test-Path -LiteralPath $agentOutDir)) {
         New-Item -ItemType Directory -Path $agentOutDir | Out-Null
@@ -397,10 +394,7 @@ try {
 
     $appDir = Join-Path $agentApp "app"
     New-Item -ItemType Directory -Force -Path $appDir | Out-Null
-    Copy-Item -LiteralPath $launcher -Destination (Join-Path $agentApp "nte-gacha-exporter.exe")
-    Copy-Item -LiteralPath $cli -Destination (Join-Path $agentApp "nte-gacha-exporter-cli.exe")
-    Copy-Item -LiteralPath $desktopExe -Destination (Join-Path $appDir "nte-gacha-exporter-desktop.exe")
-    Copy-Item -LiteralPath $updater -Destination (Join-Path $appDir "nte-gacha-exporter-updater.exe")
+    Copy-PortableRuntime -Runtime $runtime -ReleaseRoot $agentApp
     New-ReleaseJson -Path (Join-Path $appDir "release.json") -Version $version
     Write-AgentBuildManifest -Path $agentBuildManifest -Version $version -Fingerprint $buildFingerprint
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Component } from "vue";
+import { ref, type Component } from "vue";
 
 type SummaryMetricTone = "default" | "rarity-5" | "rarity-4" | "currency";
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   icon: Component;
   title: string;
   value: string | number;
@@ -12,6 +12,15 @@ withDefaults(defineProps<{
 }>(), {
   tone: "default",
 });
+
+const settledWidth = ref(props.progressWidth);
+
+// A reversal can cancel a transition and start its replacement in the same frame.
+// Show the exact-width fill only once the slide has settled.
+function trackSlide(event: TransitionEvent) {
+  const bar = event.currentTarget as HTMLElement;
+  settledWidth.value = bar.getAnimations().length ? undefined : props.progressWidth;
+}
 </script>
 
 <template>
@@ -23,8 +32,20 @@ withDefaults(defineProps<{
       </div>
       <strong class="summary-metric-value">{{ value }}</strong>
     </div>
-    <div v-if="progressWidth" class="summary-metric-progress" aria-hidden="true">
+    <div
+      v-if="progressWidth"
+      class="summary-metric-progress"
+      :class="{ 'is-sliding': settledWidth !== progressWidth }"
+      aria-hidden="true"
+    >
       <span :style="{ width: progressWidth }"></span>
+      <span
+        class="summary-metric-slide"
+        :style="{ transform: `translateX(calc(${progressWidth} - 100%))` }"
+        @transitionrun="trackSlide"
+        @transitionend="trackSlide"
+        @transitioncancel="trackSlide"
+      ></span>
     </div>
   </div>
 </template>

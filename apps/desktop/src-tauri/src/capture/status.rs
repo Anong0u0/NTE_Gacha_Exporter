@@ -1,5 +1,5 @@
 fn capture_status_with_merge(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
 ) -> Result<CaptureStatus, ApiError> {
     let session = capture_runtime_session(state, session_id)?;
@@ -45,7 +45,7 @@ fn capture_state_can_merge(state: &str) -> bool {
 }
 
 fn capture_runtime_session(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
 ) -> Result<Arc<CaptureRuntimeSession>, ApiError> {
     state
@@ -90,7 +90,7 @@ fn merge_capture_document_with_store(
 }
 
 fn cleanup_terminal_capture_session(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
     session: &CaptureRuntimeSession,
     status: &CaptureStatus,

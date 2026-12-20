@@ -17,7 +17,6 @@ use nte_capture::{
     find_process_pids, is_admin, run_diagnostic_capture,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use zip::{CompressionMethod, ZipWriter, write::FileOptions};
 
 use crate::admin::admin_relaunch_required;

@@ -1,4 +1,4 @@
 [toolchain]
 channel = "nightly-2026-07-12"
 profile = "minimal"
-components = ["cargo", "rustc", "rust-std", "rustfmt", "clippy"]
+components = ["cargo", "rustc", "rust-std", "rust-src", "rustfmt", "clippy"]

@@ -209,7 +209,17 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  transition: width 0.3s ease;
+}
+
+.summary-metric-slide {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.3s ease;
+}
+
+.summary-metric-progress.is-sliding span:first-child,
+.summary-metric-progress:not(.is-sliding) .summary-metric-slide {
+  visibility: hidden;
 }
 
 .summary-metric-card--rarity-5 .summary-metric-progress span {

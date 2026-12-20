@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, shallowRef } from "vue";
 import {
   api,
   type AboutLinkTarget,
@@ -21,13 +21,11 @@ import {
 
 import { createAssetTools } from "./assets";
 import { createCaptureActions, type CaptureRecoveryState } from "./captureActions";
-import { createChartTools } from "./chart";
 import { createAppComputed } from "./computed";
 import { createDashboardActions } from "./dashboardActions";
 import { createDashboardUi } from "./dashboardUi";
 import { createDataOperations, type DataOperationKind } from "./dataOperations";
 import { createDiagnosticActions } from "./diagnosticActions";
-import { installEcharts } from "./echarts";
 import { createAppFormatters } from "./formatters";
 import { createTranslator, type I18nKey } from "./i18n";
 import { createMaintenanceActions } from "./maintenance";
@@ -41,21 +39,19 @@ import { createAppRuntime } from "./runtime";
 import { createSettingsActions } from "./settingsActions";
 import { createTaskRunner } from "./task";
 
-installEcharts();
-
 export function useApp() {
   const activeView = ref<ViewId>("dashboard"), profiles = ref<Profile[]>([]), activeProfileName = ref("default");
-  const locale = ref("en"), uiLocale = ref("en"), locales = ref<string[]>(["en"]), uiLocales = ref<string[]>(["en"]), summary = ref<DashboardOverview | null>(null);
-  const selectedPoolKind = ref<PoolKind>("monopoly_limited"), selectedDashboardScope = ref<DashboardSelection>({ kind: "pool_kind", pool_kind: "monopoly_limited" }), detail = ref<DashboardSelectionDetail | null>(null), detailLoading = ref(false);
-  const recordRows = ref<RecordRow[]>([]), recordTotal = ref(0), filterOptions = ref<RecordFilterOptions>({ banner_occurrences: [], roll_buckets: [], item_kinds: [] });
+  const locale = ref("en"), uiLocale = ref("en"), locales = ref<string[]>(["en"]), uiLocales = ref<string[]>(["en"]), summary = shallowRef<DashboardOverview | null>(null);
+  const selectedPoolKind = ref<PoolKind>("monopoly_limited"), selectedDashboardScope = ref<DashboardSelection>({ kind: "pool_kind", pool_kind: "monopoly_limited" }), detail = shallowRef<DashboardSelectionDetail | null>(null), detailLoading = ref(false);
+  const recordRows = shallowRef<RecordRow[]>([]), recordTotal = ref(0), filterOptions = shallowRef<RecordFilterOptions>({ banner_occurrences: [], roll_buckets: [], item_kinds: [] });
   const exportPath = ref(""), exportMode = ref<ExportMode>("json");
   const backupPath = ref(""), restorePath = ref(""), captureMode = ref<CaptureMode>("live_only");
   const lastReport = ref<ImportReport | null>(null), lastBackup = ref<BackupReport | null>(null), lastRestore = ref<RestoreReport | null>(null);
   const lastDataOperation = ref<DataOperationKind | null>(null);
   const updateStatus = ref<UpdateStatus | null>(null), updateCheckReport = ref<UpdateCheckReport | null>(null);
-  const assetUrlCache = ref<Record<string, string>>({}), captureStatus = ref<CaptureStatus | null>(null), captureRecoveryState = ref<CaptureRecoveryState | null>(null), captureActionBusy = ref(false), capturePollInFlight = ref(false);
+  const captureStatus = ref<CaptureStatus | null>(null), captureRecoveryState = ref<CaptureRecoveryState | null>(null), captureActionBusy = ref(false), capturePollInFlight = ref(false);
   const diagnosticPromptOpen = ref(false), diagnosticStatus = ref<DiagnosticStatus | null>(null), diagnosticActionBusy = ref(false), diagnosticPollInFlight = ref(false);
-  const busy = ref(false), statusText = ref(""), errorText = ref(""), chartEl = ref<HTMLElement | null>(null);
+  const busy = ref(false), statusText = ref(""), errorText = ref("");
   const t = createTranslator(uiLocale);
   statusText.value = t("status.ready");
   const kindLabels = {
@@ -70,11 +66,6 @@ export function useApp() {
     },
   } as Record<PoolKind, string>;
   const formatters = createAppFormatters(t);
-
-  function setChartEl(element: unknown) {
-    chartEl.value = element instanceof HTMLElement ? element : null;
-  }
-  const { renderChart, disposeChart } = createChartTools(chartEl, detail, t);
 
   const recordState = createRecordState({
     activeProfileName,
@@ -246,23 +237,15 @@ export function useApp() {
   const {
     itemVisualUrl,
     bannerVisualUrl,
-    hasRecordVisual,
     hasItemVisual,
     hasBannerVisual,
-    resolveVisibleAssets,
-    resolveAssetRefs,
-  } = createAssetTools({
-    assetUrlCache,
-    bannerSummaries,
-    recordRows,
-    detail,
-    errorText,
-    formatError: formatters.formatError,
-  });
+    loadAssets,
+  } = createAssetTools();
   const {
+    resetDetails,
     normalizeDashboardScope,
-    selectDashboardPool,
-    selectDashboardBanner,
+    prepareDashboardSelection,
+    selectDashboardScope,
     isSelectedDashboardPool,
     isSelectedDashboardBanner,
     loadDetail,
@@ -275,8 +258,19 @@ export function useApp() {
     detail,
     detailLoading,
     errorText,
+    prepareBannerImages(poolKind) {
+      if (poolKind === "monopoly_standard") return;
+      for (const banner of bannerSummaries.value) {
+        if (banner.pool_kind === poolKind) bannerVisualUrl(banner, true);
+      }
+    },
+    prepareFiveStarImages(poolKind, detail) {
+      const mode = latestFiveStarWallModes.value[poolKind];
+      for (const group of detail.five_star_wall[mode].actual) {
+        for (const index of group.hits) itemVisualUrl(detail.five_star_wall_history[index].record, true);
+      }
+    },
     formatError: formatters.formatError,
-    resolveVisibleAssets,
   });
   const maintenance = createMaintenanceActions({
     updateStatus,
@@ -432,18 +426,15 @@ export function useApp() {
     errorText,
     activeProfileName,
     locale,
-    uiLocale,
     locales,
     uiLocales,
     summary,
     selectedDashboardScope,
     selectedPoolKind,
-    detail,
-    detailLoading,
+    resetDetails,
     filterOptions,
     recordRows,
     recordTotal,
-    chartEl,
     rankingDialogOpen,
     recordPoolKind,
     recordBannerIds,
@@ -473,14 +464,12 @@ export function useApp() {
     checkForUpdates,
     clearCapturePolling,
     clearDiagnosticPolling,
-    disposeChart,
-    renderChart,
     currentRecordFilter,
     recordFilterKey,
     saveRecordViewPrefs,
     normalizeDashboardScope,
     loadDetail,
-    resolveVisibleAssets,
+    loadAssets,
     isRecordPrefsReady,
     applyRecordViewPrefs,
     normalizeRecordFilterSelection,
@@ -527,15 +516,15 @@ export function useApp() {
 
   return reactive({
     t, navItems, kindOrder, kindLabels, activeView, profiles, activeProfileName, locale, uiLocale, locales, uiLocales, summary, selectedPoolKind, selectedDashboardScope, detail, detailLoading, recordRows, recordTotal, filterOptions,
-    exportPath, exportMode, backupPath, restorePath, captureMode, captureAutoPageEnabled, captureFullUpdateEnabled, captureWinDivertBackendEnabled, effectiveCaptureMode, lastReport, lastBackup, lastRestore, updateStatus, updateCheckReport, updatePromptOpen, canOpenDismissedUpdatePrompt, assetUrlCache, captureStatus, captureRecoveryState, captureActionBusy,
-    capturePollInFlight, diagnosticPromptOpen, diagnosticStatus, diagnosticActionBusy, diagnosticPollInFlight, busy, statusText, errorText, setChartEl, recordPoolKind, recordBannerIds, itemRarities, focusedRarities, rateUpResults, rollBuckets, itemKinds, forkResultMarks, forkPityBadges, origins, dateFrom, dateTo, search,
+    exportPath, exportMode, backupPath, restorePath, captureMode, captureAutoPageEnabled, captureFullUpdateEnabled, captureWinDivertBackendEnabled, effectiveCaptureMode, lastReport, lastBackup, lastRestore, updateStatus, updateCheckReport, updatePromptOpen, canOpenDismissedUpdatePrompt, captureStatus, captureRecoveryState, captureActionBusy,
+    capturePollInFlight, diagnosticPromptOpen, diagnosticStatus, diagnosticActionBusy, diagnosticPollInFlight, busy, statusText, errorText, recordPoolKind, recordBannerIds, itemRarities, focusedRarities, rateUpResults, rollBuckets, itemKinds, forkResultMarks, forkPityBadges, origins, dateFrom, dateTo, search,
     sortDirection, pageSize, pageIndex, recordPageJumpOpen, recordPageJumpInput, visibleRecordColumns, recordColumnOptions, visibleRecordGridTemplate, isRecordColumnVisible, recordPageSizes, recordAdvancedFiltersOpen, latestFiveStarWallMode, latestFiveStarDistanceMode, activeRecordFilterCount, recordBannerOptions, itemRarityOptions, focusedRarityOptions, rateUpResultSelectOptions, rollBucketOptions, itemKindOptions, originOptions, showForkRecordFilters, forkResultMarkSelectOptions, forkPityBadgeSelectOptions, settingsUpdateChannel, settingsCheckUpdates, dataOperationSummary, activeProfile, allPoolSummaries, bannerSummaries, selectedPoolBannerSummaries, selectedSummary, selectedScopeLabel, isDashboardPoolScope, selectedDetailTitle, hasItemRankingRows, rankingRarityOptions, itemRankingShares, recordPageStart, recordPageEnd, recordPageCount, canPrevPage,
-    canNextPage, canFirstPage, canLastPage, bannersForRecordKind, isCaptureActive, isDiagnosticActive, isWorkflowBusy, captureTitle, captureSubtitle, autoPageStatusLine, captureModeLabel, showDashboardBannerRail, showLatestFiveStarWallModeToggle, showLatestFiveStarDistanceModeToggle, displayedLatestFiveStarGroups, fiveWallExpanded, latestFiveStarEmptyText, rankingDialogOpen, rankingDialogTitle, bootstrap, startPendingAdminCapture, startPendingAdminDiagnostic, loadProfiles, createProfile, renameProfile, deleteProfile, selectProfile, setUiLocale, setDataLocale, setUpdateChannel, setCheckUpdatesOnStartup, openAboutLink, refreshAll, selectDashboardPool, selectDashboardBanner, isSelectedDashboardPool, isSelectedDashboardBanner, loadDetail,
+    canNextPage, canFirstPage, canLastPage, bannersForRecordKind, isCaptureActive, isDiagnosticActive, isWorkflowBusy, captureTitle, captureSubtitle, autoPageStatusLine, captureModeLabel, showDashboardBannerRail, showLatestFiveStarWallModeToggle, showLatestFiveStarDistanceModeToggle, displayedLatestFiveStarGroups, fiveWallExpanded, latestFiveStarEmptyText, rankingDialogOpen, rankingDialogTitle, bootstrap, startPendingAdminCapture, startPendingAdminDiagnostic, loadProfiles, createProfile, renameProfile, deleteProfile, selectProfile, setUiLocale, setDataLocale, setUpdateChannel, setCheckUpdatesOnStartup, openAboutLink, refreshAll, prepareDashboardSelection, selectDashboardScope, isSelectedDashboardPool, isSelectedDashboardBanner, loadDetail,
     autoPagePoolSummary,
     hotRecordId, applyChange, setRecordHidden, deleteManualRecord, revertRecord, resetCurrentPity,
     loadFilterOptions, loadRecords, resetRecordFilters, finishImport, startPreferredCapture, startLiveCapture, startFullCapture, retryAutoPageSlower, canRetryAutoPageSlower, nextPageRecordMinWaitMs, closeCaptureRecoveryDialog, runRecoveryDialogAction, setCaptureAutoPageEnabled, setCaptureFullUpdateEnabled, setCaptureWinDivertBackendEnabled, stopLiveCapture, pollCaptureStatus, applyCaptureStatus, ensureCapturePolling, clearCapturePolling, pickExportFile, runExport, pickBackupFile, runBackup, pickRestoreFile, runRestore,
-    openDiagnosticPrompt, cancelDiagnosticPrompt, confirmDiagnosticPrompt, cancelDiagnostic, pollDiagnosticStatus, applyDiagnosticStatus, ensureDiagnosticPolling, clearDiagnosticPolling, loadUpdaterStatus, checkForUpdates, openUpdatePrompt, cancelUpdatePrompt, skipUpdateVersion, confirmUpdatePrompt, runTask, renderChart, goToRecordPage, goToFirstRecordPage, goToLastRecordPage, openRecordPageJump, closeRecordPageJump, confirmRecordPageJump, ...formatters,
-    formatPityRatio, summaryProgressLabel, recordRarityClass, latestFiveStarForPool, latestFiveStarNameForPool, toggleLatestFiveStarWallMode, latestFiveStarWallToggleLabel, toggleLatestFiveStarDistanceMode, latestFiveStarDistanceModeLabel, toggleFiveWallExpanded, toggleRankingRarity, fiveWallPityTone, fiveWallPityText, fiveWallPityClass, fiveWallGroupItemLabel, fiveWallDistanceLabel, showDashboardFiveStarRecords, selectedRarityShares, itemVisualUrl, bannerVisualUrl, hasRecordVisual, hasItemVisual, hasBannerVisual, resolveVisibleAssets, resolveAssetRefs, openRankingDialog, closeRankingDialog,
+    openDiagnosticPrompt, cancelDiagnosticPrompt, confirmDiagnosticPrompt, cancelDiagnostic, pollDiagnosticStatus, applyDiagnosticStatus, ensureDiagnosticPolling, clearDiagnosticPolling, loadUpdaterStatus, checkForUpdates, openUpdatePrompt, cancelUpdatePrompt, skipUpdateVersion, confirmUpdatePrompt, runTask, goToRecordPage, goToFirstRecordPage, goToLastRecordPage, openRecordPageJump, closeRecordPageJump, confirmRecordPageJump, ...formatters,
+    formatPityRatio, summaryProgressLabel, recordRarityClass, latestFiveStarForPool, latestFiveStarNameForPool, toggleLatestFiveStarWallMode, latestFiveStarWallToggleLabel, toggleLatestFiveStarDistanceMode, latestFiveStarDistanceModeLabel, toggleFiveWallExpanded, toggleRankingRarity, fiveWallPityTone, fiveWallPityText, fiveWallPityClass, fiveWallGroupItemLabel, fiveWallDistanceLabel, showDashboardFiveStarRecords, selectedRarityShares, itemVisualUrl, bannerVisualUrl, hasItemVisual, hasBannerVisual, openRankingDialog, closeRankingDialog,
   });
 }
 

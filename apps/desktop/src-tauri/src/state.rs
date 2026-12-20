@@ -10,7 +10,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use nte_core::GuiError;
 use nte_store::JsonStore;
-use tauri::State;
 
 use crate::admin::{PendingAdminCapture, PendingAdminDiagnostic};
 use crate::capture::{CaptureRuntimeSession, CaptureSessionMeta};
@@ -19,6 +18,8 @@ use crate::error::{ApiError, api_error, api_error_message};
 
 pub(crate) struct AppState {
     pub(crate) store: Mutex<JsonStore>,
+    #[cfg(windows)]
+    pub(crate) mapped_assets: AtomicBool,
     pub(crate) capture_sessions: Mutex<HashMap<String, Arc<CaptureRuntimeSession>>>,
     pub(crate) captures: Mutex<HashMap<String, CaptureSessionMeta>>,
     pub(crate) pending_admin_capture: Mutex<Option<PendingAdminCapture>>,
@@ -36,6 +37,8 @@ impl AppState {
     ) -> Self {
         Self {
             store: Mutex::new(store),
+            #[cfg(windows)]
+            mapped_assets: AtomicBool::new(false),
             capture_sessions: Mutex::new(HashMap::new()),
             captures: Mutex::new(HashMap::new()),
             pending_admin_capture: Mutex::new(pending_admin_capture),
@@ -75,7 +78,7 @@ impl AppState {
 }
 
 pub(crate) fn with_store<T>(
-    state: &State<'_, AppState>,
+    state: &AppState,
     f: impl FnOnce(&JsonStore) -> Result<T, GuiError>,
 ) -> Result<T, ApiError> {
     let store = state

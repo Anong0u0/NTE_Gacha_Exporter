@@ -66,9 +66,9 @@ mod platform {
     use windows_sys::core::BOOL;
 
     use super::{AcquireResult, InstanceGuard, canonical_identity, instance_name};
+    use crate::window::WINDOW_CLASS;
 
     const ADMIN_HANDOFF_TIMEOUT_MS: u32 = 10_000;
-    const WINDOW_CLASS: &str = "Tauri Window";
 
     pub(super) fn acquire(root: &Path, admin_handoff: bool) -> Result<AcquireResult> {
         let root_identity = canonical_identity(root)

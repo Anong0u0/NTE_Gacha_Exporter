@@ -21,7 +21,7 @@ fn update_status(
 }
 
 fn diagnostic_status_inner(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
 ) -> Result<DiagnosticStatus, ApiError> {
     let session = diagnostic_runtime_session(state, session_id)?;
@@ -35,7 +35,7 @@ fn diagnostic_status_inner(
 }
 
 fn diagnostic_runtime_session(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
 ) -> Result<Arc<DiagnosticRuntimeSession>, ApiError> {
     state
@@ -48,7 +48,7 @@ fn diagnostic_runtime_session(
 }
 
 fn cleanup_terminal_diagnostic_session(
-    state: &State<'_, AppState>,
+    state: &AppState,
     session_id: &str,
     session: &DiagnosticRuntimeSession,
     status: &DiagnosticStatus,

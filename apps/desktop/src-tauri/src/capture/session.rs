@@ -1,6 +1,6 @@
 fn start_rust_capture_session(
-    app: AppHandle<Wry>,
-    state: &State<'_, AppState>,
+    app: AppHandle,
+    state: &AppState,
     profile_name: &str,
     locale: &str,
     mode: CaptureMode,
@@ -161,7 +161,7 @@ struct AutoPageCaptureThread {
     mode: CaptureMode,
     start_options: CaptureStartOptions,
     known_record_keys: Vec<String>,
-    app: AppHandle<Wry>,
+    app: AppHandle,
 }
 
 fn run_auto_page_capture_thread(context: AutoPageCaptureThread) {
@@ -299,7 +299,6 @@ fn run_auto_page_capture_thread(context: AutoPageCaptureThread) {
     finish_auto_page_terminal(pid, stopped_by_user, &app);
 }
 
-
 fn capture_drain_warning_for_result(
     has_records: bool,
     drain_error: Option<&RuntimeError>,
@@ -366,9 +365,8 @@ fn windivert_dir_for_backend(backend: CaptureBackend) -> Option<PathBuf> {
     None
 }
 
-fn enable_windivert_backend_from_app(app: &AppHandle<Wry>) {
-    let state = app.state::<AppState>();
-    let _ = with_store(&state, |store| {
+fn enable_windivert_backend_from_app(app: &AppHandle) {
+    let _ = with_store(&app.state, |store| {
         store.update_settings(SettingsPatch {
             capture_windivert_backend_enabled: Some(true),
             ..SettingsPatch::default()
@@ -460,11 +458,11 @@ fn auto_page_labels(locale: &str) -> BTreeMap<String, String> {
         .unwrap_or_else(|_| BTreeMap::new())
 }
 
-fn finish_auto_page_terminal(pid: u32, stopped_by_user: bool, app: &AppHandle<Wry>) {
+fn finish_auto_page_terminal(pid: u32, stopped_by_user: bool, app: &AppHandle) {
     if !stopped_by_user {
         let _ = nte_automation::restore_game_home(pid);
     }
-    wake_main_window(app);
+    app.wake();
 }
 
 fn auto_page_runtime_error(message: &str) -> RuntimeError {

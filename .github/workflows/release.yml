@@ -82,7 +82,7 @@ jobs:
         run: bun run build
 
   build-desktop-windows:
-    name: Build Windows Desktop
+    name: Build Windows Desktop and CLI
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -97,24 +97,28 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly-2026-07-12
+          components: rust-src
 
       - name: Desktop install
         working-directory: apps/desktop
         run: bun install --frozen-lockfile
 
       - name: Build desktop app
-        working-directory: apps/desktop
-        run: bun run tauri build --no-bundle
+        shell: pwsh
+        run: |
+          . .\packaging\scripts\build-win-common.ps1
+          . .\packaging\scripts\build-win-runtime.ps1
+          Invoke-PortableDesktopBuild -ProjectRoot $PWD.Path
 
       - name: Upload desktop app
         uses: actions/upload-artifact@v7
         with:
           name: windows-desktop-app
-          path: target/release/nte-gacha-exporter-desktop.exe
+          path: target/portable/nte-gacha-exporter-desktop.exe
           if-no-files-found: error
 
-  build-cli-windows:
-    name: Build Windows CLI
+  build-tools-windows:
+    name: Build Windows Portable Tools
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -126,35 +130,43 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly-2026-07-12
+          components: rust-src
+
+      - name: Test Windows TLS and portable updates
+        run: cargo test --locked -p nte-http -p nte-update
 
       - name: Build portable tools
-        run: cargo build --release -p nte-gacha-exporter-cli
+        shell: pwsh
+        run: |
+          . .\packaging\scripts\build-win-common.ps1
+          . .\packaging\scripts\build-win-runtime.ps1
+          Invoke-PortableToolsBuild -ProjectRoot $PWD.Path
 
       - name: Upload portable tools
         uses: actions/upload-artifact@v7
         with:
-          name: windows-cli-tools
+          name: windows-portable-tools
           path: |
-            target/release/nte-gacha-exporter.exe
-            target/release/nte-gacha-exporter-cli.exe
-            target/release/nte-gacha-exporter-updater.exe
+            target/portable/nte-gacha-exporter.exe
+            target/portable/nte-gacha-exporter-updater.exe
+            target/portable/nte-pack.exe
           if-no-files-found: error
 
   build-assets-pack:
     name: Build Assets Pack
     runs-on: windows-latest
     needs:
-      - build-cli-windows
+      - build-desktop-windows
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tagName || github.ref }}
 
-      - name: Download portable tools
+      - name: Download desktop and CLI
         uses: actions/download-artifact@v8
         with:
-          name: windows-cli-tools
+          name: windows-desktop-app
           path: tools/release
 
       - name: Checkout latest NTE_Assets
@@ -167,7 +179,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          .\tools\release\nte-gacha-exporter-cli.exe assets pack build --assets-root nte-assets-src --maps-dir crates/nte-assets/resources/maps --out dist\nte-assets-pack.zip
+          .\tools\release\nte-gacha-exporter-desktop.exe assets pack build --assets-root nte-assets-src --maps-dir crates/nte-assets/resources/maps --out dist\nte-assets-pack.zip
           $assetsPack = Get-Item -LiteralPath "dist\nte-assets-pack.zip" -ErrorAction SilentlyContinue
           if ($null -eq $assetsPack -or $assetsPack.Length -le 0) {
               throw "Assets pack missing: dist\nte-assets-pack.zip"
@@ -185,7 +197,7 @@ jobs:
     runs-on: windows-latest
     needs:
       - build-desktop-windows
-      - build-cli-windows
+      - build-tools-windows
       - build-assets-pack
     outputs:
       version: ${{ steps.package.outputs.version }}
@@ -223,13 +235,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: windows-desktop-app
-          path: target/release
+          path: target/portable
 
       - name: Download portable tools
         uses: actions/download-artifact@v8
         with:
-          name: windows-cli-tools
-          path: target/release
+          name: windows-portable-tools
+          path: target/portable
 
       - name: Download bundled assets pack
         uses: actions/download-artifact@v8
@@ -240,7 +252,7 @@ jobs:
       - name: Stage, smoke, and package portable build
         id: package
         shell: pwsh
-        run: .\packaging\build-win-release.ps1 -SkipInstall -SkipTauriBuild -TagName "${{ steps.resolve.outputs.tagName }}" -AssetsPackZip "dist\nte-assets-pack.zip"
+        run: .\packaging\build-win-release.ps1 -SkipInstall -SkipBuild -TagName "${{ steps.resolve.outputs.tagName }}" -AssetsPackZip "dist\nte-assets-pack.zip"
 
       - name: Upload release assets
         uses: actions/upload-artifact@v7

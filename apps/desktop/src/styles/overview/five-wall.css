@@ -24,7 +24,7 @@
 }
 
 .five-wall-shell.is-collapsed {
-  max-height: calc(var(--five-wall-row-height) + 62px);
+  height: calc(var(--five-wall-row-height) + 62px);
   overflow: hidden;
 }
 

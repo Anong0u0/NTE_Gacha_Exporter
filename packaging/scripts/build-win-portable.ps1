@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot "build-win-runtime.ps1")
+
 function Copy-DirectoryContents {
     param(
         [string]$Source,
@@ -93,59 +95,6 @@ function Expand-BundledAssetsPack {
         throw "Bundled assets pack contains no webp assets."
     }
     Write-Ok "Bundled assets pack -> $Destination ($assetCount assets)"
-}
-
-function Get-ZipEntryName {
-    param(
-        [string]$SourceRoot,
-        [string]$Path
-    )
-
-    $root = [System.IO.Path]::GetFullPath($SourceRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
-    $full = [System.IO.Path]::GetFullPath($Path)
-    $relative = $full.Substring($root.Length).TrimStart([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
-    return $relative.Replace("\", "/")
-}
-
-function Compress-PortableZip {
-    param(
-        [string]$SourceRoot,
-        [string]$ZipPath
-    )
-
-    if (Test-Path -LiteralPath $ZipPath) {
-        Remove-Item -LiteralPath $ZipPath -Force
-    }
-
-    Add-Type -AssemblyName System.IO.Compression
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
-    try {
-        Get-ChildItem -LiteralPath $SourceRoot -Directory -Recurse -Force | ForEach-Object {
-            $entryName = (Get-ZipEntryName -SourceRoot $SourceRoot -Path $_.FullName) + "/"
-            [void]$zip.CreateEntry($entryName)
-        }
-        Get-ChildItem -LiteralPath $SourceRoot -File -Recurse -Force | ForEach-Object {
-            $entryName = Get-ZipEntryName -SourceRoot $SourceRoot -Path $_.FullName
-            $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::Optimal)
-            $input = [System.IO.File]::OpenRead($_.FullName)
-            try {
-                $output = $entry.Open()
-                try {
-                    $input.CopyTo($output)
-                }
-                finally {
-                    $output.Dispose()
-                }
-            }
-            finally {
-                $input.Dispose()
-            }
-        }
-    }
-    finally {
-        $zip.Dispose()
-    }
 }
 
 function New-PortableManifest {
@@ -254,16 +203,8 @@ function New-PortableStage {
         New-Item -ItemType Directory -Path $distRoot | Out-Null
     }
 
-    $targetRelease = Join-Path $ProjectRoot "target\release"
-    $launcher = Join-Path $targetRelease "nte-gacha-exporter.exe"
-    $cli = Join-Path $targetRelease "nte-gacha-exporter-cli.exe"
-    $desktopExe = Join-Path $targetRelease "nte-gacha-exporter-desktop.exe"
-    $updater = Join-Path $targetRelease "nte-gacha-exporter-updater.exe"
-    foreach ($path in @($launcher, $cli, $desktopExe, $updater)) {
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Portable artifact missing: $path"
-        }
-    }
+    $artifacts = Join-Path $ProjectRoot "target\portable"
+    $runtime = Get-PortableRuntime -TargetRelease $artifacts
 
     $appDir = Join-Path $releaseRoot "app"
     New-Item -ItemType Directory -Force -Path $appDir | Out-Null
@@ -271,10 +212,7 @@ function New-PortableStage {
     New-Item -ItemType Directory -Force -Path (Join-Path $releaseRoot "update\downloads") | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $releaseRoot "update\staging") | Out-Null
 
-    Copy-Item -LiteralPath $launcher -Destination (Join-Path $releaseRoot "nte-gacha-exporter.exe")
-    Copy-Item -LiteralPath $cli -Destination (Join-Path $releaseRoot "nte-gacha-exporter-cli.exe")
-    Copy-Item -LiteralPath $desktopExe -Destination (Join-Path $appDir "nte-gacha-exporter-desktop.exe")
-    Copy-Item -LiteralPath $updater -Destination (Join-Path $appDir "nte-gacha-exporter-updater.exe")
+    Copy-PortableRuntime -Runtime $runtime -ReleaseRoot $releaseRoot
     New-ReleaseJson -Path (Join-Path $appDir "release.json") -Version $Version
     Expand-BundledAssetsPack -AssetsPackZip $AssetsPackZip -Destination (Join-Path $appDir "assets-pack\current")
 
@@ -284,7 +222,7 @@ function New-PortableStage {
         Remove-Item -LiteralPath $manifestPath -Force
     }
 
-    Compress-PortableZip -SourceRoot $releaseRoot -ZipPath $zipPath
+    Invoke-External -Name "Compress portable ZIP" -FilePath (Join-Path $artifacts "nte-pack.exe") -Arguments @($releaseRoot, $zipPath) | Out-Host
     $channel = if ($IsPrerelease) { "beta" } else { "stable" }
     New-PortableManifest -ZipPath $zipPath -ManifestPath $manifestPath -Version $Version -TagName $TagName -Channel $channel
 
@@ -317,14 +255,14 @@ function Invoke-PortableRunSmoke {
 
     $launcher = Join-Path $ReleaseRoot "nte-gacha-exporter.exe"
     Write-Step "portable app launch smoke"
-    $before = @(Get-Process -Name "nte-gacha-exporter-desktop" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    $before = @(Get-Process -Name "nte-gacha-exporter-cli" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
     $process = Start-Process -FilePath $launcher -WorkingDirectory $ReleaseRoot -PassThru
     Start-Sleep -Seconds 7
-    if (-not $process.HasExited) {
-        throw "root launcher should exit after spawning app"
+    if (-not $process.HasExited -or $process.ExitCode -ne 0) {
+        throw "root launcher failed to start the desktop app"
     }
-    $after = @(Get-Process -Name "nte-gacha-exporter-desktop" -ErrorAction SilentlyContinue |
-        Where-Object { $before -notcontains $_.Id })
+    $after = @(Get-Process -Name "nte-gacha-exporter-cli" -ErrorAction SilentlyContinue |
+        Where-Object { $before -notcontains $_.Id -and $_.Path -eq $cli -and $_.MainWindowHandle -ne 0 })
     if ($after.Count -eq 0) {
         throw "portable app process not found after launcher smoke"
     }

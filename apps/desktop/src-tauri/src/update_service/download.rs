@@ -1,7 +1,6 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use nte_core::UpdatePackage;
 use serde::Deserialize;
@@ -9,12 +8,8 @@ use serde::Deserialize;
 use super::types::{MAX_UPDATE_JSON_BYTES, READ_BUFFER_BYTES, USER_AGENT};
 use crate::error::{ApiError, api_error, api_error_message};
 
-const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(30);
-const HTTP_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
-
 pub(super) fn http_get_json<T: for<'de> Deserialize<'de>>(url: &str) -> Result<T, ApiError> {
-    let response = http_agent()
+    let response = nte_http::agent()
         .get(url)
         .set("User-Agent", USER_AGENT)
         .call()
@@ -36,7 +31,7 @@ pub(super) fn download_update_archive(
     fs::create_dir_all(&downloads).map_err(api_error)?;
     let path = downloads.join(&package.asset_name);
     let tmp_path = downloads.join(format!("{}.tmp", package.asset_name));
-    let response = http_agent()
+    let response = nte_http::agent()
         .get(&package.download_url)
         .set("User-Agent", USER_AGENT)
         .call()
@@ -69,14 +64,6 @@ pub(super) fn download_update_archive(
         return Err(api_error(error));
     }
     Ok(path)
-}
-
-fn http_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(HTTP_CONNECT_TIMEOUT)
-        .timeout_read(HTTP_READ_TIMEOUT)
-        .timeout_write(HTTP_WRITE_TIMEOUT)
-        .build()
 }
 
 pub(super) fn read_text_limited(

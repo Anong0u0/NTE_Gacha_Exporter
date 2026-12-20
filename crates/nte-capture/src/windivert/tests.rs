@@ -140,11 +140,16 @@ fn cleanup_extract_temps_removes_only_windivert_temp_files() {
 }
 
 #[test]
-fn loader_searches_installed_dir_before_env_and_exe() {
+fn loader_prefers_installed_driver_then_checks_the_entry_point_directory() {
     let installed_dir = Path::new("installed");
-    let paths = super::ffi::windivert_search_paths(Some(installed_dir));
+    let exe = std::env::current_exe().unwrap();
+    let root = exe.parent().unwrap();
 
-    assert_eq!(paths.first(), Some(&installed_dir.join("WinDivert.dll")));
+    for (desktop, dir) in [(true, root.join("app")), (false, root.to_owned())] {
+        let paths = super::ffi::windivert_search_paths(Some(installed_dir), desktop);
+        assert_eq!(paths.first(), Some(&installed_dir.join("WinDivert.dll")));
+        assert_eq!(paths.last(), Some(&dir.join("WinDivert.dll")));
+    }
 }
 
 fn write_test_zip(path: &Path, entries: &[(&str, &[u8])]) {

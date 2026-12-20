@@ -2,15 +2,18 @@
 members = [
     "apps/cli",
     "apps/desktop/src-tauri",
+    "apps/portable",
     "crates/nte-assets",
     "crates/nte-automation",
     "crates/nte-capture",
     "crates/nte-core",
+    "crates/nte-http",
     "crates/nte-image",
     "crates/nte-pattern",
     "crates/nte-store",
     "crates/nte-update",
     "tools/browser-backend",
+    "tools/nte-link",
     "tools/nte-pack",
     "tools/xtask",
 ]
@@ -35,29 +38,39 @@ crossterm = "0.28"
 csv = "1.4"
 ctrlc = "3"
 encoding_rs = "0.8"
+find-msvc-tools = "0.1"
 hex = "0.4"
+http = "1"
 image = { version = "0.25", default-features = false }
 miniz_oxide = "0.8"
 pktmon = "0.6.2"
 quote = "1"
 regex-lite = "0.1.9"
 regex-syntax = "0.8"
+rfd = { version = "0.16", default-features = false, features = ["gtk3", "common-controls-v6"] }
 semver = "1"
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 strsim = "0.11"
 syn = "2"
-tauri = "2"
-tauri-build = "2"
-tauri-plugin-dialog = "2.7.1"
+tao = "0.35"
+tauri-winres = "0.3"
 tempfile = "3"
 thiserror = "2"
-ureq = "2.12"
+ureq = { version = "2.12", default-features = false, features = ["gzip"] }
 webp = "0.3.1"
+webview2-com = "0.38"
 windows = "0.61"
 windows-sys = "0.61"
+wry = { version = "0.55", features = ["linux-body"] }
 zip = { version = "0.6", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
 
 [profile.release.package.nte-image]
 opt-level = 3

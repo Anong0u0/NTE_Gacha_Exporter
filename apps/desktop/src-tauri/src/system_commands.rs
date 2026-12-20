@@ -2,10 +2,8 @@ use nte_capture::capture_doctor;
 use nte_core::{MapLocaleList, available_locales, available_ui_locales};
 use nte_store::StoreDefaults;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::error::{ApiError, api_error, api_error_message};
-use crate::state::AppState;
 
 const ABOUT_GITHUB_URL: &str = "https://github.com/Anong0u0/nte_gacha_exporter";
 const ABOUT_DISCORD_URL: &str = "https://discord.gg/4qm2HPtPZq";
@@ -17,26 +15,22 @@ pub(crate) struct DoctorReport {
     lines: Vec<String>,
 }
 
-#[tauri::command]
 pub(crate) fn maps_list() -> MapLocaleList {
     MapLocaleList {
         locales: available_locales(),
     }
 }
 
-#[tauri::command]
 pub(crate) fn ui_locale_list() -> MapLocaleList {
     MapLocaleList {
         locales: available_ui_locales(),
     }
 }
 
-#[tauri::command]
 pub(crate) fn system_locale() -> Option<String> {
     user_system_locale()
 }
 
-#[tauri::command]
 pub(crate) fn open_about_link(target: String) -> Result<(), ApiError> {
     platform::open_external_url(about_link_url(&target)?)
 }
@@ -202,8 +196,7 @@ mod platform {
     }
 }
 
-#[tauri::command]
-pub(crate) fn doctor_run(_state: State<'_, AppState>) -> Result<DoctorReport, ApiError> {
+pub(crate) fn doctor_run() -> Result<DoctorReport, ApiError> {
     let report = capture_doctor("HTGame.exe").map_err(api_error)?;
     let mut lines = Vec::new();
     lines.push(format!("Windows: {}", report.windows));

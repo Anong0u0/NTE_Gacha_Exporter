@@ -9,9 +9,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager, Runtime};
 
-use crate::state::AppState;
+use crate::AppHandle;
 
 const ENABLE_ENV: &str = "NTE_AGENT_SMOKE";
 const ADDR_ENV: &str = "NTE_AGENT_SMOKE_ADDR";
@@ -48,13 +47,12 @@ struct HttpRequest {
     body: Vec<u8>,
 }
 
-pub(crate) fn maybe_start<R: Runtime>(app: &tauri::App<R>) {
+pub(crate) fn maybe_start(handle: AppHandle) {
     if env::var(ENABLE_ENV).ok().as_deref() != Some("1") {
         return;
     }
 
     let addr = env::var(ADDR_ENV).unwrap_or_else(|_| DEFAULT_ADDR.to_string());
-    let handle = app.handle().clone();
     thread::spawn(move || {
         if let Err(error) = serve(handle, &addr) {
             eprintln!("agent smoke server failed: {error}");
@@ -62,7 +60,7 @@ pub(crate) fn maybe_start<R: Runtime>(app: &tauri::App<R>) {
     });
 }
 
-fn serve<R: Runtime>(handle: AppHandle<R>, addr: &str) -> std::io::Result<()> {
+fn serve(handle: AppHandle, addr: &str) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr)?;
     for stream in listener.incoming() {
         match stream {
@@ -76,7 +74,7 @@ fn serve<R: Runtime>(handle: AppHandle<R>, addr: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-fn handle_connection<R: Runtime>(handle: AppHandle<R>, mut stream: TcpStream) {
+fn handle_connection(handle: AppHandle, mut stream: TcpStream) {
     let result = read_request(&mut stream)
         .and_then(|request| route_request(handle, request))
         .unwrap_or_else(error_response);
@@ -139,7 +137,7 @@ fn read_request(stream: &mut TcpStream) -> Result<HttpRequest, String> {
     Ok(HttpRequest { method, path, body })
 }
 
-fn route_request<R: Runtime>(handle: AppHandle<R>, request: HttpRequest) -> Result<String, String> {
+fn route_request(handle: AppHandle, request: HttpRequest) -> Result<String, String> {
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/health") => ok_response(json!({
             "schema": "nte-agent-smoke",
@@ -167,7 +165,7 @@ fn route_request<R: Runtime>(handle: AppHandle<R>, request: HttpRequest) -> Resu
     }
 }
 
-fn run_action<R: Runtime>(handle: &AppHandle<R>, request: ActionRequest) -> Result<Value, String> {
+fn run_action(handle: &AppHandle, request: ActionRequest) -> Result<Value, String> {
     if request.action == "import_public_json_text" {
         return import_public_json_text(handle, request.value);
     }
@@ -181,15 +179,12 @@ fn run_action<R: Runtime>(handle: &AppHandle<R>, request: ActionRequest) -> Resu
     eval_js(handle, script, request.timeout_ms)
 }
 
-fn import_public_json_text<R: Runtime>(
-    handle: &AppHandle<R>,
-    value: Value,
-) -> Result<Value, String> {
+fn import_public_json_text(handle: &AppHandle, value: Value) -> Result<Value, String> {
     let document_text = value
         .as_str()
         .ok_or_else(|| "import_public_json_text requires string value".to_string())?;
-    let state = handle.state::<AppState>();
-    let store = state
+    let store = handle
+        .state
         .store
         .lock()
         .map_err(|_| "store lock poisoned".to_string())?;
@@ -199,14 +194,7 @@ fn import_public_json_text<R: Runtime>(
     serde_json::to_value(report).map_err(|error| error.to_string())
 }
 
-fn eval_js<R: Runtime>(
-    handle: &AppHandle<R>,
-    script: String,
-    timeout_ms: u64,
-) -> Result<Value, String> {
-    let window = handle
-        .get_webview_window("main")
-        .ok_or_else(|| "main webview not found".to_string())?;
+fn eval_js(handle: &AppHandle, script: String, timeout_ms: u64) -> Result<Value, String> {
     let wrapped = format!(
         r#"
         (() => {{
@@ -224,11 +212,7 @@ fn eval_js<R: Runtime>(
     );
 
     let (tx, rx) = mpsc::channel();
-    window
-        .eval_with_callback(wrapped, move |value| {
-            let _ = tx.send(value);
-        })
-        .map_err(|error| error.to_string())?;
+    handle.eval(wrapped, tx)?;
 
     let raw = rx
         .recv_timeout(Duration::from_millis(timeout_ms.max(100)))

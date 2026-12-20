@@ -119,7 +119,7 @@ function Assert-RustHost {
             Write-Warning "Rust host is not MSVC: $hostLine"
         }
         else {
-            throw "Rust host must be x86_64-pc-windows-msvc for native Windows Tauri packaging. Current: $hostLine"
+            throw "Rust host must be x86_64-pc-windows-msvc for native Windows packaging. Current: $hostLine"
         }
     }
     Write-Ok $hostLine

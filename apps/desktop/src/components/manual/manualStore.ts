@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, shallowRef } from "vue";
 import { api, type PoolKind, type UserCatalog, type UserChange, type UserProblem } from "../../api";
 import type { AppState } from "../../app/useApp";
 import { showToast } from "../../app/toast";
@@ -8,14 +8,13 @@ type CatalogItem = UserCatalog["items"][number];
 export type CatalogOccurrence = UserCatalog["occurrences"][number];
 
 export function useManualStore(app: AppState) {
-  const catalog = ref<UserCatalog | null>(null);
+  const catalog = shallowRef<UserCatalog | null>(null);
   const items = computed(() => new Map((catalog.value?.items ?? []).map((item) => [item.item_id, item])));
   const occurrences = computed(() => new Map((catalog.value?.occurrences ?? []).map((occ) => [occ.occurrence_id, occ])));
   const multiYear = computed(() => new Set(catalog.value?.occurrences.map((occ) => occ.active_from?.slice(0, 4))).size > 1);
 
   async function load() {
     catalog.value = await api.userCatalog(app.activeProfileName, app.locale);
-    await app.resolveAssetRefs(catalog.value.items.map((entry) => entry.asset_refs));
   }
 
   const item = (id: string | null | undefined): CatalogItem | undefined => (id ? items.value.get(id) : undefined);

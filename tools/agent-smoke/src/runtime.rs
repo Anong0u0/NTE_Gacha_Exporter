@@ -17,7 +17,7 @@ use crate::{
     api::wait_health,
     cli::{AGENT_BUILD_SCRIPT, DEFAULT_AGENT_APP_ROOT, DEFAULT_OUT_DIR},
     report::{AgentBuildManifest, LaunchOutput},
-    util::{canonical_or_self, ensure_file, unix_secs},
+    util::{canonical_or_self, unix_secs},
 };
 
 pub fn run_agent_build(force: bool) -> Result<()> {
@@ -45,6 +45,20 @@ pub fn ensure_agent_app_fresh() -> Result<()> {
     run_agent_build(false)
 }
 
+pub fn portable_launcher(root: &Path) -> Result<PathBuf> {
+    let launcher = root.join("nte-gacha-exporter.exe");
+    for file in [
+        &launcher,
+        &root.join("nte-gacha-exporter-cli.exe"),
+        &root.join("app/nte-gacha-exporter-desktop.exe"),
+    ] {
+        if !file.is_file() {
+            bail!("missing file: {}", file.display())
+        }
+    }
+    Ok(launcher)
+}
+
 pub fn run_agent_launch(addr: &str, timeout: Duration) -> Result<LaunchOutput> {
     ensure_agent_app_fresh()?;
     let portable_root_input = default_agent_app_root();
@@ -54,12 +68,7 @@ pub fn run_agent_launch(addr: &str, timeout: Duration) -> Result<LaunchOutput> {
             portable_root_input.display()
         )
     })?;
-    let launcher = portable_root.join("nte-gacha-exporter.exe");
-    let desktop = portable_root
-        .join("app")
-        .join("nte-gacha-exporter-desktop.exe");
-    ensure_file(&launcher)?;
-    ensure_file(&desktop)?;
+    let launcher = portable_launcher(&portable_root)?;
 
     prepare_agent_addr(addr, timeout)?;
 
@@ -289,7 +298,7 @@ if ($null -eq $conn) {
 }
 $process = Get-Process -Id $conn.OwningProcess -ErrorAction Stop
 $name = $process.ProcessName
-if ($name -ne "nte-gacha-exporter" -and $name -ne "nte-gacha-exporter-desktop") {
+if ($name -notin @("nte-gacha-exporter", "nte-gacha-exporter-desktop", "nte-gacha-exporter-cli")) {
     throw "agent addr port $Port is owned by non-NTE process: pid=$($process.Id) name=$name"
 }
 if ($process.MainWindowHandle -ne 0) {

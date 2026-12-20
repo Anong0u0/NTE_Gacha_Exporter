@@ -1,6 +1,5 @@
 import type {
   AppApi,
-  AssetResolveRequest,
   CaptureMode,
   CaptureStartOptions,
   CaptureStatus,
@@ -217,11 +216,8 @@ export const mockApi: AppApi = {
   async updaterInstallStaged() {
     return undefined;
   },
-  async assetsResolveRefs(refs: AssetResolveRequest[]) {
-    return refs.map((ref) => ({
-      ...ref,
-      url: mockAssetDataUrl(ref.asset_ref, ref.kind ?? "asset"),
-    }));
+  async loadAssetResolver() {
+    return mockAssetDataUrl;
   },
   async windivertStatus() {
     return mockWindDivertStatus();

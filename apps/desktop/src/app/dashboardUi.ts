@@ -4,7 +4,6 @@ import type {
   BannerSummary,
   DashboardSelection,
   DashboardSelectionDetail,
-  DisplayRecord,
   FiveStarRecord,
   PityState,
   PityView,
@@ -21,6 +20,7 @@ type RankingRarity = (typeof rankingRarities)[number];
 type RankingRaritySelection = Record<RankingRarity, boolean>;
 export type FiveStarWallDisplayGroup = {
   key: string;
+  offset: number;
   hits: FiveStarRecord[];
   displayDistance: number;
   distanceMode: FiveStarDistanceMode;
@@ -120,11 +120,15 @@ export function createDashboardUi(deps: DashboardUiDeps) {
     if (!detail) return [];
     const mode = latestFiveStarDistanceMode.value;
     const groups = detail.five_star_wall[latestFiveStarWallMode.value][mode] ?? [];
+    let offset = 0;
     return groups.map((group) => {
+      const start = offset;
+      offset += group.hits.length;
       const hits = group.hits.map((index) => detail.five_star_wall_history[index]);
       const ids = hits.map((hit) => hit.record.record_id);
       return {
         key: ids.join(":"),
+        offset: start,
         hits,
         recordIds: ids.join(" "),
         displayDistance: group.distance,
@@ -138,12 +142,12 @@ export function createDashboardUi(deps: DashboardUiDeps) {
   const fiveWallExpanded = computed(() => Boolean(fiveWallExpandedByPoolKind.value[deps.selectedPoolKind.value]));
   const latestFiveStarEmptyText = computed(() => deps.t("dashboard.fiveStarRecordsEmpty"));
 
-  function latestFiveStarForPool(summary?: { pool_kind?: PoolKind; latest_5star?: DisplayRecord | null; latest_5star_any?: DisplayRecord | null } | null) {
+  function latestFiveStarForPool(summary?: PoolKindSummary | null) {
     if (!summary) return null;
     return summary.latest_5star_any ?? summary.latest_5star ?? null;
   }
 
-  function latestFiveStarNameForPool(summary?: { pool_kind?: PoolKind; latest_5star?: DisplayRecord | null; latest_5star_any?: DisplayRecord | null } | null) {
+  function latestFiveStarNameForPool(summary?: PoolKindSummary | null) {
     const record = latestFiveStarForPool(summary);
     return record ? formatQuantityName(record.item_name, record.count) : "-";
   }

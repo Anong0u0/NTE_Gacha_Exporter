@@ -10,33 +10,40 @@ workspace = true
 
 [lib]
 name = "nte_gacha_exporter_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "nte-gacha-exporter-desktop"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build.workspace = true
+find-msvc-tools.workspace = true
+nte-pack = { path = "../../../tools/nte-pack" }
+tauri-winres.workspace = true
 
 [features]
 default = []
-agent-smoke = ["tauri/devtools"]
+portable = ["dep:nte-gacha-exporter-cli"]
+agent-smoke = ["portable", "wry/devtools"]
 
 [dependencies]
+nte-gacha-exporter-cli = { path = "../../cli", optional = true }
 nte-automation = { path = "../../../crates/nte-automation" }
 nte-capture = { path = "../../../crates/nte-capture" }
 nte-core = { path = "../../../crates/nte-core" }
+nte-http = { path = "../../../crates/nte-http" }
 nte-store = { path = "../../../crates/nte-store" }
 nte-update = { path = "../../../crates/nte-update" }
 anyhow.workspace = true
+arcstr.workspace = true
+http.workspace = true
+miniz_oxide.workspace = true
+rfd.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json.workspace = true
 semver.workspace = true
 sha2.workspace = true
-tauri.workspace = true
-tauri-plugin-dialog.workspace = true
-ureq.workspace = true
+tao.workspace = true
+wry.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -45,6 +52,10 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+webview2-com.workspace = true
+windows.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

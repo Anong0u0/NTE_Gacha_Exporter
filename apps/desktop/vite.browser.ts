@@ -19,7 +19,7 @@ function connect(executable: string, client: WebSocketClient) {
 export function browserBackend(root: string, target: string): Plugin {
   return {
     name: "nte-browser-backend",
-    apply: "serve",
+    apply: (_, env) => env.command === "serve" && env.mode !== "desktop",
     configureServer(server) {
       const name = "nte-browser-backend";
       execFileSync("cargo", ["build", "--quiet", "--package", name], { cwd: root, stdio: "inherit" });

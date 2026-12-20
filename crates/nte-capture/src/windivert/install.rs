@@ -1,7 +1,6 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -124,11 +123,7 @@ pub(super) fn verify_windivert_zip_sha(hash: &str) -> Result<(), String> {
 }
 
 fn download_windivert_zip(path: &Path) -> Result<String, String> {
-    let response = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(30))
-        .timeout_write(Duration::from_secs(30))
-        .build()
+    let response = nte_http::agent()
         .get(WINDIVERT_DOWNLOAD_URL)
         .set("User-Agent", "nte-gacha-exporter-windivert")
         .call()

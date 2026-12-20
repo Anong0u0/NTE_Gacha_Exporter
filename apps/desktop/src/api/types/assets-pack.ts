@@ -1,10 +1,1 @@
-export type AssetResolveRequest = {
-  asset_ref: string;
-  kind?: string | null;
-};
-
-export type AssetResolveResult = {
-  asset_ref: string;
-  kind?: string | null;
-  url?: string | null;
-};
+export type AssetResolver = (ref: string, kind: string, decode?: boolean) => string | undefined;

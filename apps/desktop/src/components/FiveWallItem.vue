@@ -9,6 +9,7 @@ const props = defineProps<{ hit: FiveStarRecord; group: FiveStarWallDisplayGroup
 const app = useAppContext();
 
 const record = computed(() => props.hit.record);
+const imageUrl = computed(() => app.itemVisualUrl(record.value));
 const name = computed(() => app.formatQuantityName(record.value.item_name, record.value.count));
 const canFillPulls = computed(() => props.hit.pity_state === "at_least");
 const title = computed(() => {
@@ -46,8 +47,8 @@ const isAnchor = computed(() => props.hitIndex === 0);
     :aria-label="`${name} ${app.fiveWallDistanceLabel(group)}`"
     @click="canFillPulls && openManualDialog({ mode: 'edit', recordId: record.record_id })"
   >
-    <span class="five-wall-thumb" :class="{ empty: !app.hasRecordVisual(record) }">
-      <img v-if="app.hasRecordVisual(record)" :src="app.itemVisualUrl(record)" :alt="name" />
+    <span class="five-wall-thumb" :class="{ empty: !imageUrl }">
+      <img v-if="imageUrl" :src="imageUrl" :alt="name" />
       <span v-else>{{ record.item_name.slice(0, 1) }}</span>
     </span>
     <span v-if="(record.count ?? 1) > 1" class="five-wall-quantity" aria-hidden="true">x{{ record.count }}</span>

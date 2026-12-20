@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
+import { onBeforeUnmount, onMounted, watch, type Ref } from "vue";
 
 import {
   api,
@@ -20,6 +20,7 @@ import {
   type Settings,
   type SortDirection,
 } from "../api";
+import { scopeKey } from "./dashboardActions";
 import type { I18nKey } from "./i18n";
 import type { PoolKindFilter } from "./options";
 import type { RecordColumnId } from "./recordPrefs";
@@ -30,18 +31,15 @@ type AppRuntimeDeps = {
   errorText: Ref<string>;
   activeProfileName: Ref<string>;
   locale: Ref<string>;
-  uiLocale: Ref<string>;
   locales: Ref<string[]>;
   uiLocales: Ref<string[]>;
   summary: Ref<DashboardOverview | null>;
   selectedDashboardScope: Ref<DashboardSelection>;
   selectedPoolKind: Ref<PoolKind>;
-  detail: Ref<DashboardSelectionDetail | null>;
-  detailLoading: Ref<boolean>;
+  resetDetails(scope: DashboardSelection, detail: DashboardSelectionDetail): void;
   filterOptions: Ref<RecordFilterOptions>;
   recordRows: Ref<RecordRow[]>;
   recordTotal: Ref<number>;
-  chartEl: Ref<HTMLElement | null>;
   rankingDialogOpen: Ref<boolean>;
   recordPoolKind: Ref<PoolKindFilter>;
   recordBannerIds: Ref<string[]>;
@@ -71,14 +69,12 @@ type AppRuntimeDeps = {
   checkForUpdates(options: { silent?: boolean }): Promise<void>;
   clearCapturePolling(): void;
   clearDiagnosticPolling(): void;
-  disposeChart(): void;
-  renderChart(): void;
   currentRecordFilter(): RecordFilter;
   recordFilterKey(filter: RecordFilter): string;
   saveRecordViewPrefs(profileName?: string): void;
   normalizeDashboardScope(fallbackPoolKind?: PoolKind): void;
   loadDetail(): Promise<void>;
-  resolveVisibleAssets(): Promise<void>;
+  loadAssets(): Promise<void>;
   isRecordPrefsReady(): boolean;
   applyRecordViewPrefs(): void;
   normalizeRecordFilterSelection(): void;
@@ -100,28 +96,11 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
   onBeforeUnmount(() => {
     deps.clearCapturePolling();
     deps.clearDiagnosticPolling();
-    deps.disposeChart();
   });
 
-  watch(deps.chartEl, async (element) => {
-    if (!element) {
-      deps.disposeChart();
-      return;
-    }
-    await nextTick();
-    deps.renderChart();
-  });
-  watch(deps.detail, async () => {
-    await nextTick();
-    deps.renderChart();
-  }, { deep: true });
-  watch(deps.uiLocale, async () => {
-    await nextTick();
-    deps.renderChart();
-  });
-  watch(() => deps.selectedDashboardScope.value, () => {
+  watch(deps.selectedDashboardScope, () => {
     deps.rankingDialogOpen.value = false;
-  }, { deep: true });
+  });
   watch([
     deps.recordPoolKind,
     deps.recordBannerIds,
@@ -166,6 +145,7 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
         api.getSettings(),
         api.mapsList(),
         api.uiLocaleList(),
+        deps.loadAssets(),
       ]);
       deps.applySettings(settings);
       deps.locales.value = maps.locales;
@@ -187,25 +167,27 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
     }
   }
 
+  let refreshId = 0;
+
   async function refreshAll() {
     if (!deps.activeProfileName.value) return;
+    const id = ++refreshId;
+    const profile = deps.activeProfileName.value;
+    const locale = deps.locale.value;
     const requestedScope = deps.selectedDashboardScope.value;
-    const view = await api.profileAnalysisView(
-      deps.activeProfileName.value,
-      requestedScope,
-      deps.currentRecordFilter(),
-      deps.locale.value,
-    );
+    const filter = deps.currentRecordFilter();
+    const view = await api.profileAnalysisView(profile, requestedScope, filter, locale);
+    if (id !== refreshId || profile !== deps.activeProfileName.value || locale !== deps.locale.value) return;
     deps.summary.value = view.overview;
-    deps.detail.value = view.selected_detail;
-    deps.detailLoading.value = false;
+    deps.resetDetails(requestedScope, view.selected_detail);
     deps.filterOptions.value = view.record_filter_options;
+    ++recordLoadId;
     deps.recordRows.value = view.record_page.rows;
     deps.recordTotal.value = view.record_page.total;
     const firstActive = deps.summary.value.pool_kinds.find((pool) => pool.total_pulls > 0)?.pool_kind;
     deps.normalizeDashboardScope(firstActive);
-    const scopeChanged = !isSameDashboardScope(requestedScope, deps.selectedDashboardScope.value);
-    const beforeFilter = deps.recordFilterKey(deps.currentRecordFilter());
+    const scopeChanged = scopeKey(requestedScope) !== scopeKey(deps.selectedDashboardScope.value);
+    const beforeFilter = deps.recordFilterKey(filter);
     if (!deps.isRecordPrefsReady()) {
       deps.applyRecordViewPrefs();
     } else {
@@ -217,9 +199,6 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
       filterChanged ? loadRecords() : Promise.resolve(),
     ]);
     deps.statusText.value = deps.t("status.dashboardUpdated");
-    await deps.resolveVisibleAssets();
-    await nextTick();
-    deps.renderChart();
   }
 
   async function loadFilterOptions() {
@@ -230,16 +209,17 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
     );
   }
 
+  let recordLoadId = 0;
+
   async function loadRecords() {
     if (!deps.activeProfileName.value) return;
-    const result = await api.recordPage(
-      deps.activeProfileName.value,
-      deps.currentRecordFilter(),
-      deps.locale.value,
-    );
+    const requestId = ++recordLoadId;
+    const profile = deps.activeProfileName.value;
+    const locale = deps.locale.value;
+    const result = await api.recordPage(profile, deps.currentRecordFilter(), locale);
+    if (requestId !== recordLoadId || profile !== deps.activeProfileName.value || locale !== deps.locale.value) return;
     deps.recordRows.value = result.rows;
     deps.recordTotal.value = result.total;
-    await deps.resolveVisibleAssets();
   }
 
   return {
@@ -248,10 +228,4 @@ export function createAppRuntime(deps: AppRuntimeDeps) {
     loadFilterOptions,
     loadRecords,
   };
-}
-
-function isSameDashboardScope(left: DashboardSelection, right: DashboardSelection) {
-  if (left.kind !== right.kind || left.pool_kind !== right.pool_kind) return false;
-  if (left.kind === "pool_kind" || right.kind === "pool_kind") return true;
-  return left.occurrence_id === right.occurrence_id;
 }

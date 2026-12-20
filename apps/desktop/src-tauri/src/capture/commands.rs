@@ -1,12 +1,11 @@
-#[tauri::command]
 pub(crate) fn capture_start(
-    app: AppHandle<Wry>,
-    state: State<'_, AppState>,
+    app: &AppHandle,
     profile_name: String,
     locale: Option<String>,
     mode: Option<CaptureMode>,
     options: Option<CaptureStartOptions>,
 ) -> Result<CaptureStatus, ApiError> {
+    let state = app.state.as_ref();
     let mode = mode.unwrap_or(CaptureMode::LiveOnly);
     if admin_relaunch_required()? {
         return Err(api_error_message(
@@ -14,15 +13,15 @@ pub(crate) fn capture_start(
             "capture requires administrator permission",
         ));
     }
-    let locale = with_store(&state, |store| {
+    let locale = with_store(state, |store| {
         let locale = load_locale_or_settings(store, locale)?;
         store.dashboard_overview(&profile_name, &locale)?;
         Ok(locale)
     })?;
-    let output_raw = with_store(&state, |store| Ok(Some(capture_raw_output_path(store))))?;
+    let output_raw = with_store(state, |store| Ok(Some(capture_raw_output_path(store))))?;
     let mut status = start_rust_capture_session(
-        app,
-        &state,
+        app.clone(),
+        state,
         &profile_name,
         &locale,
         mode,
@@ -46,27 +45,25 @@ pub(crate) fn capture_start(
             },
         );
     if capture_state_can_merge(&status.state) {
-        return capture_status_with_merge(&state, &status.session_id);
+        return capture_status_with_merge(state, &status.session_id);
     }
     Ok(status)
 }
 
-#[tauri::command]
 pub(crate) fn capture_status(
-    state: State<'_, AppState>,
+    state: &AppState,
     session_id: String,
 ) -> Result<CaptureStatus, ApiError> {
-    capture_status_with_merge(&state, &session_id)
+    capture_status_with_merge(state, &session_id)
 }
 
-#[tauri::command]
 pub(crate) fn capture_stop(
-    state: State<'_, AppState>,
+    state: &AppState,
     session_id: String,
 ) -> Result<CaptureStatus, ApiError> {
-    let session = capture_runtime_session(&state, &session_id)?;
+    let session = capture_runtime_session(state, &session_id)?;
     request_capture_stop(&session);
-    capture_status_with_merge(&state, &session_id)
+    capture_status_with_merge(state, &session_id)
 }
 
 fn request_capture_stop(session: &CaptureRuntimeSession) {

@@ -2,7 +2,7 @@
 param(
     [switch]$ChecksOnly,
     [switch]$SkipInstall,
-    [switch]$SkipTauriBuild,
+    [Alias("SkipTauriBuild")][switch]$SkipBuild,
     [switch]$SkipPortableStage,
     [switch]$SkipSmoke,
     [switch]$AllowGnuRust,
@@ -34,10 +34,10 @@ Write-Host "Repo: $projectRoot"
 Write-Ok "version -> $desktopVersion"
 Write-Ok "tag -> $normalizedTagName"
 $requiredCommands = @()
-$needsBun = $ChecksOnly -or (-not $SkipInstall) -or (-not $SkipTauriBuild)
-$needsRust = $ChecksOnly -or (-not $SkipTauriBuild)
+$needsBun = $ChecksOnly -or (-not $SkipInstall) -or (-not $SkipBuild)
+$needsRust = $ChecksOnly -or (-not $SkipBuild)
 if ($needsBun) {
-    $requiredCommands += @("bun", "bunx", "node")
+    $requiredCommands += @("bun", "node")
 }
 if ($needsRust) {
     $requiredCommands += @("cargo", "rustc")
@@ -58,29 +58,9 @@ if (-not $SkipInstall) {
     Invoke-External -Name "bun install" -FilePath "bun" -Arguments @("install", "--frozen-lockfile") -WorkingDirectory $desktopRoot
 }
 
-if (-not $SkipTauriBuild) {
-    $tauriBuildArgs = @("run", "tauri", "build", "--no-bundle")
-    $bunxTauriBuildArgs = @("@tauri-apps/cli", "build", "--no-bundle")
-
-    $localTauriCandidates = @(
-        (Join-Path $desktopRoot "node_modules\.bin\tauri.cmd"),
-        (Join-Path $desktopRoot "node_modules\.bin\tauri.exe"),
-        (Join-Path $desktopRoot "node_modules\.bin\tauri")
-    )
-    $hasLocalTauri = $false
-    foreach ($path in $localTauriCandidates) {
-        if (Test-Path -LiteralPath $path -PathType Leaf) {
-            $hasLocalTauri = $true
-            break
-        }
-    }
-    if ($hasLocalTauri) {
-        Invoke-External -Name "Tauri build" -FilePath "bun" -Arguments $tauriBuildArgs -WorkingDirectory $desktopRoot
-    }
-    else {
-        Invoke-External -Name "Tauri build via bunx" -FilePath "bunx" -Arguments $bunxTauriBuildArgs -WorkingDirectory $desktopRoot
-    }
-    Invoke-External -Name "Portable tools build" -FilePath "cargo" -Arguments @("build", "--release", "-p", "nte-gacha-exporter-cli") -WorkingDirectory $projectRoot
+if (-not $SkipBuild) {
+    Invoke-PortableDesktopBuild -ProjectRoot $projectRoot
+    Invoke-PortableToolsBuild -ProjectRoot $projectRoot
 }
 
 $portableRoot = $null

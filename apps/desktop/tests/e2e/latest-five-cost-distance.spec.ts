@@ -15,6 +15,55 @@ const sameTenAllRecordIds = [
 const sameTenFocusedRecordIds = ["mock-fork-cost-160", "mock-fork-cost-156"];
 const sameTenAllGroupKey = sameTenAllRecordIds.join(":");
 
+test("revisiting a pool reuses its own detail and ignores a late response from another pool", async ({ page }) => {
+  await useMockScenario(page, "latest-five-cost-distance", [defaultPrefsKey, altPrefsKey]);
+  await page.goto("/");
+  const total = page.locator(".summary-metric-card--total-pulls .summary-metric-value");
+  await expect(page.locator(".rarity-share-row").first()).toBeVisible();
+  await expect(total).toHaveText("3");
+
+  const probe = await page.evaluateHandle(async (path) => {
+    const { api }: typeof import("../../src/api") = await import(path);
+    const read = api.dashboardScopeDetail;
+    const requests: string[] = [];
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    let first: ReturnType<typeof read>;
+    api.dashboardScopeDetail = (...args) => {
+      requests.push(args[0]);
+      const detail = read(...args);
+      if (requests.length > 1) return detail;
+      first = blocked.then(() => detail);
+      return first;
+    };
+    return { requests, resume: async () => { release(); await first; } };
+  }, "/src/api/index.ts");
+
+  const limited = page.locator('.pool-strip [data-pool-kind="monopoly_limited"]');
+  const fork = page.locator('.pool-strip [data-pool-kind="fork_lottery"]');
+  await fork.hover();
+  await page.mouse.down();
+  await expect(limited).toHaveAttribute("aria-pressed", "true");
+  expect(await probe.evaluate((state) => state.requests)).toEqual([defaultProfile]);
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await expect(limited).toHaveAttribute("aria-pressed", "true");
+
+  await fork.click();
+  await limited.press("Enter");
+  await probe.evaluate((state) => state.resume());
+  await expect(total).toHaveText("3");
+  await selectForkPool(page);
+  await expect(total).toHaveText("300");
+  expect(await probe.evaluate((state) => state.requests)).toEqual([defaultProfile]);
+
+  await createProfile(page, altProfile);
+  await limited.press("Enter");
+  await expect(page.locator(".rarity-share-row").first()).toBeVisible();
+  await expect(total).toHaveText("3");
+  expect(await probe.evaluate((state) => state.requests.at(-1))).toBe(altProfile);
+});
+
 test("1130px keeps same-ten hits full-size and filters x5 to x2", async ({ page }) => {
   await useMockScenario(page, "latest-five-cost-distance", [defaultPrefsKey, altPrefsKey]);
   await page.setViewportSize({ width: 1130, height: 900 });

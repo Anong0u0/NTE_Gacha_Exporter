@@ -1,6 +1,5 @@
-#[tauri::command]
 pub(crate) fn diagnostic_start(
-    state: State<'_, AppState>,
+    state: &AppState,
     duration_seconds: Option<u64>,
     mode: Option<DiagnosticMode>,
 ) -> Result<DiagnosticStatus, ApiError> {
@@ -10,25 +9,23 @@ pub(crate) fn diagnostic_start(
             "capture diagnostic requires administrator permission",
         ));
     }
-    start_diagnostic_session(&state, duration_seconds, mode)
+    start_diagnostic_session(state, duration_seconds, mode)
 }
 
-#[tauri::command]
 pub(crate) fn diagnostic_status(
-    state: State<'_, AppState>,
+    state: &AppState,
     session_id: String,
 ) -> Result<DiagnosticStatus, ApiError> {
-    diagnostic_status_inner(&state, &session_id)
+    diagnostic_status_inner(state, &session_id)
 }
 
-#[tauri::command]
 pub(crate) fn diagnostic_cancel(
-    state: State<'_, AppState>,
+    state: &AppState,
     session_id: String,
 ) -> Result<DiagnosticStatus, ApiError> {
-    let session = diagnostic_runtime_session(&state, &session_id)?;
+    let session = diagnostic_runtime_session(state, &session_id)?;
     request_diagnostic_cancel(&session);
-    diagnostic_status_inner(&state, &session_id)
+    diagnostic_status_inner(state, &session_id)
 }
 
 fn request_diagnostic_cancel(session: &DiagnosticRuntimeSession) {
@@ -67,7 +64,7 @@ pub(crate) fn join_diagnostic_shutdown(sessions: &[Arc<DiagnosticRuntimeSession>
 }
 
 pub(crate) fn start_diagnostic_session(
-    state: &State<'_, AppState>,
+    state: &AppState,
     duration_seconds: Option<u64>,
     mode: Option<DiagnosticMode>,
 ) -> Result<DiagnosticStatus, ApiError> {

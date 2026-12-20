@@ -1,4 +1,4 @@
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { openFile, saveFile } from "../api/transport";
 import type { Ref } from "vue";
 
 import { api, type BackupReport, type ImportReport, type RestoreReport, type Settings } from "../api";
@@ -37,7 +37,7 @@ export function createDataOperations(deps: DataOperationDeps) {
 
   async function pickExportFile(mode: ExportMode) {
     deps.exportMode.value = mode;
-    const selected = await save({
+    const selected = await saveFile({
       title: mode === "json" ? deps.t("import.publicJson") : "CSV",
       defaultPath: mode === "json" ? `${deps.activeProfileName.value}-history.json` : `${deps.activeProfileName.value}-history.csv`,
       filters:
@@ -65,7 +65,7 @@ export function createDataOperations(deps: DataOperationDeps) {
   }
 
   async function pickBackupFile() {
-    const selected = await save({
+    const selected = await saveFile({
       title: deps.t("import.createBackup"),
       defaultPath: `${deps.activeProfileName.value}-nte-data-backup.zip`,
       filters: [{ name: "Backup zip", extensions: ["zip"] }],
@@ -85,9 +85,8 @@ export function createDataOperations(deps: DataOperationDeps) {
   }
 
   async function pickRestoreFile() {
-    const selected = await open({
+    const selected = await openFile({
       title: deps.t("import.restoreBackup"),
-      multiple: false,
       filters: [{ name: "Backup zip", extensions: ["zip"] }],
     });
     if (typeof selected === "string") {

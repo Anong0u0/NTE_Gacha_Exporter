@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State, Wry};
 
+use crate::AppHandle;
 use crate::capture::{CaptureMode, CaptureStartOptions};
 use crate::diagnostic::DiagnosticMode;
 use crate::error::{ApiError, api_error, api_error_message};
@@ -27,10 +27,8 @@ pub(crate) struct PendingAdminDiagnostic {
     pub(crate) mode: DiagnosticMode,
 }
 
-#[tauri::command]
 pub(crate) fn request_admin_capture_start(
-    app: AppHandle<Wry>,
-    state: State<'_, AppState>,
+    app: &AppHandle,
     profile_name: String,
     locale: Option<String>,
     mode: Option<CaptureMode>,
@@ -40,7 +38,7 @@ pub(crate) fn request_admin_capture_start(
     if !admin_relaunch_required()? {
         return Ok(false);
     }
-    let locale = with_store(&state, |store| {
+    let locale = with_store(&app.state, |store| {
         let locale = nte_store::load_locale_or_settings(store, locale)?;
         store.dashboard_overview(&profile_name, &locale)?;
         Ok(locale)
@@ -53,13 +51,12 @@ pub(crate) fn request_admin_capture_start(
     };
     let path = write_admin_capture_payload(&payload)?;
     relaunch_admin_with_capture_payload(&path)?;
-    app.exit(0);
+    app.exit();
     Ok(true)
 }
 
-#[tauri::command]
 pub(crate) fn request_admin_diagnostic_start(
-    app: AppHandle<Wry>,
+    app: &AppHandle,
     duration_seconds: Option<u64>,
     mode: Option<DiagnosticMode>,
 ) -> Result<bool, ApiError> {
@@ -72,7 +69,7 @@ pub(crate) fn request_admin_diagnostic_start(
     };
     let path = write_admin_diagnostic_payload(&payload)?;
     relaunch_admin_with_diagnostic_payload(&path)?;
-    app.exit(0);
+    app.exit();
     Ok(true)
 }
 
@@ -80,9 +77,8 @@ fn default_diagnostic_mode() -> DiagnosticMode {
     DiagnosticMode::Pktmon
 }
 
-#[tauri::command]
 pub(crate) fn take_pending_admin_capture(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<PendingAdminCapture>, ApiError> {
     state
         .pending_admin_capture
@@ -93,9 +89,8 @@ pub(crate) fn take_pending_admin_capture(
         .map(|mut pending| pending.take())
 }
 
-#[tauri::command]
 pub(crate) fn take_pending_admin_diagnostic(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<PendingAdminDiagnostic>, ApiError> {
     state
         .pending_admin_diagnostic

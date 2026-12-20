@@ -164,9 +164,66 @@
   padding: 10px 12px;
 }
 
-.pool-strip button.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+:is(.pool-strip, .banner-thumb-rail) button {
+  position: relative;
+}
+
+@media (forced-colors: active) {
+  :is(.pool-strip, .banner-thumb-rail) button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+}
+
+@media (forced-colors: none) {
+  /* Fade the selected surface separately so the button contents don't repaint on every frame. */
+  :is(.pool-strip, .banner-thumb-rail) button {
+    isolation: isolate;
+    background: transparent;
+    border-color: transparent;
+    transition: color 160ms ease;
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button:hover {
+    border-color: transparent;
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button::before,
+  :is(.pool-strip, .banner-thumb-rail) button::after {
+    content: "";
+    position: absolute;
+    /* Center both borders after the browser snaps their width to device pixels. */
+    box-sizing: content-box;
+    inset: -2px;
+    width: 100%;
+    height: 100%;
+    margin: auto;
+    z-index: -1;
+    border-radius: inherit;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-panel);
+    transition: border-color 160ms ease;
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button:is(:hover, :focus-visible)::before {
+    border-color: var(--accent);
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button::after {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button.active::before {
+    visibility: hidden;
+    transition: visibility 0s 160ms;
+  }
+
+  :is(.pool-strip, .banner-thumb-rail) button.active::after {
+    opacity: 1;
+  }
 }
 
 .pool-strip small {
@@ -268,7 +325,6 @@
   grid-template-rows: minmax(0, 1fr);
   padding: 6px;
   text-align: center;
-  position: relative;
 }
 
 .banner-thumb-rail .rail-meta {
@@ -292,11 +348,6 @@
 
 .banner-thumb-rail button:hover .rail-meta {
   opacity: 1;
-}
-
-.banner-thumb-rail button.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .banner-thumb-rail button.is-fork-banner {
