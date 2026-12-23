@@ -239,7 +239,6 @@ mod tests {
                 width: 39,
                 height: 45,
             },
-            scale: 1.25,
             searched_rect: crate::model::Rect {
                 x: 80,
                 y: 180,

@@ -1,6 +1,6 @@
 
 const SUPPORT_SCHEMA: &str = "nte-gacha-capture-support";
-const SUPPORT_SCHEMA_VERSION: u32 = 3;
+const SUPPORT_SCHEMA_VERSION: u32 = 4;
 const CAPTURE_SUPPORT_RETENTION_LIMIT: usize = 3;
 const SUPPORT_DATA_DIR: &str = "data";
 const SUPPORT_DIR: &str = "support";

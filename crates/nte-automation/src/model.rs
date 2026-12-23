@@ -22,7 +22,6 @@ pub struct TemplateMatch {
     pub gray_score: f32,
     pub point: Point,
     pub size: Size,
-    pub scale: f32,
     pub searched_rect: Rect,
     pub candidate_count: u64,
 }

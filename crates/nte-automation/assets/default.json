@@ -142,8 +142,8 @@
     "forkDetailFileIcon": {
       "file": "templates/fork_detail_file_icon.png",
       "rect": {
-        "x": 1708,
-        "y": 262,
+        "x": 1707,
+        "y": 261,
         "width": 66,
         "height": 66
       },
