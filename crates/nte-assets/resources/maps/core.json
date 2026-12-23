@@ -5,7 +5,6 @@
     "1003": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_003.player_003",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_003x100.player_003x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_05_s.YH_UI_bg_card_show_strip_05_s"
       },
       "rarity": 5,
@@ -15,7 +14,6 @@
     "1004": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_004.player_004",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_004x100.player_004x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_06_s.YH_UI_bg_card_show_strip_06_s"
       },
       "rarity": 5,
@@ -25,7 +23,6 @@
     "1008": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_008.player_008",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_008x100.player_008x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_07_s.YH_UI_bg_card_show_strip_07_s"
       },
       "rarity": 4,
@@ -35,7 +32,6 @@
     "1010": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_010.player_010",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_010x100.player_010x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_08_s.YH_UI_bg_card_show_strip_08_s"
       },
       "rarity": 5,
@@ -45,7 +41,6 @@
     "1019": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_019.player_019",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_019x100.player_019x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_09_s.YH_UI_bg_card_show_strip_09_s"
       },
       "rarity": 4,
@@ -55,7 +50,6 @@
     "1020": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_020.player_020",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_020.player_020",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_18_s.YH_UI_bg_card_show_strip_18_s"
       },
       "rarity": 4,
@@ -65,7 +59,6 @@
     "1021": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_021.player_021",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_021_100.player_021_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_13_s.YH_UI_bg_card_show_strip_13_s"
       },
       "rarity": 4,
@@ -75,7 +68,6 @@
     "1023": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_028.player_028",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_028x100.player_028x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_15_s.YH_UI_bg_card_show_strip_15_s"
       },
       "rarity": 5,
@@ -85,7 +77,6 @@
     "1025": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_012.player_012",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_012_100.player_012_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_17_s.YH_UI_bg_card_show_strip_17_s"
       },
       "rarity": 5,
@@ -95,7 +86,6 @@
     "1033": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_015.player_015",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_015x100.player_015x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_11_s.YH_UI_bg_card_show_strip_11_s"
       },
       "rarity": 4,
@@ -105,7 +95,6 @@
     "1036": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_canhong.player_canhong",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_canhong_100.player_canhong_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_60_s.YH_UI_bg_card_show_strip_60_s"
       },
       "rarity": 5,
@@ -115,7 +104,6 @@
     "1039": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_027.player_027",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_027x100.player_027x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_12_s.YH_UI_bg_card_show_strip_12_s"
       },
       "rarity": 5,
@@ -125,17 +113,40 @@
     "1042": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_heiyu.player_heiyu",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_heiyu_100.player_heiyu_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1042_s.Card_Likeability_1042_s"
       },
       "rarity": 5,
       "category": "character",
       "color": "#B99B3C"
     },
+    "1044": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_1044_0/200_Fashion_1044_0.200_Fashion_1044_0",
+        "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1044_s.Card_Likeability_1044_s"
+      },
+      "rarity": 5,
+      "category": "character",
+      "color": "#4079CC"
+    },
+    "1046": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_046.player_046"
+      },
+      "rarity": 5,
+      "category": "character",
+      "color": "#4453E6"
+    },
+    "1051": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_009.player_009"
+      },
+      "rarity": 5,
+      "category": "character",
+      "color": "#4453E6"
+    },
     "1052": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_013.player_013",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/player_013x100.player_013x100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_14_s.YH_UI_bg_card_show_strip_14_s"
       },
       "rarity": 5,
@@ -145,7 +156,6 @@
     "1054": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_005.player_005",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_005_100.player_005_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_16_s.YH_UI_bg_card_show_strip_16_s"
       },
       "rarity": 5,
@@ -155,7 +165,6 @@
     "1055": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_104.player_104",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_104_100.player_104_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_04_s.YH_UI_bg_card_show_strip_04_s"
       },
       "rarity": 5,
@@ -165,7 +174,6 @@
     "1057": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_mingyin.player_mingyin",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_mingyin_100.player_mingyin_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1057_s.Card_Likeability_1057_s"
       },
       "rarity": 5,
@@ -175,7 +183,6 @@
     "1070": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_haiyue.player_haiyue",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_haiyue_100.player_haiyue_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_36_s.YH_UI_bg_card_show_strip_36_s"
       },
       "rarity": 4,
@@ -185,7 +192,6 @@
     "1071": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_kaesi1.player_kaesi1",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_kaesi1_100.player_kaesi1_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_46_s.YH_UI_bg_card_show_strip_46_s"
       },
       "rarity": 5,
@@ -195,7 +201,6 @@
     "1072": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_lingke.player_lingke",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_lingke_100.player_lingke_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_61_s.YH_UI_bg_card_show_strip_61_s"
       },
       "rarity": 5,
@@ -205,7 +210,6 @@
     "1073": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_073.player_073",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_073_100.player_073_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_19_s.YH_UI_bg_card_show_strip_19_s"
       },
       "rarity": 5,
@@ -219,12 +223,11 @@
       },
       "rarity": 5,
       "category": "character",
-      "color": "#4079CC"
+      "color": "#4453E6"
     },
     "1075": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_yiluoyi.player_yiluoyi",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_yiluoyi_100.player_yiluoyi_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_47_s.YH_UI_bg_card_show_strip_47_s"
       },
       "rarity": 5,
@@ -234,12 +237,20 @@
     "1076": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_zhenhong.player_zhenhong",
-        "head_icon": "/Game/UI/UI_Icon/AvatarImage/100/player_zhenhong_100.player_zhenhong_100",
         "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/YH_UI_bg_card_show_strip_48_s.YH_UI_bg_card_show_strip_48_s"
       },
       "rarity": 5,
       "category": "character",
       "color": "#9B376D"
+    },
+    "1078": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1078/Fashion_1078_0/200_Fashion_1078_0.200_Fashion_1078_0",
+        "banner": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1078_s.Card_Likeability_1078_s"
+      },
+      "rarity": 5,
+      "category": "character",
+      "color": "#2544A9"
     },
     "1090": {
       "asset_refs": {
@@ -294,7 +305,7 @@
         "portrait": "/Game/UI/UI/Appearance/Fashion/1024/YH_lihui_fashionshop_yiluoyi3.YH_lihui_fashionshop_yiluoyi3"
       },
       "rarity": 5,
-      "category": "inventory",
+      "category": "fashion",
       "color": "#000000"
     },
     "Fashion_Glide_1004": {
@@ -324,6 +335,14 @@
     "Fashion_Glide_1042": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Item/Fashion_Glide_1024_256.Fashion_Glide_1024_256"
+      },
+      "rarity": 4,
+      "category": "glider",
+      "color": "#000000"
+    },
+    "Fashion_Glide_1044": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_Glide_1044/256_Fashion_Glide_1044.256_Fashion_Glide_1044"
       },
       "rarity": 4,
       "category": "glider",
@@ -385,6 +404,14 @@
       "category": "glider",
       "color": "#000000"
     },
+    "Fashion_Glide_1078": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1078/Fashion_Glide_1078/256_Fashion_Glide_1078.256_Fashion_Glide_1078"
+      },
+      "rarity": 4,
+      "category": "glider",
+      "color": "#000000"
+    },
     "Fashion_Glide_1090": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Appearance/1090/Fashion_Glide_1090/256_Fashion_Glide_1090.256_Fashion_Glide_1090"
@@ -428,6 +455,16 @@
         "icon": "/Game/UI/UI_Icon/AvatarImage/200/player_heiyu2.player_heiyu2",
         "head_icon": "/Game/UI/UI_Icon/AvatarImage/256/player_heiyu2_256.player_heiyu2_256",
         "portrait": "/Game/UI/UI/Appearance/Fashion/1024/YH_lihui_fashionshop_heiyu2.YH_lihui_fashionshop_heiyu2"
+      },
+      "rarity": 5,
+      "category": "fashion",
+      "color": "#000000"
+    },
+    "Fashion_character_1044_01": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_1044_1/200_Fashion_1044_1.200_Fashion_1044_1",
+        "head_icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_1044_1/256_Fashion_1044_1.256_Fashion_1044_1",
+        "portrait": "/Game/UI/UI_Icon/Appearance/1044/Fashion_1044_1/1024_Fashion_1044_1.1024_Fashion_1044_1"
       },
       "rarity": 5,
       "category": "fashion",
@@ -493,6 +530,16 @@
       "category": "fashion",
       "color": "#000000"
     },
+    "Fashion_character_1078_02": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1078/Fashion_1078_2/200_Fashion_1078_2.200_Fashion_1078_2",
+        "head_icon": "/Game/UI/UI_Icon/Appearance/1078/Fashion_1078_2/256_Fashion_1078_2.256_Fashion_1078_2",
+        "portrait": "/Game/UI/UI_Icon/Appearance/1078/Fashion_1078_2/1024_Fashion_1078_2.1024_Fashion_1078_2"
+      },
+      "rarity": 5,
+      "category": "fashion",
+      "color": "#000000"
+    },
     "Fashion_character_1090_02": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Appearance/1090/Fashion_1090_2/200_Fashion_1090_2.200_Fashion_1090_2",
@@ -548,6 +595,15 @@
       "category": "vehicle_module",
       "color": "#000000"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_Vehicle_1044/256_Fashion_Vehicle_1044.256_Fashion_Vehicle_1044",
+        "head_icon": "/Game/UI/UI_Icon/Appearance/1044/Fashion_Vehicle_1044/100_Fashion_Vehicle_1044.100_Fashion_Vehicle_1044"
+      },
+      "rarity": 5,
+      "category": "vehicle_module",
+      "color": "#000000"
+    },
     "Fashion_vehicle_1052_V024": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Item/Fashion_vehicle_1052_V024.Fashion_vehicle_1052_V024",
@@ -587,10 +643,10 @@
     "Fashion_vehicle_1074_V060b": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Appearance/1074/Fashion_Vehicle_1074/256_Fashion_Vehicle_1074.256_Fashion_Vehicle_1074",
-        "head_icon": "/Game/UI/UI_Icon/Appearance/1074/Fashion_Vehicle_1074/100_Fashion_Vehicle_1074.100_Fashion_Vehicle_1074"
+        "head_icon": "/Game/UI/UI/Vehicle/icon/YH_UI_car_icon_V060b_Decal_001.YH_UI_car_icon_V060b_Decal_001"
       },
       "rarity": 5,
-      "category": "inventory",
+      "category": "vehicle_module",
       "color": "#000000"
     },
     "Fashion_vehicle_1075_V006": {
@@ -606,6 +662,15 @@
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Item/Fashion_vehicle_1076_V024.Fashion_vehicle_1076_V024",
         "head_icon": "/Game/UI/UI/Vehicle/icon/YH_UI_car_icon_V039_Decal_01_.YH_UI_car_icon_V039_Decal_01_"
+      },
+      "rarity": 5,
+      "category": "vehicle_module",
+      "color": "#000000"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Appearance/1078/Fashion_Vehicle_1078/256_Fashion_Vehicle_1078.256_Fashion_Vehicle_1078",
+        "head_icon": "/Game/UI/UI/Vehicle/icon/YH_UI_car_icon_V027_Decal_001.YH_UI_car_icon_V027_Decal_001"
       },
       "rarity": 5,
       "category": "vehicle_module",
@@ -800,6 +865,14 @@
       "category": "fork",
       "color": "#000000"
     },
+    "fork_ellie": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Fork/fork_ellie_256.fork_ellie_256",
+        "head_icon": "/Game/UI/UI_Icon/Fork/fork_ellie_100.fork_ellie_100"
+      },
+      "rarity": 5,
+      "category": "fork"
+    },
     "fork_elyms": {
       "asset_refs": {
         "icon": "/Game/UI/UI_Icon/Fork/fork_elyms_256.fork_elyms_256",
@@ -869,6 +942,14 @@
       "rarity": 5,
       "category": "fork",
       "color": "#000000"
+    },
+    "fork_nitsa": {
+      "asset_refs": {
+        "icon": "/Game/UI/UI_Icon/Fork/fork_nitsa_256.fork_nitsa_256",
+        "head_icon": "/Game/UI/UI_Icon/Fork/fork_nitsa_100.fork_nitsa_100"
+      },
+      "rarity": 5,
+      "category": "fork"
     },
     "fork_nonos": {
       "asset_refs": {
@@ -984,6 +1065,7 @@
     "Fashion_glide_1010": "Fashion_Glide_1010",
     "Fashion_glide_1036": "Fashion_Glide_1036",
     "Fashion_glide_1042": "Fashion_Glide_1042",
+    "Fashion_glide_1044": "Fashion_Glide_1044",
     "Fashion_glide_1052": "Fashion_Glide_1052",
     "Fashion_glide_1057": "Fashion_Glide_1057",
     "Fashion_glide_1071": "Fashion_Glide_1071",
@@ -991,6 +1073,7 @@
     "Fashion_glide_1074": "Fashion_Glide_1074",
     "Fashion_glide_1075": "Fashion_Glide_1075",
     "Fashion_glide_1076": "Fashion_Glide_1076",
+    "Fashion_glide_1078": "Fashion_Glide_1078",
     "Fashion_glide_1090": "Fashion_Glide_1090",
     "Fork_TigerTally": "fork_TigerTally",
     "fork_Vine": "fork_vine"
@@ -1019,6 +1102,11 @@
         "fork_twinbirds"
       ]
     },
+    "ForkLottery_Huili": {
+      "pickup_item_ids": [
+        "fork_ellie"
+      ]
+    },
     "ForkLottery_Kaesi": {
       "pickup_item_ids": [
         "fork_GoldWool"
@@ -1037,6 +1125,11 @@
     "ForkLottery_Nanali": {
       "pickup_item_ids": [
         "fork_TigerTally"
+      ]
+    },
+    "ForkLottery_Nixia": {
+      "pickup_item_ids": [
+        "fork_nitsa"
       ]
     },
     "ForkLottery_Xun": {
@@ -1237,6 +1330,34 @@
       "rule_id": "monopoly_limited",
       "rate_up_4": [],
       "source_id": "Lottery_Exe"
+    },
+    "Lottery_Nixia": {
+      "rate_up_5": [
+        "1078"
+      ],
+      "pool_id": "CardPool_Character",
+      "pool_kind": "monopoly_limited",
+      "banner_type": "limited",
+      "asset_refs": {
+        "image": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1078_s.Card_Likeability_1078_s"
+      },
+      "rule_id": "monopoly_limited",
+      "rate_up_4": [],
+      "source_id": "Lottery_Nixia"
+    },
+    "Lottery_Huili": {
+      "rate_up_5": [
+        "1044"
+      ],
+      "pool_id": "CardPool_Character",
+      "pool_kind": "monopoly_limited",
+      "banner_type": "limited",
+      "asset_refs": {
+        "image": "/Game/UI/UI/PlayerInfo/BusinessCards/Card_Small/Card_Likeability_1044_s.Card_Likeability_1044_s"
+      },
+      "rule_id": "monopoly_limited",
+      "rate_up_4": [],
+      "source_id": "Lottery_Huili"
     },
     "ForkLottery_Nanali": {
       "currency_count": 10,
@@ -1441,6 +1562,40 @@
       },
       "currency_id": "WeaponGacha",
       "source_id": "ForkLottery_Exe"
+    },
+    "ForkLottery_Nixia": {
+      "currency_count": 10,
+      "pool_id": "ForkLottery_Nixia",
+      "pool_kind": "fork_lottery",
+      "banner_type": "fork",
+      "roll_unit": 10,
+      "rate_up_5": [
+        "fork_nitsa"
+      ],
+      "rate_up_4": [],
+      "rule_id": "fork_lottery_s",
+      "asset_refs": {
+        "image": "/Game/UI/UI_Icon/Fork/fork_nitsa_256.fork_nitsa_256"
+      },
+      "currency_id": "WeaponGacha",
+      "source_id": "ForkLottery_Nixia"
+    },
+    "ForkLottery_Huili": {
+      "currency_count": 10,
+      "pool_id": "ForkLottery_Huili",
+      "pool_kind": "fork_lottery",
+      "banner_type": "fork",
+      "roll_unit": 10,
+      "rate_up_5": [
+        "fork_ellie"
+      ],
+      "rate_up_4": [],
+      "rule_id": "fork_lottery_s",
+      "asset_refs": {
+        "image": "/Game/UI/UI_Icon/Fork/fork_ellie_256.fork_ellie_256"
+      },
+      "currency_id": "WeaponGacha",
+      "source_id": "ForkLottery_Huili"
     }
   },
   "gacha_rules": {

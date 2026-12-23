@@ -83,6 +83,15 @@
     "1042": {
       "name": "角色·黑羽"
     },
+    "1044": {
+      "name": "角色·绘莉"
+    },
+    "1046": {
+      "name": "角色·「零」"
+    },
+    "1051": {
+      "name": "角色·「零」"
+    },
     "1052": {
       "name": "角色·浔"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "角色·真红"
     },
+    "1078": {
+      "name": "角色·妮夏"
+    },
     "1090": {
       "name": "角色·曳尔沐"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "滑翔翼·预兆鸟"
     },
+    "Fashion_Glide_1044": {
+      "name": "滑翔翼·糖霜云迹"
+    },
     "Fashion_Glide_1052": {
       "name": "滑翔翼·幽兰"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "滑翔翼·蔽日之影"
     },
+    "Fashion_Glide_1078": {
+      "name": "滑翔翼·发散思维"
+    },
     "Fashion_Glide_1090": {
       "name": "滑翔翼·出游浮标"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "时装·红与黑"
+    },
+    "Fashion_character_1044_01": {
+      "name": "时装·鸢尾协奏"
     },
     "Fashion_character_1052_01": {
       "name": "时装·兰花不菲"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "时装·地海高校生"
     },
+    "Fashion_character_1078_02": {
+      "name": "时装·山黛月波"
+    },
     "Fashion_character_1090_02": {
       "name": "时装·花海追想"
     },
@@ -217,6 +241,9 @@
     },
     "Fashion_vehicle_1042_V013": {
       "name": "改装件·夜色飞羽-涂装"
+    },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "改装件·世界第一❤绘莉殿下-涂装"
     },
     "Fashion_vehicle_1052_V024": {
       "name": "改装件·秋色残影-涂装"
@@ -238,6 +265,9 @@
     },
     "Fashion_vehicle_1076_V024": {
       "name": "改装件·赤炎龙影-涂装"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "改装件·魅影幽火-涂装"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "改装件·+友情急救中心+-涂装"
@@ -305,6 +335,9 @@
     "fork_dustbin": {
       "name": "弧盘·危险游戏"
     },
+    "fork_ellie": {
+      "name": "弧盘·花匣剧场"
+    },
     "fork_elyms": {
       "name": "弧盘·静候彩铃"
     },
@@ -328,6 +361,9 @@
     },
     "fork_mofeikesi": {
       "name": "弧盘·好狗狗走四方"
+    },
+    "fork_nitsa": {
+      "name": "弧盘·e8=Q#"
     },
     "fork_nonos": {
       "name": "弧盘·成功的第一步"
@@ -399,6 +435,11 @@
       "group_label": "弧盘研募",
       "title": "栖羽特刊"
     },
+    "ForkLottery_Huili": {
+      "name": "奇迹盒盒",
+      "group_label": "弧盘研募",
+      "title": "花礼特刊"
+    },
     "ForkLottery_Kaesi": {
       "name": "奇迹盒盒",
       "group_label": "弧盘研募",
@@ -418,6 +459,11 @@
       "name": "奇迹盒盒",
       "group_label": "弧盘研募",
       "title": "猛虎特刊"
+    },
+    "ForkLottery_Nixia": {
+      "name": "奇迹盒盒",
+      "group_label": "弧盘研募",
+      "title": "终局特刊"
     },
     "ForkLottery_Xun": {
       "name": "奇迹盒盒",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "离线的算式"
     },
+    "Lottery_Nixia": {
+      "title": "流形理论"
+    },
+    "Lottery_Huili": {
+      "title": "人偶的悖论"
+    },
     "ForkLottery_Nanali": {
       "title": "猛虎特刊"
     },
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "密钥特刊"
+    },
+    "ForkLottery_Nixia": {
+      "title": "终局特刊"
+    },
+    "ForkLottery_Huili": {
+      "title": "花礼特刊"
     }
   }
 }

@@ -83,6 +83,15 @@
     "1042": {
       "name": "캐릭터·레이븐"
     },
+    "1044": {
+      "name": "캐릭터·앨리"
+    },
+    "1046": {
+      "name": "캐릭터·「제로」"
+    },
+    "1051": {
+      "name": "캐릭터·「제로」"
+    },
     "1052": {
       "name": "캐릭터·호토리"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "캐릭터·신쿠"
     },
+    "1078": {
+      "name": "캐릭터·니샤"
+    },
     "1090": {
       "name": "캐릭터·엘림"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "글라이더·징조의 새"
     },
+    "Fashion_Glide_1044": {
+      "name": "글라이더·설탕구름"
+    },
     "Fashion_Glide_1052": {
       "name": "글라이더·유란"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "글라이더·해를 삼킨 그림자"
     },
+    "Fashion_Glide_1078": {
+      "name": "글라이더·생각의 전환"
+    },
     "Fashion_Glide_1090": {
       "name": "글라이더·나들이 앵커"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "코스튬·적과 흑"
+    },
+    "Fashion_character_1044_01": {
+      "name": "코스튬·아이리스 협주곡"
     },
     "Fashion_character_1052_01": {
       "name": "코스튬·고급 난초"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "코스튬·테라시 여고생"
     },
+    "Fashion_character_1078_02": {
+      "name": "코스튬·산자락의 달빛"
+    },
     "Fashion_character_1090_02": {
       "name": "코스튬·꽃밭의 추억"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "튜닝 부품·밤하늘의 깃털 - 리버리"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "튜닝 부품·세상에서 제일가는❤앨리 공주님 - 리버리"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "튜닝 부품·가을의 여운-리버리"
     },
@@ -231,13 +258,16 @@
       "name": "튜닝 부품·고스트 라이딩"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "튜닝 부품·executer-리버리"
+      "name": "튜닝 부품·Executer-리버리"
     },
     "Fashion_vehicle_1075_V006": {
       "name": "튜닝 부품·우리 셋-리버리"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "튜닝 부품·붉은 용의 그림자 - 리버리"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "튜닝 부품·파란 불빛 - 리버리"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "튜닝 부품·+우정 구급센터+-리버리"
@@ -305,6 +335,9 @@
     "fork_dustbin": {
       "name": "아크·위험한 게임"
     },
+    "fork_ellie": {
+      "name": "아크·꽃피움 극장"
+    },
     "fork_elyms": {
       "name": "아크·연결음이 흐르는 동안"
     },
@@ -328,6 +361,9 @@
     },
     "fork_mofeikesi": {
       "name": "아크·착한 강아지의 여행"
+    },
+    "fork_nitsa": {
+      "name": "아크·e8=Q#"
     },
     "fork_nonos": {
       "name": "아크·성공을 향한 첫 걸음"
@@ -399,6 +435,11 @@
       "group_label": "아크 연구 모집",
       "title": "깃털 특간"
     },
+    "ForkLottery_Huili": {
+      "name": "기적 상자",
+      "group_label": "아크 연구 모집",
+      "title": "꽃잎 특간"
+    },
     "ForkLottery_Kaesi": {
       "name": "기적 상자",
       "group_label": "아크 연구 모집",
@@ -418,6 +459,11 @@
       "name": "기적 상자",
       "group_label": "아크 연구 모집",
       "title": "타이거 특간"
+    },
+    "ForkLottery_Nixia": {
+      "name": "기적 상자",
+      "group_label": "아크 연구 모집",
+      "title": "종반 특간"
     },
     "ForkLottery_Xun": {
       "name": "기적 상자",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "오프라인 알고리즘"
     },
+    "Lottery_Nixia": {
+      "title": "다양체 이론"
+    },
+    "Lottery_Huili": {
+      "title": "인형에 관한 역설"
+    },
     "ForkLottery_Nanali": {
       "title": "타이거 특간"
     },
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "암호키 특간"
+    },
+    "ForkLottery_Nixia": {
+      "title": "종반 특간"
+    },
+    "ForkLottery_Huili": {
+      "title": "꽃잎 특간"
     }
   }
 }

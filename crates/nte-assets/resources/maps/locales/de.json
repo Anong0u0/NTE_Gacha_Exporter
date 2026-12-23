@@ -83,6 +83,15 @@
     "1042": {
       "name": "Charakter·Blackbird"
     },
+    "1044": {
+      "name": "Charakter·Ellie"
+    },
+    "1046": {
+      "name": "Charakter·Zero"
+    },
+    "1051": {
+      "name": "Charakter·Zero"
+    },
     "1052": {
       "name": "Charakter·Hotori"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "Charakter·Shinku"
     },
+    "1078": {
+      "name": "Charakter·Nitsa"
+    },
     "1090": {
       "name": "Charakter·Elyms"
     },
@@ -129,7 +141,7 @@
       "name": "Gegenstand·Verlorene Figur"
     },
     "Dicelimite": {
-      "name": "Gegenstand·Festwürfel"
+      "name": "Gegenstand·Fest-Würfel"
     },
     "Fashion_1075_rpg_level2_Base": {
       "name": "Outfit·Erzmagierin"
@@ -145,6 +157,9 @@
     },
     "Fashion_Glide_1042": {
       "name": "Gleiter·Der Vorbote"
+    },
+    "Fashion_Glide_1044": {
+      "name": "Gleiter·Zuckerwolkenspur"
     },
     "Fashion_Glide_1052": {
       "name": "Gleiter·Orchideenbrise"
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "Gleiter·Wolken-Baldachin"
     },
+    "Fashion_Glide_1078": {
+      "name": "Gleiter·Luftschlösser"
+    },
     "Fashion_Glide_1090": {
       "name": "Gleiter·Spaßboje"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "Outfit·Rot und Schwarz"
+    },
+    "Fashion_character_1044_01": {
+      "name": "Outfit·Iris-Konzert"
     },
     "Fashion_character_1052_01": {
       "name": "Outfit·Unbezahlbare Orchidee"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "Outfit·Terrasea-Schüler"
     },
+    "Fashion_character_1078_02": {
+      "name": "Outfit·Indigo-Mond"
+    },
     "Fashion_character_1090_02": {
       "name": "Outfit·Treibende Blütenblätter"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "Mod-Teile·Nachtfeder – Lackierung"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "Mod-Teile·Die Nr. 1 der Welt ❤ Prinzessin Ellie – Lackierung"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "Mod-Teile·Herbstnebel - Lackierung"
     },
@@ -231,13 +258,16 @@
       "name": "Mod-Teile·Fahrt mit Geistern"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "Mod-Teile·executer – Lackierung"
+      "name": "Mod-Teile·Executer – Lackierung"
     },
     "Fashion_vehicle_1075_V006": {
-      "name": "Mod-Teile·Three's Company – Lackierung"
+      "name": "Mod-Teile·Three’s Company – Lackierung"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Mod-Teile·Versteckter Drache – Lackierung"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "Mod-Teile·Phantomflamme – Lackierung"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "Mod-Teile·+Freund und Helfer+ – Lackierung"
@@ -297,13 +327,16 @@
       "name": "Arkus·Marschieren jenseits der Zeit"
     },
     "fork_appliance": {
-      "name": "Arkus·„Echte Musik”"
+      "name": "Arkus·Echte Musik"
     },
     "fork_bopu": {
       "name": "Arkus·Kosmosrausch, wilde Träumerei"
     },
     "fork_dustbin": {
       "name": "Arkus·Gefährliches Spiel"
+    },
+    "fork_ellie": {
+      "name": "Arkus·Theater des Erblühens"
     },
     "fork_elyms": {
       "name": "Arkus·Echos in der Warteschleife"
@@ -327,7 +360,10 @@
       "name": "Arkus·Nachdenkliche Katze"
     },
     "fork_mofeikesi": {
-      "name": "Arkus·Das Abenteuer des braven Jungen"
+      "name": "Arkus·Das Abenteuer des braven Hundes"
+    },
+    "fork_nitsa": {
+      "name": "Arkus·e8=Q#"
     },
     "fork_nonos": {
       "name": "Arkus·Erste Schritte zum Erfolg"
@@ -382,7 +418,7 @@
     "ForkLottery_AnHunQu": {
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
-      "title": "Nocturne-Spezialausgabe"
+      "title": "Dämmerung-Spezialausgabe"
     },
     "ForkLottery_Canhong": {
       "name": "Sensationskiste",
@@ -398,6 +434,11 @@
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
       "title": "Nestfeder-Spezialausgabe"
+    },
+    "ForkLottery_Huili": {
+      "name": "Sensationskiste",
+      "group_label": "Arkus-Forschung",
+      "title": "Blumenstrauß-Spezialausgabe"
     },
     "ForkLottery_Kaesi": {
       "name": "Sensationskiste",
@@ -418,6 +459,11 @@
       "name": "Sensationskiste",
       "group_label": "Arkus-Forschung",
       "title": "Tiger-Spezialausgabe"
+    },
+    "ForkLottery_Nixia": {
+      "name": "Sensationskiste",
+      "group_label": "Arkus-Forschung",
+      "title": "Endspiel-Spezialausgabe"
     },
     "ForkLottery_Xun": {
       "name": "Sensationskiste",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "Offline-Gleichungen"
     },
+    "Lottery_Nixia": {
+      "title": "Theorie der Fluidität"
+    },
+    "Lottery_Huili": {
+      "title": "Das Paradox des Puppenspiels"
+    },
     "ForkLottery_Nanali": {
       "title": "Tiger-Spezialausgabe"
     },
@@ -487,7 +539,7 @@
       "title": "Hellmond-Spezialausgabe"
     },
     "ForkLottery_AnHunQu": {
-      "title": "Nocturne-Spezialausgabe"
+      "title": "Dämmerung-Spezialausgabe"
     },
     "ForkLottery_Kaesi": {
       "title": "Jagd-Spezialausgabe"
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "Verschlüsselungs-Spezialausgabe"
+    },
+    "ForkLottery_Nixia": {
+      "title": "Endspiel-Spezialausgabe"
+    },
+    "ForkLottery_Huili": {
+      "title": "Blumenstrauß-Spezialausgabe"
     }
   }
 }

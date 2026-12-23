@@ -83,6 +83,15 @@
     "1042": {
       "name": "角色·黑羽"
     },
+    "1044": {
+      "name": "角色·繪莉"
+    },
+    "1046": {
+      "name": "角色·「零」"
+    },
+    "1051": {
+      "name": "角色·「零」"
+    },
     "1052": {
       "name": "角色·潯"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "角色·真紅"
     },
+    "1078": {
+      "name": "角色·妮夏"
+    },
     "1090": {
       "name": "角色·曳爾沐"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "滑翔翼·預兆鳥"
     },
+    "Fashion_Glide_1044": {
+      "name": "滑翔翼·糖霜雲跡"
+    },
     "Fashion_Glide_1052": {
       "name": "滑翔翼·幽蘭"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "滑翔翼·蔽日之影"
     },
+    "Fashion_Glide_1078": {
+      "name": "滑翔翼·發散思維"
+    },
     "Fashion_Glide_1090": {
       "name": "滑翔翼·出遊浮標"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "時裝·紅與黑"
+    },
+    "Fashion_character_1044_01": {
+      "name": "時裝·鳶尾協奏"
     },
     "Fashion_character_1052_01": {
       "name": "時裝·蘭花不菲"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "時裝·地海高校生"
     },
+    "Fashion_character_1078_02": {
+      "name": "時裝·山黛月波"
+    },
     "Fashion_character_1090_02": {
       "name": "時裝·花海追想"
     },
@@ -217,6 +241,9 @@
     },
     "Fashion_vehicle_1042_V013": {
       "name": "改裝件·夜色飛羽-塗裝"
+    },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "改裝件·世界第一❤繪莉殿下-塗裝"
     },
     "Fashion_vehicle_1052_V024": {
       "name": "改裝件·秋色殘影-塗裝"
@@ -238,6 +265,9 @@
     },
     "Fashion_vehicle_1076_V024": {
       "name": "改裝件·赤炎龍影-塗裝"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "改裝件·魅影幽火-塗裝"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "改裝件·+友情急救中心+-塗裝"
@@ -270,7 +300,7 @@
       "name": "弧盤·眾人追尋之物"
     },
     "fork_Kite": {
-      "name": "弧盤·小心頭頂"
+      "name": "弧盤·當心頭頂"
     },
     "fork_LunarPhase": {
       "name": "弧盤·穿過胭紅蜃景"
@@ -305,6 +335,9 @@
     "fork_dustbin": {
       "name": "弧盤·危險遊戲"
     },
+    "fork_ellie": {
+      "name": "弧盤·花匣劇場"
+    },
     "fork_elyms": {
       "name": "弧盤·靜候彩鈴"
     },
@@ -328,6 +361,9 @@
     },
     "fork_mofeikesi": {
       "name": "弧盤·好狗狗走四方"
+    },
+    "fork_nitsa": {
+      "name": "弧盤·e8=Q#"
     },
     "fork_nonos": {
       "name": "弧盤·成功的第一步"
@@ -399,6 +435,11 @@
       "group_label": "弧盤研募",
       "title": "棲羽特刊"
     },
+    "ForkLottery_Huili": {
+      "name": "奇蹟盒盒",
+      "group_label": "弧盤研募",
+      "title": "花禮特刊"
+    },
     "ForkLottery_Kaesi": {
       "name": "奇蹟盒盒",
       "group_label": "弧盤研募",
@@ -418,6 +459,11 @@
       "name": "奇蹟盒盒",
       "group_label": "弧盤研募",
       "title": "猛虎特刊"
+    },
+    "ForkLottery_Nixia": {
+      "name": "奇蹟盒盒",
+      "group_label": "弧盤研募",
+      "title": "終局特刊"
     },
     "ForkLottery_Xun": {
       "name": "奇蹟盒盒",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "離線的算式"
     },
+    "Lottery_Nixia": {
+      "title": "流形理論"
+    },
+    "Lottery_Huili": {
+      "title": "人偶的悖論"
+    },
     "ForkLottery_Nanali": {
       "title": "猛虎特刊"
     },
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "密鑰特刊"
+    },
+    "ForkLottery_Nixia": {
+      "title": "終局特刊"
+    },
+    "ForkLottery_Huili": {
+      "title": "花禮特刊"
     }
   }
 }

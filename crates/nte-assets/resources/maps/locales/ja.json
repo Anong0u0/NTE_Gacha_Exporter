@@ -83,6 +83,15 @@
     "1042": {
       "name": "キャラ·クロバネ"
     },
+    "1044": {
+      "name": "キャラ·エリ"
+    },
+    "1046": {
+      "name": "キャラ·「零」"
+    },
+    "1051": {
+      "name": "キャラ·「零」"
+    },
     "1052": {
       "name": "キャラ·潯"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "キャラ·真紅"
     },
+    "1078": {
+      "name": "キャラ·ニーシャ"
+    },
     "1090": {
       "name": "キャラ·イェルム"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "グライダー·予兆の翼"
     },
+    "Fashion_Glide_1044": {
+      "name": "グライダー·シュガークラウド"
+    },
     "Fashion_Glide_1052": {
       "name": "グライダー·幽蘭"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "グライダー·ダークフレア"
     },
+    "Fashion_Glide_1078": {
+      "name": "グライダー·発散的思考"
+    },
     "Fashion_Glide_1090": {
       "name": "グライダー·おでかけブイ"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "コスチューム·赤と黒"
+    },
+    "Fashion_character_1044_01": {
+      "name": "コスチューム·オルゴール"
     },
     "Fashion_character_1052_01": {
       "name": "コスチューム·万金の蘭"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "コスチューム·放課後セーラー"
     },
+    "Fashion_character_1078_02": {
+      "name": "コスチューム·パールリボンチャイナ"
+    },
     "Fashion_character_1090_02": {
       "name": "コスチューム·花の海の追想"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "改造パーツ·ナイトフェザー"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "改造パーツ·世界一❤エリ様"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "改造パーツ·秋色の残影"
     },
@@ -231,13 +258,16 @@
       "name": "改造パーツ·悪霊同乗中"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "改造パーツ·executer"
+      "name": "改造パーツ·Executer"
     },
     "Fashion_vehicle_1075_V006": {
       "name": "改造パーツ·トリプル・メイツ"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "改造パーツ·ドラグーン"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "改造パーツ·ファントムファイア"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "改造パーツ·+フレンドレスキュー+"
@@ -288,7 +318,7 @@
       "name": "弧盤·「私たち」"
     },
     "fork_Rose": {
-      "name": "弧盤·「最後のバラ」"
+      "name": "弧盤·「ラスト・ローズ」"
     },
     "fork_TigerTally": {
       "name": "弧盤·プリペア"
@@ -304,6 +334,9 @@
     },
     "fork_dustbin": {
       "name": "弧盤·危険なゲーム"
+    },
+    "fork_ellie": {
+      "name": "弧盤·花箱劇場"
     },
     "fork_elyms": {
       "name": "弧盤·あなたを待ってる"
@@ -328,6 +361,9 @@
     },
     "fork_mofeikesi": {
       "name": "弧盤·お散歩ワンワン"
+    },
+    "fork_nitsa": {
+      "name": "弧盤·e8=Q#"
     },
     "fork_nonos": {
       "name": "弧盤·成功への第一歩"
@@ -399,6 +435,11 @@
       "group_label": "弧盤研究プロジェクト",
       "title": "黒羽特別号"
     },
+    "ForkLottery_Huili": {
+      "name": "奇跡ボックス",
+      "group_label": "弧盤研究プロジェクト",
+      "title": "花束特別号"
+    },
     "ForkLottery_Kaesi": {
       "name": "奇跡ボックス",
       "group_label": "弧盤研究プロジェクト",
@@ -418,6 +459,11 @@
       "name": "奇跡ボックス",
       "group_label": "弧盤研究プロジェクト",
       "title": "猛虎特別号"
+    },
+    "ForkLottery_Nixia": {
+      "name": "奇跡ボックス",
+      "group_label": "弧盤研究プロジェクト",
+      "title": "終局特別号"
     },
     "ForkLottery_Xun": {
       "name": "奇跡ボックス",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "圏外の数式"
     },
+    "Lottery_Nixia": {
+      "title": "多様体理論"
+    },
+    "Lottery_Huili": {
+      "title": "人形についての逆説"
+    },
     "ForkLottery_Nanali": {
       "title": "猛虎特別号"
     },
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "暗号特別号"
+    },
+    "ForkLottery_Nixia": {
+      "title": "終局特別号"
+    },
+    "ForkLottery_Huili": {
+      "title": "花束特別号"
     }
   }
 }

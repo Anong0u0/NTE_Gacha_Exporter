@@ -83,6 +83,15 @@
     "1042": {
       "name": "Personaje·Raven"
     },
+    "1044": {
+      "name": "Personaje·Ellie"
+    },
+    "1046": {
+      "name": "Personaje·Zero"
+    },
+    "1051": {
+      "name": "Personaje·Zero"
+    },
     "1052": {
       "name": "Personaje·Hotori"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "Personaje·Shinku"
     },
+    "1078": {
+      "name": "Personaje·Nitsa"
+    },
     "1090": {
       "name": "Personaje·Elyms"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "Planeador·El Heraldo"
     },
+    "Fashion_Glide_1044": {
+      "name": "Planeador·Estela de nube de azúcar"
+    },
     "Fashion_Glide_1052": {
       "name": "Planeador·Brisa de orquídea"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "Planeador·Sombras aladas"
     },
+    "Fashion_Glide_1078": {
+      "name": "Planeador·Vuelos de fantasía"
+    },
     "Fashion_Glide_1090": {
       "name": "Planeador·Boya de la alegría"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "Atuendo·Rojo y negro"
+    },
+    "Fashion_character_1044_01": {
+      "name": "Atuendo·Concierto de iris"
     },
     "Fashion_character_1052_01": {
       "name": "Atuendo·Orquídea invaluable"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "Atuendo·Estudiante de Terramar"
     },
+    "Fashion_character_1078_02": {
+      "name": "Atuendo·Luna índigo"
+    },
     "Fashion_character_1090_02": {
       "name": "Atuendo·Pétalos a la deriva"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "Piezas de modificación·Pluma nocturna: Esquema de colores"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "Piezas de modificación·N.º 1 del mundo ❤ Princesa Ellie: Esquema de colores"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "Piezas de modificación·Neblina de otoño: Esquema de colores"
     },
@@ -231,13 +258,16 @@
       "name": "Piezas de modificación·Paseo fantasma"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "Piezas de modificación·ejecutor: Esquema de colores"
+      "name": "Piezas de modificación·Ejecutor: Esquema de colores"
     },
     "Fashion_vehicle_1075_V006": {
       "name": "Piezas de modificación·Nosotras tres: Esquema de colores"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Piezas de modificación·Dragón oculto: Esquema de colores"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "Piezas de modificación·Llama fantasma: Esquema de colores"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "Piezas de modificación·+Amistad y rescate+: Esquema de colores"
@@ -249,7 +279,7 @@
       "name": "Disco·Impresionar al público"
     },
     "fork_BitterCake": {
-      "name": "Disco·El bueno, el malo y el amargado"
+      "name": "Disco·El bueno, el malo y el amargo"
     },
     "fork_BlackBook": {
       "name": "Disco·Fantasía juvenil"
@@ -285,7 +315,7 @@
       "name": "Disco·Guardián de Hethereau"
     },
     "fork_Prokaryon": {
-      "name": "Disco·Nosotros."
+      "name": "Disco·Nosotros"
     },
     "fork_Rose": {
       "name": "Disco·La última rosa"
@@ -297,13 +327,16 @@
       "name": "Disco·Marchando más allá del tiempo"
     },
     "fork_appliance": {
-      "name": "Disco·\"Música de verdad\""
+      "name": "Disco·Música de verdad"
     },
     "fork_bopu": {
       "name": "Disco·Aturdimiento de cosmos, Ensoñación salvaje"
     },
     "fork_dustbin": {
       "name": "Disco·Juego peligroso"
+    },
+    "fork_ellie": {
+      "name": "Disco·Teatro de la floración"
     },
     "fork_elyms": {
       "name": "Disco·Ecos en espera"
@@ -329,8 +362,11 @@
     "fork_mofeikesi": {
       "name": "Disco·Gran aventura del buen chico"
     },
+    "fork_nitsa": {
+      "name": "Disco·e8=Q#"
+    },
     "fork_nonos": {
-      "name": "Disco·1° paso al éxito"
+      "name": "Disco·Primer paso al éxito"
     },
     "fork_oulaquantao": {
       "name": "Disco·¡Oraora!"
@@ -382,7 +418,7 @@
     "ForkLottery_AnHunQu": {
       "name": "Caja milagrosa",
       "group_label": "Investigación de discos",
-      "title": "Especial de Nocturne"
+      "title": "Especial de Crepúsculo"
     },
     "ForkLottery_Canhong": {
       "name": "Caja milagrosa",
@@ -398,6 +434,11 @@
       "name": "Caja milagrosa",
       "group_label": "Investigación de discos",
       "title": "Especial de Pluma del nido"
+    },
+    "ForkLottery_Huili": {
+      "name": "Caja milagrosa",
+      "group_label": "Investigación de discos",
+      "title": "Especial de Ramo"
     },
     "ForkLottery_Kaesi": {
       "name": "Caja milagrosa",
@@ -418,6 +459,11 @@
       "name": "Caja milagrosa",
       "group_label": "Investigación de discos",
       "title": "Especial de tigre"
+    },
+    "ForkLottery_Nixia": {
+      "name": "Caja milagrosa",
+      "group_label": "Investigación de discos",
+      "title": "Especial de Cierre"
     },
     "ForkLottery_Xun": {
       "name": "Caja milagrosa",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "Ecuaciones sin conexión"
     },
+    "Lottery_Nixia": {
+      "title": "Teoría de la fluidez"
+    },
+    "Lottery_Huili": {
+      "title": "La paradoja de la marioneta"
+    },
     "ForkLottery_Nanali": {
       "title": "Especial de tigre"
     },
@@ -487,7 +539,7 @@
       "title": "Especial de Luna brillante"
     },
     "ForkLottery_AnHunQu": {
-      "title": "Especial de Nocturne"
+      "title": "Especial de Crepúsculo"
     },
     "ForkLottery_Kaesi": {
       "title": "Especial de Persecución"
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "Especial de Cifrado"
+    },
+    "ForkLottery_Nixia": {
+      "title": "Especial de Cierre"
+    },
+    "ForkLottery_Huili": {
+      "title": "Especial de Ramo"
     }
   }
 }

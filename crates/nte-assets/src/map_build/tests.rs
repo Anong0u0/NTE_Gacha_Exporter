@@ -356,6 +356,63 @@ mod tests {
     }
 
     #[test]
+    fn limited_pools_sharing_initials_keep_separate_rate_up_items() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_minimal_assets(tmp.path());
+        write_json(
+            tmp.path().join(MONOPOLY_CELL_TABLE),
+            json!({"Rows": {"1": {"PoolDropDatas": [
+                {"Key": "Lottery_Nanali"},
+                {"Key": "Lottery_Nox"}
+            ]}}}),
+        );
+        let inventory_path = tmp.path().join(INVENTORY_TABLE);
+        let mut inventory = load_json(&inventory_path).unwrap();
+        inventory["Rows"]["1052_LotteryShow_nox"] =
+            lottery_show_row("1052_LotteryShow_nox", "Xun（1.8700%）");
+        write_json(inventory_path, inventory);
+        let localization_path = tmp.path().join("Localization/zh-Hant/game.json");
+        let mut localization = load_json(&localization_path).unwrap();
+        localization["ST_Ui"]["Lottery_Kachimingcheng_nox"] = json!("Nox Banner");
+        write_json(localization_path, localization);
+
+        let map = build_full_asset_map(tmp.path(), "zh-Hant").unwrap();
+
+        assert_eq!(map["banners"]["Lottery_Nanali"]["rate_up_5"], json!(["1010"]));
+        assert_eq!(map["banners"]["Lottery_Nox"]["rate_up_5"], json!(["1052"]));
+    }
+
+    #[test]
+    fn inventory_items_take_their_category_from_the_item_type() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_minimal_assets(tmp.path());
+        // The livery is listed in the inventory before its vehicle module exists.
+        write_json(
+            tmp.path()
+                .join("DataTable/Vehicle/DT_vehicleModuleData.json"),
+            json!({"Rows": {}}),
+        );
+        let inventory_path = tmp.path().join(INVENTORY_TABLE);
+        let mut inventory = load_json(&inventory_path).unwrap();
+        inventory["Rows"]["Fashion_1010_rpg_Base"] = json!({
+            "ItemType": "EItemType::ITEM_TYPE_FASHION",
+            "ItemName": {"CultureInvariantString": "Archmage"},
+            "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE"
+        });
+        write_json(inventory_path, inventory);
+        let illustrate_path = tmp.path().join(GACHA_ILLUSTRATE_TABLE);
+        let mut illustrate = load_json(&illustrate_path).unwrap();
+        illustrate["Rows"]["Fashion_1010_rpg_Base"] = json!({});
+        write_json(illustrate_path, illustrate);
+
+        let map = build_full_asset_map(tmp.path(), "zh-Hant").unwrap();
+
+        let category = |item_id: &str| map["items"][item_id]["category"].clone();
+        assert_eq!(category("Fashion_vehicle_1010_V008"), "vehicle_module");
+        assert_eq!(category("Fashion_1010_rpg_Base"), "fashion");
+    }
+
+    #[test]
     fn rejects_inconsistent_limited_monopoly_order() {
         let tmp = tempfile::tempdir().unwrap();
         write_minimal_assets(tmp.path());
@@ -622,10 +679,12 @@ mod tests {
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE"
                 },
                 "Fashion_vehicle_1010_V008": {
+                    "ItemType": "EItemType::ITEM_TYPE_VEHICLE_SKIN",
                     "ItemName": {"Key": "vehicle_1010", "TableId": "ST_Item"},
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE"
                 },
                 "Fashion_character_1010": {
+                    "ItemType": "EItemType::ITEM_TYPE_FASHION",
                     "ItemName": {"Key": "fashion_1010", "TableId": "ST_Item"},
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE",
                     "ItemIcon": {"AssetPathName": "/Game/WrongFashionIcon"},
@@ -633,16 +692,19 @@ mod tests {
                     "ToolDatas": [{"AppearanceID": "Fashion_1010_2"}]
                 },
                 "Fashion_character_1036_03": {
+                    "ItemType": "EItemType::ITEM_TYPE_FASHION",
                     "ItemName": {"Key": "fashion_1036_v13", "TableId": "ST_Item"},
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE",
                     "ToolDatas": [{"AppearanceID": "Fashion_1036_3"}]
                 },
                 "Fashion_character_1072_01": {
+                    "ItemType": "EItemType::ITEM_TYPE_FASHION",
                     "ItemName": {"Key": "fashion_1072_v13", "TableId": "ST_Item"},
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE",
                     "ToolDatas": [{"AppearanceID": "Fashion_1072_space"}]
                 },
                 "Fashion_vehicleSkin_1010_V001": {
+                    "ItemType": "EItemType::ITEM_TYPE_VEHICLE_SKIN",
                     "ItemName": {"Key": "vehicle_skin_1010", "TableId": "ST_Item"},
                     "ItemQuality": "EItemQuality::ITEM_QUALITY_ORANGE"
                 }

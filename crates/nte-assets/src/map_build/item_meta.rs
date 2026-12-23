@@ -102,17 +102,16 @@ fn is_glide_appearance(item_id: &str, row: &JsonObject) -> bool {
 }
 
 fn item_taxonomy_category<'a>(item_id: &str, row: &JsonObject, category: &'a str) -> &'a str {
-    if is_character_fashion(item_id) {
-        return "fashion";
-    }
-    if category == "appearance" {
-        if is_glide_appearance(item_id, row) {
-            "glider"
-        } else {
-            "fashion"
-        }
-    } else {
-        category
+    match category {
+        "appearance" if is_glide_appearance(item_id, row) => "glider",
+        "appearance" => "fashion",
+        "inventory" => match item_type_key(row.get("ItemType")).as_deref() {
+            Some("item_type_fashion") => "fashion",
+            Some("item_type_glide") => "glider",
+            Some("item_type_vehicle_skin") => "vehicle_module",
+            _ => category,
+        },
+        _ => category,
     }
 }
 

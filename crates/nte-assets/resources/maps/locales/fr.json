@@ -83,6 +83,15 @@
     "1042": {
       "name": "Personnage·Oiseau noir"
     },
+    "1044": {
+      "name": "Personnage·Ellie"
+    },
+    "1046": {
+      "name": "Personnage·Zéro"
+    },
+    "1051": {
+      "name": "Personnage·Zéro"
+    },
     "1052": {
       "name": "Personnage·Hotori"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "Personnage·Shinku"
     },
+    "1078": {
+      "name": "Personnage·Nitsa"
+    },
     "1090": {
       "name": "Personnage·Elyms"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "Deltaplanes·Le Héraut"
     },
+    "Fashion_Glide_1044": {
+      "name": "Deltaplanes·Sillage de nuage sucré"
+    },
     "Fashion_Glide_1052": {
       "name": "Deltaplanes·Brise d’orchidée"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "Deltaplanes·Voilure nuageuse"
     },
+    "Fashion_Glide_1078": {
+      "name": "Deltaplanes·Envolées fantaisistes"
+    },
     "Fashion_Glide_1090": {
       "name": "Deltaplanes·Bouée de joie"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "Tenue·Le Rouge et le Noir"
+    },
+    "Fashion_character_1044_01": {
+      "name": "Tenue·Concerto d’iris"
     },
     "Fashion_character_1052_01": {
       "name": "Tenue·Orchidée inestimable"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "Tenue·Étudiante de Terra-mare"
     },
+    "Fashion_character_1078_02": {
+      "name": "Tenue·Lune indigo"
+    },
     "Fashion_character_1090_02": {
       "name": "Tenue·Pétales au vent"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "Pièces de rechange·Plume nocturne - Peinture"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "Pièces de rechange·N° 1 mondiale ❤ Princesse Ellie - Peinture"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "Pièces de rechange·Brume d’automne - Peinture"
     },
@@ -231,13 +258,16 @@
       "name": "Pièces de rechange·Virée fantôme"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "Pièces de rechange·executer - Peinture"
+      "name": "Pièces de rechange·Executer - Peinture"
     },
     "Fashion_vehicle_1075_V006": {
       "name": "Pièces de rechange·À trois, c’est mieux - Peinture"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Pièces de rechange·Dragon caché - Peinture"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "Pièces de rechange·Flamme fantôme - Peinture"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "Pièces de rechange·+Amitié et secours+ - Peinture"
@@ -252,7 +282,7 @@
       "name": "Arc·Le bon, le mauvais, l’amertume"
     },
     "fork_BlackBook": {
-      "name": "Arc·Fantasy juvénile"
+      "name": "Arc·Fantaisie juvénile"
     },
     "fork_Butterfly": {
       "name": "Arc·Échappatoire au réel"
@@ -297,13 +327,16 @@
       "name": "Arc·Marche au-delà du temps"
     },
     "fork_appliance": {
-      "name": "Arc·« Vraie musique »"
+      "name": "Arc·Vraie musique"
     },
     "fork_bopu": {
       "name": "Arc·Confusion du cosmos, Rêverie sauvage"
     },
     "fork_dustbin": {
       "name": "Arc·Jeu dangereux"
+    },
+    "fork_ellie": {
+      "name": "Arc·Théâtre de la fleuraison"
     },
     "fork_elyms": {
       "name": "Arc·Échos en attente"
@@ -329,11 +362,14 @@
     "fork_mofeikesi": {
       "name": "Arc·Grande aventure d’un bon chien"
     },
+    "fork_nitsa": {
+      "name": "Arc·e8=Q#"
+    },
     "fork_nonos": {
       "name": "Arc·La première étape du succès"
     },
     "fork_oulaquantao": {
-      "name": "Arc·Oraora !"
+      "name": "Arc·Oraora !"
     },
     "fork_prism": {
       "name": "Arc·Face cachée de la Lune"
@@ -382,7 +418,7 @@
     "ForkLottery_AnHunQu": {
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
-      "title": "Spécial Nocturne"
+      "title": "Spécial Crépuscule"
     },
     "ForkLottery_Canhong": {
       "name": "Boîte miraculeuse",
@@ -398,6 +434,11 @@
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
       "title": "Spécial Plume du nid"
+    },
+    "ForkLottery_Huili": {
+      "name": "Boîte miraculeuse",
+      "group_label": "Recherche d’arc",
+      "title": "Spécial Bouquet"
     },
     "ForkLottery_Kaesi": {
       "name": "Boîte miraculeuse",
@@ -418,6 +459,11 @@
       "name": "Boîte miraculeuse",
       "group_label": "Recherche d’arc",
       "title": "Spécial Tigresse"
+    },
+    "ForkLottery_Nixia": {
+      "name": "Boîte miraculeuse",
+      "group_label": "Recherche d’arc",
+      "title": "Spécial Phase finale"
     },
     "ForkLottery_Xun": {
       "name": "Boîte miraculeuse",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "Équations hors ligne"
     },
+    "Lottery_Nixia": {
+      "title": "Théorie de la fluidité"
+    },
+    "Lottery_Huili": {
+      "title": "Le Paradoxe des marionnettes"
+    },
     "ForkLottery_Nanali": {
       "title": "Spécial Tigresse"
     },
@@ -487,7 +539,7 @@
       "title": "Spécial Clair de lune"
     },
     "ForkLottery_AnHunQu": {
-      "title": "Spécial Nocturne"
+      "title": "Spécial Crépuscule"
     },
     "ForkLottery_Kaesi": {
       "title": "Spécial Poursuite"
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "Spécial Chiffrement"
+    },
+    "ForkLottery_Nixia": {
+      "title": "Spécial Phase finale"
+    },
+    "ForkLottery_Huili": {
+      "title": "Spécial Bouquet"
     }
   }
 }

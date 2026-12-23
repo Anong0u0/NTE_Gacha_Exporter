@@ -32,7 +32,7 @@ mod tests {
 
         let item = map.items.get("1010").expect("item asset refs should exist");
         assert!(!item.asset_refs.contains_key("portrait"));
-        assert!(item.asset_refs.contains_key("head_icon"));
+        assert!(item.asset_refs.contains_key("icon"));
         assert_eq!(
             item.asset_refs.get("banner").and_then(|value| value.as_str()),
             Some(

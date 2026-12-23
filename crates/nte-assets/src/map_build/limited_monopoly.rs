@@ -726,13 +726,18 @@ fn build_limited_identity_graph(
             );
         }
         for suffix in title_suffix_candidates(&source.tail) {
-            graph.add_edge(
-                tail_node(&source.tail),
-                localization_key_node(
-                    MONOPOLY_TITLE_NAMESPACE,
-                    &format!("{MONOPOLY_TITLE_PREFIX}{suffix}"),
-                ),
-            );
+            // Pools can share initials, so a guessed key links them only if it exists.
+            let key = format!("{MONOPOLY_TITLE_PREFIX}{suffix}");
+            for titles in [source_localization, localization] {
+                if localized_key_limited_case_insensitive(titles, MONOPOLY_TITLE_NAMESPACE, &key)?
+                    .is_some()
+                {
+                    graph.add_edge(
+                        tail_node(&source.tail),
+                        localization_key_node(MONOPOLY_TITLE_NAMESPACE, &key),
+                    );
+                }
+            }
         }
     }
 

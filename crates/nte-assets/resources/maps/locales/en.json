@@ -83,6 +83,15 @@
     "1042": {
       "name": "Character·Blackbird"
     },
+    "1044": {
+      "name": "Character·Ellie"
+    },
+    "1046": {
+      "name": "Character·Zero"
+    },
+    "1051": {
+      "name": "Character·Zero"
+    },
     "1052": {
       "name": "Character·Hotori"
     },
@@ -116,6 +125,9 @@
     "1076": {
       "name": "Character·Shinku"
     },
+    "1078": {
+      "name": "Character·Nitsa"
+    },
     "1090": {
       "name": "Character·Elyms"
     },
@@ -146,6 +158,9 @@
     "Fashion_Glide_1042": {
       "name": "Glider·The Harbinger"
     },
+    "Fashion_Glide_1044": {
+      "name": "Glider·Sugarcloud Trail"
+    },
     "Fashion_Glide_1052": {
       "name": "Glider·Orchid Breeze"
     },
@@ -167,6 +182,9 @@
     "Fashion_Glide_1076": {
       "name": "Glider·Overcast Canopy"
     },
+    "Fashion_Glide_1078": {
+      "name": "Glider·Flights of Fancy"
+    },
     "Fashion_Glide_1090": {
       "name": "Glider·Joy Buoy"
     },
@@ -181,6 +199,9 @@
     },
     "Fashion_character_1042_02": {
       "name": "Outfit·Rouge et Noir"
+    },
+    "Fashion_character_1044_01": {
+      "name": "Outfit·Iris Concerto"
     },
     "Fashion_character_1052_01": {
       "name": "Outfit·Priceless Orchid"
@@ -200,6 +221,9 @@
     "Fashion_character_1076_01": {
       "name": "Outfit·Student of Terrasea"
     },
+    "Fashion_character_1078_02": {
+      "name": "Outfit·Indigo Moon"
+    },
     "Fashion_character_1090_02": {
       "name": "Outfit·Drifting Petals"
     },
@@ -218,6 +242,9 @@
     "Fashion_vehicle_1042_V013": {
       "name": "Mod Parts·Nightplume - Livery"
     },
+    "Fashion_vehicle_1044_V031a": {
+      "name": "Mod Parts·World's No. 1 ❤ Princess Ellie - Livery"
+    },
     "Fashion_vehicle_1052_V024": {
       "name": "Mod Parts·Autumn Haze - Livery"
     },
@@ -231,13 +258,16 @@
       "name": "Mod Parts·Ghost Ride"
     },
     "Fashion_vehicle_1074_V060b": {
-      "name": "Mod Parts·executer - Livery"
+      "name": "Mod Parts·Executer - Livery"
     },
     "Fashion_vehicle_1075_V006": {
       "name": "Mod Parts·Three's Company - Livery"
     },
     "Fashion_vehicle_1076_V024": {
       "name": "Mod Parts·Hidden Dragon - Livery"
+    },
+    "Fashion_vehicle_1078_V027": {
+      "name": "Mod Parts·Phantom Flame - Livery"
     },
     "Fashion_vehicle_1090_V060a": {
       "name": "Mod Parts·+Friend & Rescue+ - Livery"
@@ -305,6 +335,9 @@
     "fork_dustbin": {
       "name": "Arc·Dangerous Game"
     },
+    "fork_ellie": {
+      "name": "Arc·Blossom Theater"
+    },
     "fork_elyms": {
       "name": "Arc·Echoes on Hold"
     },
@@ -328,6 +361,9 @@
     },
     "fork_mofeikesi": {
       "name": "Arc·Good Boy's Grand Adventure"
+    },
+    "fork_nitsa": {
+      "name": "Arc·e8=Q#"
     },
     "fork_nonos": {
       "name": "Arc·First Step to Success"
@@ -382,7 +418,7 @@
     "ForkLottery_AnHunQu": {
       "name": "Miracle Box",
       "group_label": "Arc Research",
-      "title": "Nocturne Special"
+      "title": "Twilight Special"
     },
     "ForkLottery_Canhong": {
       "name": "Miracle Box",
@@ -398,6 +434,11 @@
       "name": "Miracle Box",
       "group_label": "Arc Research",
       "title": "Roostfeather Special"
+    },
+    "ForkLottery_Huili": {
+      "name": "Miracle Box",
+      "group_label": "Arc Research",
+      "title": "Bouquet Special"
     },
     "ForkLottery_Kaesi": {
       "name": "Miracle Box",
@@ -418,6 +459,11 @@
       "name": "Miracle Box",
       "group_label": "Arc Research",
       "title": "Tiger Special"
+    },
+    "ForkLottery_Nixia": {
+      "name": "Miracle Box",
+      "group_label": "Arc Research",
+      "title": "Endgame Special"
     },
     "ForkLottery_Xun": {
       "name": "Miracle Box",
@@ -480,6 +526,12 @@
     "Lottery_Exe": {
       "title": "Offline Equations"
     },
+    "Lottery_Nixia": {
+      "title": "Theory of Fluidity"
+    },
+    "Lottery_Huili": {
+      "title": "The Paradox of Puppetry"
+    },
     "ForkLottery_Nanali": {
       "title": "Tiger Special"
     },
@@ -487,7 +539,7 @@
       "title": "Bright Moon Special"
     },
     "ForkLottery_AnHunQu": {
-      "title": "Nocturne Special"
+      "title": "Twilight Special"
     },
     "ForkLottery_Kaesi": {
       "title": "Pursuit Special"
@@ -515,6 +567,12 @@
     },
     "ForkLottery_Exe": {
       "title": "Encryption Special"
+    },
+    "ForkLottery_Nixia": {
+      "title": "Endgame Special"
+    },
+    "ForkLottery_Huili": {
+      "title": "Bouquet Special"
     }
   }
 }
