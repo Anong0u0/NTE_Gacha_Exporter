@@ -1,3 +1,4 @@
+use nte_core::GuiError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,6 +19,17 @@ pub(crate) struct ApiError {
 impl ApiError {
     pub(crate) fn message(&self) -> &str {
         &self.message
+    }
+}
+
+impl From<GuiError> for ApiError {
+    fn from(error: GuiError) -> Self {
+        let code = match error {
+            GuiError::InvalidProfileName(_) => "invalid_profile_name",
+            GuiError::ProfileAlreadyExists(_) => "profile_already_exists",
+            _ => return api_error(error),
+        };
+        api_error_message(code, error)
     }
 }
 

@@ -52,6 +52,8 @@
   "profile.deleteConfirm": "Delete profile \"{name}\"? This cannot be undone.",
   "profile.deleteLastDisabled": "At least one profile is required",
   "profile.management": "Profile management",
+  "profile.nameInvalid": "This name cannot be used. Avoid long names, \\ / : * ? \" < > |, and ~ followed by a digit",
+  "profile.nameTaken": "A profile with this name already exists",
   "profile.rename": "Rename profile",
   "profile.renameCancel": "Cancel rename",
   "profile.renameSave": "Save profile name",

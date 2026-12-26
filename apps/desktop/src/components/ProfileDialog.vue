@@ -108,8 +108,6 @@ useModalKeys(dialogEl, close);
               :data-agent-id="mode === 'create' ? 'profile-create-input' : 'profile-rename-input'"
               name="profile-name"
               required
-              maxlength="40"
-              pattern="[A-Za-z0-9_\-]+"
               placeholder="new_profile"
               autocomplete="off"
               :disabled="app.isWorkflowBusy"

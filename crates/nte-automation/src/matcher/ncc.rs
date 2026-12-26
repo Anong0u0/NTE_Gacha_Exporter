@@ -220,7 +220,6 @@ impl<'a> SearchGrid<'a> {
         let data = &self.data[row * self.stride..];
         #[cfg(target_arch = "x86_64")]
         if std::is_x86_feature_detected!("avx") {
-            // The runtime check above is required for CPUs without AVX.
             return unsafe { self.avx_numerators(data, output) };
         }
         self.row_numerators(data, output);

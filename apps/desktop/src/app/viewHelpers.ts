@@ -224,9 +224,11 @@ export function captureRecordMeta(record: Record<string, unknown>) {
   return String(record.pool_name ?? record.pool_id ?? record.record_type ?? "-");
 }
 
-export function formatError(error: unknown) {
+export function formatError(error: unknown, t: Translator) {
   if (typeof error === "object" && error !== null && "message" in error) {
     const apiError = error as { code?: string; message?: string };
+    if (apiError.code === "invalid_profile_name") return t("profile.nameInvalid");
+    if (apiError.code === "profile_already_exists") return t("profile.nameTaken");
     return apiError.code ? `${apiError.code}: ${apiError.message ?? ""}` : (apiError.message ?? String(error));
   }
   return error instanceof Error ? error.message : String(error);

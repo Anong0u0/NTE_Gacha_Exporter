@@ -214,7 +214,7 @@
   font-size: 13px;
   line-height: 1.2;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .profile-more-button {
@@ -368,7 +368,13 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
+}
+
+.topbar .eyebrow {
+  display: block;
+  contain: inline-size;
+  line-height: 19px;
 }
 
 .topbar-actions,

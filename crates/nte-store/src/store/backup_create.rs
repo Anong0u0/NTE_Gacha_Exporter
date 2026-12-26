@@ -32,7 +32,7 @@ impl JsonStore {
         let mut files = Vec::new();
         self.add_backup_file(&mut zip, options, Path::new("settings.json"), &mut files)?;
         for profile in self.list_profiles()? {
-            let dir = Path::new("profiles").join(validate_profile_name(&profile.name)?);
+            let dir = Path::new("profiles").join(&profile.name);
             for name in PROFILE_FILES {
                 let relative = dir.join(name);
                 if matches!(name, "last-run.json" | "user.json")
@@ -61,9 +61,9 @@ impl JsonStore {
             warnings: Vec::new(),
             path: path.to_string_lossy().to_string(),
             profile_count: profiles.len() as u64,
-            record_count: profiles.values().map(|p| p.records.len() as u64).sum(),
+            record_count: profiles.iter().map(|p| p.records.len() as u64).sum(),
             manual_count: profiles
-                .values()
+                .iter()
                 .filter_map(|p| p.user.as_ref())
                 .map(|u| u.manual.len() as u64)
                 .sum(),

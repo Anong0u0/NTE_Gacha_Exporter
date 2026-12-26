@@ -100,17 +100,3 @@ pub fn merge_document(
         report,
     })
 }
-
-impl JsonStore {
-    fn ensure_profile_absent(&self, name: &str) -> Result<(), GuiError> {
-        let lower = name.to_ascii_lowercase();
-        for profile in self.list_profiles()? {
-            if profile.name.to_ascii_lowercase() == lower {
-                return Err(GuiError::InvalidProfile(format!(
-                    "profile already exists: {name}"
-                )));
-            }
-        }
-        Ok(())
-    }
-}

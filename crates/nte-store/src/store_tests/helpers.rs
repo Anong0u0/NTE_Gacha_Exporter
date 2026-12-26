@@ -142,6 +142,11 @@ pub(super) fn expected_record_id_for(pool_id: &str, item_id: &str, time: &str) -
     expected_record_id(&record("expected", pool_id, item_id, time))
 }
 
+/// A directory name holds 255 UTF-16 units on Windows and 255 bytes on Linux.
+pub(super) fn longest_profile_name() -> String {
+    "名".repeat(if cfg!(windows) { 255 } else { 85 })
+}
+
 pub(super) fn write_backup_zip(path: &std::path::Path, files: &[(&str, String)]) {
     let file = std::fs::File::create(path).unwrap();
     let mut zip = zip::ZipWriter::new(file);

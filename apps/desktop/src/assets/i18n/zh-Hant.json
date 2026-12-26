@@ -52,6 +52,8 @@
   "profile.deleteConfirm": "刪除個人檔案「{name}」？此操作無法復原。",
   "profile.deleteLastDisabled": "至少需要保留一個個人檔案",
   "profile.management": "個人檔案管理",
+  "profile.nameInvalid": "無法使用這個名稱，請避免過長、含有 \\ / : * ? \" < > |，或 ~ 後面接數字",
+  "profile.nameTaken": "已有同名的個人檔案",
   "profile.rename": "重新命名個人檔案",
   "profile.renameCancel": "取消重新命名",
   "profile.renameSave": "儲存個人檔案名稱",

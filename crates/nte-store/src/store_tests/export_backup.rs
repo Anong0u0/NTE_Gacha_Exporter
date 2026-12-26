@@ -624,13 +624,21 @@ fn backup_ignores_unmanaged_files_and_validates_before_replacing() {
 fn export_and_backup_do_not_overwrite_store_files() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
-    for name in [
+    let data = tmp.path().join("data");
+    let mut names = vec![
         "settings.json",
         "profiles/default/records.json",
         "profiles/default/user.json",
         "profiles/default/../default/profile.json",
-    ] {
-        let path = tmp.path().join("data").join(name);
+    ];
+    // Short names exist only on Windows volumes that generate them.
+    names.extend(
+        ["SETTIN~1.JSO", "profiles/default/RECORD~1.JSO"]
+            .into_iter()
+            .filter(|name| data.join(name).exists()),
+    );
+    for name in names {
+        let path = data.join(name);
         let original = std::fs::read(&path).ok();
         assert!(store.export_public_json("default", "en", &path).is_err());
         assert!(store.export_csv("default", "en", &path).is_err());

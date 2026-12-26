@@ -68,7 +68,6 @@ function updateFiveWallLayout() {
   // auto-fill resolves to one track per column, even when the last row is incomplete.
   firstRowCount.value = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
 
-  // Only multi-hit frames need the other tile rectangles.
   const first = items[0].getBoundingClientRect();
   fiveWallRowHeight.value = roundFiveWallCoordinate(first.height);
   if (!multipleHits.value.length) return;

@@ -247,7 +247,6 @@ impl<'a> Session<'a> {
                 return Ok((undo, Some(id)));
             }
         } else {
-            // Consecutive inserts in a sheet have fresh, increasing IDs.
             self.next_manual = self.next_manual.and_then(|id| id.checked_add(1));
         }
         self.user.manual.push(record);

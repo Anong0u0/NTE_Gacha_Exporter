@@ -8,40 +8,18 @@ pub fn load_locale_or_settings(
     }
 }
 
-fn validate_profile_name(name: &str) -> Result<String, GuiError> {
-    let name = name.trim();
-    if name.is_empty() || name.len() > 40 {
-        return Err(GuiError::InvalidProfile(
-            "profile name length must be 1..40".to_string(),
-        ));
+fn normalize_profile_name(name: &str) -> Result<String, GuiError> {
+    let name = ComposingNormalizerBorrowed::new_nfc().normalize(name.trim());
+    // Windows also opens `longername` by a generated short name such as `LONGER~1`,
+    // so a profile with such a name could open another profile.
+    let like_short_name = name
+        .as_bytes()
+        .windows(2)
+        .any(|pair| matches!(pair, [b'~', b'0'..=b'9']));
+    if like_short_name || Path::new(name.as_ref()).file_name() != Some(OsStr::new(name.as_ref())) {
+        return Err(GuiError::InvalidProfileName(name.into_owned()));
     }
-    if !name
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-    {
-        return Err(GuiError::InvalidProfile(
-            "profile name must use ASCII letters, digits, _ or -".to_string(),
-        ));
-    }
-    if is_reserved_windows_name(name) {
-        return Err(GuiError::InvalidProfile(
-            "profile name must not use a reserved Windows device name".to_string(),
-        ));
-    }
-    Ok(name.to_string())
-}
-
-fn is_reserved_windows_name(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || upper
-            .strip_prefix("COM")
-            .and_then(|tail| tail.parse::<u8>().ok())
-            .is_some_and(|value| (1..=9).contains(&value))
-        || upper
-            .strip_prefix("LPT")
-            .and_then(|tail| tail.parse::<u8>().ok())
-            .is_some_and(|value| (1..=9).contains(&value))
+    Ok(name.into_owned())
 }
 
 fn validate_locale(locale: &str) -> Result<(), GuiError> {
@@ -248,74 +226,23 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), GuiError> {
     Ok(())
 }
 
-fn validate_backup_files(files: &HashSet<String>) -> Result<(), GuiError> {
+fn backup_profile_dirs(files: &HashSet<String>) -> Result<BTreeSet<&str>, GuiError> {
+    let mut dirs = BTreeSet::new();
     for name in files {
-        if name.is_empty()
-            || name == "."
-            || name.contains('\\')
-            || name.contains("..")
-            || name.starts_with('/')
-        {
-            return Err(GuiError::InvalidBackup(format!(
-                "invalid backup path: {name}"
-            )));
+        if matches!(name.as_str(), "settings.json" | "manifest.json") {
+            continue;
         }
-        if name != "settings.json"
-            && !is_supported_profile_backup_path(name)
-            && name != "manifest.json"
-        {
-            return Err(GuiError::InvalidBackup(format!(
-                "unsupported backup path: {name}"
-            )));
-        }
+        let dir = profile_dir_from_path(name).ok_or_else(|| {
+            GuiError::InvalidBackup(format!("unsupported backup path: {name}"))
+        })?;
+        dirs.insert(dir);
     }
-    Ok(())
+    Ok(dirs)
 }
 
-fn backup_profile_names(files: &HashSet<String>) -> Result<Vec<String>, GuiError> {
-    let mut names = Vec::new();
-    for name in files {
-        let Some(rest) = name.strip_prefix("profiles/") else {
-            continue;
-        };
-        let mut parts = rest.split('/');
-        let Some(profile_name) = parts.next() else {
-            continue;
-        };
-        if profile_name.is_empty() {
-            return Err(GuiError::InvalidBackup(format!(
-                "invalid backup path: {name}"
-            )));
-        }
-        validate_profile_name(profile_name)?;
-        if parts.next().is_none() {
-            return Err(GuiError::InvalidBackup(format!(
-                "profile path missing filename: {name}"
-            )));
-        }
-        if !names
-            .iter()
-            .any(|existing: &String| existing == profile_name)
-        {
-            names.push(profile_name.to_string());
-        }
-    }
-    names.sort();
-    Ok(names)
-}
-
-fn is_supported_profile_backup_path(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix("profiles/") else {
-        return false;
-    };
-    let mut parts = rest.split('/');
-    let Some(profile_name) = parts.next() else {
-        return false;
-    };
-    let Some(file_name) = parts.next() else {
-        return false;
-    };
-    parts.next().is_none() && !profile_name.is_empty() && PROFILE_FILES.contains(&file_name)
+fn profile_dir_from_path(path: &str) -> Option<&str> {
+    let (dir, file) = path.strip_prefix("profiles/")?.split_once('/')?;
+    (!dir.is_empty() && PROFILE_FILES.contains(&file)).then_some(dir)
 }
 
 impl JsonStore {

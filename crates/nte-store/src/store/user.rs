@@ -22,7 +22,7 @@ fn local_today() -> String {
 
 impl JsonStore {
     fn load_profile(&self, profile_name: &str) -> Result<LoadedProfile, GuiError> {
-        let name = validate_profile_name(profile_name)?;
+        let name = normalize_profile_name(profile_name)?;
         let settings = self.read_settings()?;
         let profile = self.read_profile(&name)?.into_api(&settings.active_profile);
         Ok(LoadedProfile {

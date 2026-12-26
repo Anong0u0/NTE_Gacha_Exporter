@@ -123,7 +123,7 @@ test("long names, menu keyboard controls, rename, and delete remain contained", 
   await expect(page.locator('[data-agent-id="profile-row-default"]')).toHaveClass(/active/);
 });
 
-test("last-profile protection, API errors, native validation, and dialog focus stay correct", async ({ page }) => {
+test("last-profile protection, API errors, and dialog focus stay correct", async ({ page }) => {
   await page.locator('[data-agent-id="profile-menu-default"]').click();
   const lastDelete = page.locator('[data-agent-id="profile-delete-default"]');
   await expect(lastDelete).toBeDisabled();
@@ -139,25 +139,48 @@ test("last-profile protection, API errors, native validation, and dialog focus s
   await page.locator('[data-agent-id="profile-menu-default"]').click();
   await page.locator('[data-agent-id="profile-rename-default"]').click();
   const renameInput = page.locator('[data-agent-id="profile-rename-input"]');
-  await renameInput.fill("ALPHA");
+  await renameInput.fill("alpha");
   await page.locator('[data-agent-id="profile-rename-save"]').click();
   await expect(page.locator(".profile-dialog")).toBeVisible();
-  await expect(page.locator(".profile-dialog-error")).toContainText("profile already exists");
+  await expect(page.locator(".profile-dialog-error")).toHaveText("已有同名的個人檔案");
   await page.keyboard.press("Escape");
   await expect(page.locator(".profile-dialog")).toBeHidden();
 
   await page.locator('[data-agent-id="profile-create-open"]').click();
-  await createInput.fill("bad name");
-  await page.locator('[data-agent-id="profile-create-submit"]').click();
-  expect(await createInput.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
-  await expect(page.locator(".profile-dialog")).toBeVisible();
-
   await createInput.fill("valid_name");
   const submit = page.locator('[data-agent-id="profile-create-submit"]');
   await submit.focus();
   await page.keyboard.press("Tab");
   await expect(page.locator(".profile-dialog .update-dialog-head button")).toBeFocused();
   await page.locator('[data-agent-id="profile-dialog-cancel"]').click();
+});
+
+test("Unicode names work and a rename to the same normalized name keeps view preferences", async ({ page }) => {
+  await createProfile(page, "🌙".repeat(40));
+  await createProfile(page, "玩家  一號");
+  expect(await page.locator('[data-agent-id="profile-select-玩家  一號"] strong').innerText()).toBe("玩家  一號");
+  await page.locator('[data-agent-id="profile-menu-玩家  一號"]').click();
+  await page.locator('[data-agent-id="profile-delete-玩家  一號"]').click();
+  expect(await page.locator(".profile-dialog-copy").innerText()).toContain("「玩家  一號」");
+  await page.locator('[data-agent-id="profile-dialog-cancel"]').click();
+
+  await createProfile(page, "玩家 一號✨");
+  await createProfile(page, "Café");
+  const prefsKey = "nte.recordView.v1:Café";
+  const readPrefs = () => page.evaluate((key) => window.localStorage.getItem(key), prefsKey);
+  await expect.poll(readPrefs).not.toBeNull();
+
+  await page.locator('[data-agent-id="profile-select-玩家 一號✨"]').click();
+  await expect(page.locator('[data-agent-id="profile-row-玩家 一號✨"]')).toHaveClass(/active/);
+  const prefs = await readPrefs();
+
+  await page.locator('[data-agent-id="profile-menu-Café"]').click();
+  await page.locator('[data-agent-id="profile-rename-Café"]').click();
+  await page.locator('[data-agent-id="profile-rename-input"]').fill("Cafe\u{301}");
+  await page.locator('[data-agent-id="profile-rename-save"]').click();
+  await expect(page.locator(".profile-dialog")).toBeHidden();
+  await expect(page.locator('[data-agent-id="profile-row-Café"]')).toBeVisible();
+  expect(await readPrefs()).toBe(prefs);
 });
 
 async function createProfile(page: Page, name: string) {

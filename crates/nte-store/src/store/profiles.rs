@@ -50,7 +50,7 @@ impl JsonStore {
     pub fn update_settings(&self, patch: SettingsPatch) -> Result<Settings, GuiError> {
         let mut settings = self.read_settings()?;
         if let Some(active_profile) = patch.active_profile {
-            let active_profile = validate_profile_name(&active_profile)?;
+            let active_profile = normalize_profile_name(&active_profile)?;
             self.read_profile(&active_profile)?;
             settings.active_profile = active_profile;
         }
@@ -112,8 +112,8 @@ impl JsonStore {
     }
 
     pub fn create_profile(&self, name: &str) -> Result<Profile, GuiError> {
-        let name = validate_profile_name(name)?;
-        self.ensure_profile_absent(&name)?;
+        let name = normalize_profile_name(name)?;
+        self.ensure_profile_available(&name, None)?;
         let now = now_stamp();
 
         let profile = DiskProfile {
@@ -142,14 +142,14 @@ impl JsonStore {
     }
 
     pub fn rename_profile(&self, old_name: &str, new_name: &str) -> Result<Profile, GuiError> {
-        let old_name = validate_profile_name(old_name)?;
-        let new_name = validate_profile_name(new_name)?;
+        let old_name = normalize_profile_name(old_name)?;
+        let new_name = normalize_profile_name(new_name)?;
         if old_name == new_name {
             let active = self.read_settings()?.active_profile;
             return Ok(self.read_profile(&old_name)?.into_api(&active));
         }
         let mut profile = self.read_profile(&old_name)?;
-        self.ensure_profile_absent(&new_name)?;
+        self.ensure_profile_available(&new_name, Some(&old_name))?;
 
         let mut settings = self.read_settings()?;
         let mut changes = Changes::default();
@@ -166,7 +166,7 @@ impl JsonStore {
     }
 
     pub fn delete_profile(&self, name: &str) -> Result<Settings, GuiError> {
-        let name = validate_profile_name(name)?;
+        let name = normalize_profile_name(name)?;
         self.read_profile(&name)?;
         let profiles = self.list_profiles()?;
         if profiles.len() <= 1 {
@@ -271,7 +271,7 @@ impl JsonStore {
     }
 
     pub fn profile_record_ids(&self, profile_name: &str) -> Result<Vec<String>, GuiError> {
-        let profile_name = validate_profile_name(profile_name)?;
+        let profile_name = normalize_profile_name(profile_name)?;
         self.read_profile(&profile_name)?;
         Ok(self
             .read_records(&profile_name, &self.read_settings()?.locale)?
@@ -281,7 +281,7 @@ impl JsonStore {
     }
 
     pub fn profile_record_keys(&self, profile_name: &str) -> Result<Vec<String>, GuiError> {
-        let profile_name = validate_profile_name(profile_name)?;
+        let profile_name = normalize_profile_name(profile_name)?;
         self.read_profile(&profile_name)?;
         Ok(self
             .read_records(&profile_name, &self.read_settings()?.locale)?

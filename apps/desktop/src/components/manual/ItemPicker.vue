@@ -40,7 +40,6 @@ function jump(key: Section["key"]) {
   spot();
 }
 
-/** Enter picks the first card; an Enter that confirms an input method's characters is left to it. */
 function pickFirst(event: KeyboardEvent) {
   if (event.isComposing) return;
   event.preventDefault();

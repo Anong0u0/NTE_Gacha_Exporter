@@ -1,15 +1,68 @@
+fn data_entries(root: &std::path::Path) -> Vec<String> {
+    let mut names = std::fs::read_dir(root.join("data"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect::<Vec<_>>();
+    names.sort();
+    names
+}
+
 #[test]
-fn profile_name_validation_rejects_unsafe_and_duplicate_names() {
+fn profile_names_accept_unicode_and_are_stored_in_nfc() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
+    let longest = longest_profile_name();
 
-    store.create_profile("Player_1").unwrap();
+    for (input, stored) in [
+        (" 玩家 一號✨ ", "玩家 一號✨"),
+        ("Cafe\u{301}", "Café"),
+        ("a..b", "a..b"),
+        ("5月~", "5月~"),
+        (longest.as_str(), longest.as_str()),
+    ] {
+        assert_eq!(store.create_profile(input).unwrap().name, stored);
+        assert!(matches!(
+            store.create_profile(input),
+            Err(GuiError::ProfileAlreadyExists(name)) if name == stored
+        ));
+    }
+    assert_eq!(store.rename_profile("Café", "Cafe\u{301}").unwrap().name, "Café");
+    store.set_active_profile("Cafe\u{301}").unwrap();
 
-    assert!(store.create_profile("Player 1").is_err());
-    assert!(store.create_profile("../bad").is_err());
-    assert!(store.create_profile("player_1").is_err());
-    assert!(store.create_profile("CON").is_err());
-    assert!(store.create_profile("LPT1").is_err());
+    let reopened = JsonStore::open(tmp.path()).unwrap();
+    assert_eq!(reopened.settings().unwrap().active_profile, "Café");
+    assert_eq!(reopened.list_profiles().unwrap().len(), 6);
+}
+
+#[test]
+fn unusable_profile_names_leave_the_store_unchanged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let before = data_entries(tmp.path());
+    let too_long = longest_profile_name() + "名";
+    let mut names = vec!["", " ", "..", "../bad", "bad/name", "LONGER~1", &too_long];
+    if cfg!(windows) {
+        names.extend([
+            "CON", "NUL", "nul.txt", "CONIN$", "CON .txt", "COM1 .txt", "LPT1 .txt", "a*b", "ab:c", "C:x", "a\\b",
+            "name.", "...", ". .", "name .",
+        ]);
+    }
+
+    for name in names {
+        for result in [
+            store.create_profile(name),
+            store.rename_profile("default", name),
+        ] {
+            assert!(
+                matches!(result, Err(GuiError::InvalidProfileName(_))),
+                "{name:?}: {result:?}"
+            );
+        }
+    }
+    assert_eq!(data_entries(tmp.path()), before);
+    let profiles = JsonStore::open(tmp.path()).unwrap().list_profiles().unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].name, "default");
 }
 
 #[test]
@@ -41,23 +94,62 @@ fn profile_rename_updates_files_and_active_settings() {
 }
 
 #[test]
-fn profile_rename_rejects_duplicates_case_insensitively() {
+fn profile_rename_can_change_only_the_case() {
     let tmp = tempfile::tempdir().unwrap();
     let store = JsonStore::open(tmp.path()).unwrap();
-    store.create_profile("Player_1").unwrap();
-    store.create_profile("Player_2").unwrap();
+    store.create_profile("Жук").unwrap();
+    store.set_active_profile("Жук").unwrap();
 
-    assert!(store.rename_profile("Player_1", "player_2").is_err());
-    assert!(
-        tmp.path()
-            .join("data/profiles/Player_1/profile.json")
-            .exists()
-    );
-    assert!(
-        tmp.path()
-            .join("data/profiles/Player_2/profile.json")
-            .exists()
-    );
+    assert_eq!(store.rename_profile("Жук", "жук").unwrap().name, "жук");
+
+    let names = store.list_profiles().unwrap();
+    let names = names.iter().map(|profile| profile.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["default", "жук"]);
+    assert_eq!(store.settings().unwrap().active_profile, "жук");
+}
+
+#[test]
+fn a_name_taken_by_another_file_leaves_the_store_usable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    std::fs::write(tmp.path().join("data/profiles/desktop.ini"), "").unwrap();
+
+    assert!(store.create_profile("desktop.ini").is_err());
+    assert!(store.rename_profile("default", "desktop.ini").is_err());
+
+    let profiles = JsonStore::open(tmp.path()).unwrap().list_profiles().unwrap();
+    assert_eq!(profiles.len(), 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn names_that_share_a_directory_keep_the_existing_profile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    store.create_profile("Жук").unwrap();
+    let document = public_document(vec![record(
+        "r1",
+        "CardPool_Character",
+        "1010",
+        "2026-01-01 10:00:00",
+    )]);
+    store
+        .import_public_document("Жук", &document, "json", None)
+        .unwrap();
+
+    for result in [
+        store.create_profile("жук"),
+        store.rename_profile("default", "жук"),
+    ] {
+        assert!(matches!(
+            result,
+            Err(GuiError::ProfileAlreadyExists(name)) if name == "Жук"
+        ));
+    }
+    let names = store.list_profiles().unwrap();
+    let names = names.iter().map(|profile| profile.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["default", "Жук"]);
+    assert_eq!(store.profile_record_ids("Жук").unwrap().len(), 1);
 }
 
 #[test]

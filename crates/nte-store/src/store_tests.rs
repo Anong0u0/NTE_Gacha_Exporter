@@ -3,7 +3,7 @@ mod helpers;
 use super::{JsonStore, StoreDefaults};
 use helpers::*;
 use nte_core::{
-    DashboardSelection, FiveStarResult, ForkResultMark, ItemKind, PityBadge, PoolKind,
+    DashboardSelection, FiveStarResult, ForkResultMark, GuiError, ItemKind, PityBadge, PoolKind,
     PullRarityBucketKey, RateUpResult, RecordFilter, RollBucket, SettingsPatch, SortDirection,
 };
 use serde_json::json;

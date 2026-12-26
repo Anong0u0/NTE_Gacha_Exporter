@@ -16,6 +16,10 @@ pub enum GuiError {
     InvalidDocument(String),
     #[error("invalid profile: {0}")]
     InvalidProfile(String),
+    #[error("invalid profile name: {0}")]
+    InvalidProfileName(String),
+    #[error("profile already exists: {0}")]
+    ProfileAlreadyExists(String),
     #[error("profile not found: {0}")]
     ProfileNotFound(String),
     #[error("unknown pool_id: {0}")]

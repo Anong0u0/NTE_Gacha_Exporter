@@ -12,14 +12,49 @@ impl RecordSnapshot {
 }
 
 impl JsonStore {
-    fn profile_name_case_insensitive(&self, name: &str) -> Result<Option<String>, GuiError> {
-        let lower = name.to_ascii_lowercase();
-        for profile in self.list_profiles()? {
-            if profile.name.to_ascii_lowercase() == lower {
-                return Ok(Some(profile.name));
-            }
+    fn find_profile(&self, name: &str) -> Result<Option<String>, GuiError> {
+        if !self.profile_dir(name).try_exists()? {
+            return Ok(None);
         }
-        Ok(None)
+        let profile: DiskProfile = read_json(&self.profile_path(name))?;
+        Ok(Some(profile.name))
+    }
+
+    /// Runs before the marker is written, as a failure on an unusable name may not roll back.
+    fn check_profile_names<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), GuiError> {
+        let dir = self
+            .root
+            .join(format!("data/.names-{}", now_unique_stamp()));
+        fs::create_dir(&dir)?;
+        let result = names.into_iter().try_for_each(|name| {
+            // Windows also reports success for `NUL`, which creates nothing,
+            // and for `a.`, which creates `a`.
+            if fs::create_dir(dir.join(name)).is_ok() && has_entry(&dir, name)? {
+                Ok(())
+            } else {
+                Err(GuiError::InvalidProfileName(name.to_owned()))
+            }
+        });
+        let _ = fs::remove_dir_all(&dir);
+        result
+    }
+
+    /// `renaming` may already own the directory when only its case changes.
+    fn ensure_profile_available(
+        &self,
+        name: &str,
+        renaming: Option<&str>,
+    ) -> Result<(), GuiError> {
+        self.check_profile_names([name])?;
+        match self.find_profile(name)? {
+            Some(existing) if Some(existing.as_str()) != renaming => {
+                Err(GuiError::ProfileAlreadyExists(existing))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn read_settings(&self) -> Result<DiskSettings, GuiError> {

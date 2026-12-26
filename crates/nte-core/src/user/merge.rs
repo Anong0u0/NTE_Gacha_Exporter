@@ -146,7 +146,6 @@ pub fn manual_matches<'a>(data: ProfileData<'a>, map: &MapData) -> ManualMatches
             }
         }
     }
-    // The game row must also have exactly one claimant.
     matches.by_game.retain(|id, _| claims[id] == 1);
     matches.ambiguous -= matches.by_game.len();
     matches

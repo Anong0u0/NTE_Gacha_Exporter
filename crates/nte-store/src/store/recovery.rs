@@ -59,6 +59,16 @@ fn read_optional(path: &Path) -> Result<Option<String>, GuiError> {
     }
 }
 
+/// Unlike a path lookup, tells apart names that differ only in case.
+fn has_entry(dir: &Path, name: &str) -> std::io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        if entry?.file_name() == name {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn fingerprint(text: &str) -> [u8; 32] {
     Sha256::digest(text.as_bytes()).into()
 }
@@ -171,23 +181,19 @@ impl JsonStore {
         let data = self.root.join("data");
         for original in &pending.files {
             let name = &original.path;
-            if name != "settings.json" && !is_supported_profile_backup_path(name) {
-                return Err(GuiError::InvalidDocument(format!(
-                    "invalid recovery path: {name}"
-                )));
+            if name == "settings.json" {
+                continue;
             }
-            if let Some(profile) = name
-                .strip_prefix("profiles/")
-                .and_then(|s| s.split('/').next())
-            {
-                validate_profile_name(profile)?;
-            }
+            let profile = profile_dir_from_path(name).ok_or_else(|| {
+                GuiError::InvalidDocument(format!("invalid recovery path: {name}"))
+            })?;
+            normalize_profile_name(profile)?;
         }
         if let Some((old, new)) = &pending.rename {
-            let from = self.profile_dir(&validate_profile_name(new)?);
-            let to = self.profile_dir(&validate_profile_name(old)?);
-            if from.try_exists()? && !to.try_exists()? {
-                fs::rename(from, to)?;
+            let (old, new) = (normalize_profile_name(old)?, normalize_profile_name(new)?);
+            let dir = self.profiles_dir();
+            if has_entry(&dir, &new)? && !has_entry(&dir, &old)? {
+                fs::rename(self.profile_dir(&new), self.profile_dir(&old))?;
             }
         }
         for original in pending.files.iter().rev() {

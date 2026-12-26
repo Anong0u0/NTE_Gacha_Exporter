@@ -91,7 +91,7 @@ export function useApp() {
     closeRecordPageJump, confirmRecordPageJump,
   } = recordState.actions;
   const {
-    currentRecordFilter, recordFilterKey, saveRecordViewPrefs, setActiveProfileName, copyRecordViewPrefs,
+    currentRecordFilter, recordFilterKey, saveRecordViewPrefs, setActiveProfileName, moveRecordViewPrefs,
     removeRecordViewPrefs, applyRecordViewPrefs, normalizeRecordFilterSelection,
     withApplyingRecordPrefs, clearRecordConditions, normalizeAfterFilterWatch, resetPageAfterFilterWatch,
     shouldSkipFilterWatch, shouldSkipPageWatch, shouldSkipPrefsWatch, shouldSkipColumnWatch,
@@ -312,7 +312,7 @@ export function useApp() {
     t,
     saveRecordViewPrefs,
     setActiveProfileName,
-    copyRecordViewPrefs,
+    moveRecordViewPrefs,
     removeRecordViewPrefs,
     refreshAll: refreshAllProxy,
   });

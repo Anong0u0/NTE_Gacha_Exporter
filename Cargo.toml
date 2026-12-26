@@ -41,6 +41,7 @@ encoding_rs = "0.8"
 find-msvc-tools = "0.1"
 hex = "0.4"
 http = "1"
+icu_normalizer = { version = "2", default-features = false }
 image = { version = "0.25", default-features = false }
 miniz_oxide = "0.8"
 pktmon = "0.6.2"

@@ -14,7 +14,7 @@ use nte_store::JsonStore;
 use crate::admin::{PendingAdminCapture, PendingAdminDiagnostic};
 use crate::capture::{CaptureRuntimeSession, CaptureSessionMeta};
 use crate::diagnostic::DiagnosticRuntimeSession;
-use crate::error::{ApiError, api_error, api_error_message};
+use crate::error::{ApiError, api_error_message};
 
 pub(crate) struct AppState {
     pub(crate) store: Mutex<JsonStore>,
@@ -85,7 +85,7 @@ pub(crate) fn with_store<T>(
         .store
         .lock()
         .map_err(|_| api_error_message("store_lock_poisoned", "store lock poisoned"))?;
-    f(&store).map_err(api_error)
+    Ok(f(&store)?)
 }
 
 pub(crate) fn portable_root() -> Result<PathBuf, std::io::Error> {

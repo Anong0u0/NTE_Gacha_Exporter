@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomic_write_file::AtomicWriteFile;
+use icu_normalizer::ComposingNormalizerBorrowed;
 use serde::{Deserialize, Serialize};
 use zip::{ZipArchive, ZipWriter, write::FileOptions};
 
@@ -129,13 +131,13 @@ struct DiskLastRun<R = ImportReport> {
 struct BackupManifest {
     schema: String,
     schema_version: u32,
-    files: Vec<String>,
+    files: HashSet<String>,
 }
 
 #[derive(Debug)]
 struct BackupSnapshot {
     settings: DiskSettings,
-    profiles: BTreeMap<String, SnapshotProfile>,
+    profiles: Vec<SnapshotProfile>,
 }
 
 #[derive(Debug)]

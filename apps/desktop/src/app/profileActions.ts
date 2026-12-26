@@ -11,7 +11,7 @@ type ProfileActionsDeps = {
   t(key: I18nKey, params?: Record<string, string | number | boolean | null | undefined>): string;
   saveRecordViewPrefs(profileName?: string): void;
   setActiveProfileName(profileName: string): void;
-  copyRecordViewPrefs(sourceProfileName: string, targetProfileName: string): void;
+  moveRecordViewPrefs(sourceProfileName: string, targetProfileName: string): void;
   removeRecordViewPrefs(profileName: string): void;
   refreshAll(): Promise<void>;
 };
@@ -48,8 +48,7 @@ export function createProfileActions(deps: ProfileActionsDeps) {
     await deps.runTask(deps.t("status.profileRenamed"), async () => {
       if (oldName === deps.activeProfileName.value) deps.saveRecordViewPrefs(oldName);
       const profile = await api.renameProfile(oldName, newName);
-      deps.copyRecordViewPrefs(oldName, profile.name);
-      deps.removeRecordViewPrefs(oldName);
+      deps.moveRecordViewPrefs(oldName, profile.name);
       if (deps.activeProfileName.value === oldName || profile.active) {
         deps.setActiveProfileName(profile.name);
       }

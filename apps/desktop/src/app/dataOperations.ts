@@ -36,11 +36,16 @@ export function createDataOperations(deps: DataOperationDeps) {
     });
   }
 
+  // A profile name alone can reach the length limit of a file name.
+  function defaultFileName(suffix: string) {
+    return [...deps.activeProfileName.value].slice(0, 100).join("") + suffix;
+  }
+
   async function pickExportFile(mode: ExportMode) {
     deps.exportMode.value = mode;
     const selected = await saveFile({
       title: mode === "json" ? deps.t("import.publicJson") : "CSV",
-      defaultPath: mode === "json" ? `${deps.activeProfileName.value}-history.json` : `${deps.activeProfileName.value}-history.csv`,
+      defaultPath: defaultFileName(`-history.${mode}`),
       filters:
         mode === "json"
           ? [{ name: "Public JSON", extensions: ["json"] }]
@@ -68,7 +73,7 @@ export function createDataOperations(deps: DataOperationDeps) {
   async function pickBackupFile() {
     const selected = await saveFile({
       title: deps.t("import.createBackup"),
-      defaultPath: `${deps.activeProfileName.value}-nte-data-backup.zip`,
+      defaultPath: defaultFileName("-nte-data-backup.zip"),
       filters: [{ name: "Backup zip", extensions: ["zip"] }],
     });
     if (typeof selected === "string") {

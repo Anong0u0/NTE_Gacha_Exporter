@@ -68,20 +68,112 @@ fn restore_backup_rejects_invalid_pool_and_keeps_existing_data() {
     );
 }
 
+fn profile_backup_files(dir: &str, name: &str) -> [(String, String); 2] {
+    [
+        (
+            format!("profiles/{dir}/profile.json"),
+            json!({"schema_version": 1, "name": name, "created_at": "1", "updated_at": "1"})
+                .to_string(),
+        ),
+        (
+            format!("profiles/{dir}/records.json"),
+            json!({"schema_version": 2, "records": []}).to_string(),
+        ),
+    ]
+}
+
+fn write_profiles_backup(path: &std::path::Path, active: &str, profiles: &[(&str, &str)]) {
+    let settings = json!({"schema_version": 1, "active_profile": active}).to_string();
+    let mut files = vec![("settings.json".to_string(), settings)];
+    for (dir, name) in profiles {
+        files.extend(profile_backup_files(dir, name));
+    }
+    let files = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.clone()))
+        .collect::<Vec<_>>();
+    write_backup_zip(path, &files);
+}
+
+#[test]
+fn unicode_profiles_survive_backup_and_restore() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = JsonStore::open(tmp.path().join("source")).unwrap();
+    let longest = longest_profile_name();
+    for name in ["玩家 一號✨", "a..b", &longest] {
+        source.create_profile(name).unwrap();
+    }
+    let document = public_document(vec![record(
+        "r1",
+        "CardPool_Character",
+        "1010",
+        "2026-01-01 10:00:00",
+    )]);
+    source
+        .import_public_document(&longest, &document, "json", None)
+        .unwrap();
+    source.set_active_profile("玩家 一號✨").unwrap();
+    let backup = source.create_data_backup().unwrap();
+
+    let target = JsonStore::open(tmp.path().join("target")).unwrap();
+    let report = target.restore_data_backup_report(&backup.path).unwrap();
+
+    assert_eq!((report.profiles_created, report.profiles_merged), (3, 1));
+    assert_eq!(target.settings().unwrap().active_profile, "玩家 一號✨");
+    assert_eq!(target.list_profiles().unwrap().len(), 4);
+    assert_eq!(target.profile_record_ids(&longest).unwrap().len(), 1);
+}
+
+#[test]
+fn restore_backup_stores_the_nfc_profile_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    let path = tmp.path().join("nfd.zip");
+    write_profiles_backup(&path, "Cafe\u{301}", &[("Café", "Cafe\u{301}")]);
+
+    store.restore_data_backup_report(&path).unwrap();
+
+    let reopened = JsonStore::open(tmp.path()).unwrap();
+    assert_eq!(reopened.settings().unwrap().active_profile, "Café");
+    let profiles = reopened.list_profiles().unwrap();
+    assert!(profiles.iter().any(|profile| profile.name == "Café"));
+}
+
+#[cfg(windows)]
+#[test]
+fn restore_backup_rejects_names_the_filesystem_cannot_keep_apart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = JsonStore::open(tmp.path()).unwrap();
+    store.create_profile("LongerName").unwrap();
+    let path = tmp.path().join("names.zip");
+    for (first, second) in [("Жук", "жук"), ("ok", "CON"), ("ok", "LONGER~1")] {
+        write_profiles_backup(&path, first, &[(first, first), (second, second)]);
+        assert!(store.restore_data_backup_report(&path).is_err());
+    }
+    assert_eq!(
+        std::fs::read_dir(tmp.path().join("data/backups"))
+            .unwrap()
+            .count(),
+        0
+    );
+
+    let profiles = JsonStore::open(tmp.path())
+        .unwrap()
+        .list_profiles()
+        .unwrap();
+    assert_eq!(profiles.len(), 2);
+}
+
+#[cfg(windows)]
 #[test]
 fn restore_backup_maps_active_profile_to_existing_profile_casing() {
     let tmp = tempfile::tempdir().unwrap();
     let source = JsonStore::open(tmp.path().join("source")).unwrap();
-    source.create_profile("extra").unwrap();
-    source
-        .update_settings(SettingsPatch {
-            active_profile: Some("extra".to_string()),
-            ..SettingsPatch::default()
-        })
-        .unwrap();
+    source.create_profile("жук").unwrap();
+    source.set_active_profile("жук").unwrap();
     source
         .import_public_document(
-            "extra",
+            "жук",
             &public_document(vec![record(
                 "r1",
                 "CardPool_Character",
@@ -96,12 +188,12 @@ fn restore_backup_maps_active_profile_to_existing_profile_casing() {
     source.create_data_backup_at(&backup_path).unwrap();
 
     let target = JsonStore::open(tmp.path().join("target")).unwrap();
-    target.create_profile("Extra").unwrap();
+    target.create_profile("Жук").unwrap();
     target.restore_data_backup_report(&backup_path).unwrap();
 
-    assert_eq!(target.settings().unwrap().active_profile, "Extra");
+    assert_eq!(target.settings().unwrap().active_profile, "Жук");
     assert_eq!(
-        target.profile_record_ids("Extra").unwrap(),
+        target.profile_record_ids("Жук").unwrap(),
         vec![expected_record_id_for(
             "CardPool_Character",
             "fork_dustbin",

@@ -1,6 +1,8 @@
 impl JsonStore {
     fn read_backup_snapshot(&self, path: &Path) -> Result<BackupSnapshot, GuiError> {
-        Self::parse_backup_snapshot(fs::File::open(path)?)
+        let snapshot = Self::parse_backup_snapshot(fs::File::open(path)?)?;
+        self.check_profile_names(snapshot.profiles.iter().map(|p| p.profile.name.as_str()))?;
+        Ok(snapshot)
     }
 
     fn parse_backup_snapshot(file: fs::File) -> Result<BackupSnapshot, GuiError> {
@@ -11,33 +13,22 @@ impl JsonStore {
                 "manifest schema must be nte-gacha-exporter-data-backup v1".to_string(),
             ));
         }
-        let files = manifest.files.into_iter().collect::<HashSet<_>>();
-        validate_backup_files(&files)?;
-        if !files.contains("settings.json") {
-            return Err(GuiError::InvalidBackup(
-                "manifest missing settings.json".to_string(),
-            ));
-        }
+        let mut files = manifest.files;
+        files.insert("manifest.json".to_owned());
+        let dirs = backup_profile_dirs(&files)?;
         let entry_names = backup_entry_names(&mut zip)?;
-        validate_backup_files(&entry_names)?;
-        for name in entry_names
-            .iter()
-            .filter(|name| name.as_str() != "manifest.json")
-        {
-            if !files.contains(name) {
-                return Err(GuiError::InvalidBackup(format!(
-                    "backup entry not listed in manifest: {name}"
-                )));
-            }
+        if let Some(name) = entry_names.difference(&files).next() {
+            return Err(GuiError::InvalidBackup(format!(
+                "backup entry not listed in manifest: {name}"
+            )));
         }
-        for name in &files {
-            if !entry_names.contains(name) {
-                return Err(GuiError::InvalidBackup(format!(
-                    "manifest file missing from zip: {name}"
-                )));
-            }
+        if let Some(name) = files.difference(&entry_names).next() {
+            return Err(GuiError::InvalidBackup(format!(
+                "manifest file missing from zip: {name}"
+            )));
         }
         let mut settings: DiskSettings = read_zip_json(&mut zip, "settings.json")?;
+        settings.active_profile = normalize_profile_name(&settings.active_profile)?;
         validate_locale(&settings.locale)?;
         settings.ui_locale =
             normalize_ui_locale_or_default(&settings.ui_locale, DEFAULT_UI_LOCALE)?;
@@ -52,28 +43,15 @@ impl JsonStore {
             settings.capture_full_update_enabled = false;
         }
 
-        let mut profiles = BTreeMap::new();
-        for name in backup_profile_names(&files)? {
-            let profile_path = format!("profiles/{name}/profile.json");
-            let records_path = format!("profiles/{name}/records.json");
-            if !files.contains(&profile_path) || !files.contains(&records_path) {
+        let mut profiles = Vec::new();
+        for dir in dirs {
+            let profile_path = format!("profiles/{dir}/profile.json");
+            let records_path = format!("profiles/{dir}/records.json");
+            let mut profile: DiskProfile = read_zip_json(&mut zip, &profile_path)?;
+            profile.name = normalize_profile_name(&profile.name)?;
+            if profile.name != normalize_profile_name(dir)? {
                 return Err(GuiError::InvalidBackup(format!(
-                    "profile {name} missing profile.json or records.json"
-                )));
-            }
-            let profile: DiskProfile = read_zip_json(&mut zip, &profile_path)?;
-            let canonical_name = validate_profile_name(&profile.name)?;
-            if canonical_name != name {
-                return Err(GuiError::InvalidBackup(format!(
-                    "profile path/name mismatch: {name}"
-                )));
-            }
-            if profiles
-                .keys()
-                .any(|existing: &String| existing.eq_ignore_ascii_case(&canonical_name))
-            {
-                return Err(GuiError::InvalidBackup(format!(
-                    "duplicate profile name: {canonical_name}"
+                    "profile path/name mismatch: {dir}"
                 )));
             }
             let map = bundled_map(&settings.locale)?;
@@ -81,29 +59,29 @@ impl JsonStore {
                 migrate_disk_records(read_zip_json::<DiskRecords>(&mut zip, &records_path)?, map)?;
             map.validate_record_pools(&records.records)?;
             canonicalize_items(&mut records.records, map);
-            let last_run_path = format!("profiles/{name}/last-run.json");
+            let last_run_path = format!("profiles/{dir}/last-run.json");
             let last_run = if files.contains(&last_run_path) {
                 Some(read_zip_json::<DiskLastRun>(&mut zip, &last_run_path)?.report)
             } else {
                 None
             };
-            let user_path = format!("profiles/{name}/user.json");
+            let user_path = format!("profiles/{dir}/user.json");
             let user = if files.contains(&user_path) {
                 Some(disk_user_data(&read_zip_text(&mut zip, &user_path)?)?)
             } else {
                 None
             };
-            profiles.insert(
-                canonical_name,
-                SnapshotProfile {
-                    profile,
-                    records: records.records,
-                    last_run,
-                    user,
-                },
-            );
+            profiles.push(SnapshotProfile {
+                profile,
+                records: records.records,
+                last_run,
+                user,
+            });
         }
-        if !profiles.contains_key(&settings.active_profile) {
+        if !profiles
+            .iter()
+            .any(|p| p.profile.name == settings.active_profile)
+        {
             return Err(GuiError::InvalidBackup(format!(
                 "active profile not found in snapshot: {}",
                 settings.active_profile
@@ -125,16 +103,19 @@ impl JsonStore {
         let mut records_skipped = 0_u64;
         let mut user_counts = UserMergeCounts::default();
         let completed_at = now_stamp();
-        let mut target_names = BTreeMap::new();
         let map = bundled_map(&snapshot.settings.locale)?;
         let local_locale = self.read_settings()?.locale;
 
-        for (snapshot_name, snapshot_profile) in &mut snapshot.profiles {
+        for mut snapshot_profile in snapshot.profiles {
+            let snapshot_name = &snapshot_profile.profile.name;
             records_seen += snapshot_profile.records.len() as u64;
-            let existing = self.profile_name_case_insensitive(snapshot_name)?;
+            let existing = self.find_profile(snapshot_name)?;
+            let exists = existing.is_some();
             let target_name = existing.unwrap_or_else(|| snapshot_name.clone());
-            target_names.insert(snapshot_name.clone(), target_name.clone());
-            if self.profile_dir(&target_name).exists() {
+            if *snapshot_name == snapshot.settings.active_profile {
+                snapshot.settings.active_profile = target_name.clone();
+            }
+            if exists {
                 profiles_merged += 1;
                 let mut records = self.read_records(&target_name, &local_locale)?;
                 let merged = self.records_for_merge(&mut records);
@@ -147,7 +128,7 @@ impl JsonStore {
                 records_inserted += inserted;
                 records_skipped += skipped;
                 sort_records(merged);
-                if let Some(backup_user) = snapshot_profile.user.take() {
+                if let Some(backup_user) = snapshot_profile.user {
                     let mut user = self.read_user(&target_name)?;
                     user_counts += restore_user_data(&mut user, backup_user.clone());
                     let backup = (snapshot_profile.records.as_slice(), &backup_user);
@@ -161,11 +142,8 @@ impl JsonStore {
                 changes.json(self.profile_path(&target_name), &snapshot_profile.profile)?;
                 records_inserted += snapshot_profile.records.len() as u64;
                 normalize_records(&mut snapshot_profile.records);
-                changes.records(
-                    self.records_path(&target_name),
-                    std::mem::take(&mut snapshot_profile.records),
-                )?;
-                if let Some(backup_user) = snapshot_profile.user.take() {
+                changes.records(self.records_path(&target_name), snapshot_profile.records)?;
+                if let Some(backup_user) = snapshot_profile.user {
                     let mut user = UserData::default();
                     user_counts += restore_user_data(&mut user, backup_user);
                     changes.user(self.user_path(&target_name), &user)?;
@@ -181,15 +159,12 @@ impl JsonStore {
                 )?;
             }
         }
-        if let Some(active_profile) = target_names.get(&snapshot.settings.active_profile) {
-            snapshot.settings.active_profile = active_profile.clone();
-        }
         changes.json(self.settings_path(), &snapshot.settings)?;
         self.commit_changes(changes)?;
         Ok(RestoreReport {
             warnings: Vec::new(),
             source_path: source_path.to_string(),
-            profiles_seen: snapshot.profiles.len() as u64,
+            profiles_seen: profiles_created + profiles_merged,
             profiles_created,
             profiles_merged,
             records_seen,

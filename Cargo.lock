@@ -1934,6 +1934,7 @@ version = "1.3.0"
 dependencies = [
  "atomic-write-file",
  "chrono",
+ "icu_normalizer",
  "nte-capture",
  "nte-core",
  "semver",

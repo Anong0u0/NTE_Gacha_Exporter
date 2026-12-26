@@ -229,23 +229,20 @@ export function createRecordState(deps: RecordStateDeps) {
     deps.activeProfileName.value = profileName;
   }
 
-  function copyRecordViewPrefs(sourceProfileName: string, targetProfileName: string) {
-    if (!sourceProfileName || !targetProfileName || sourceProfileName === targetProfileName) return;
+  function moveRecordViewPrefs(sourceProfileName: string, targetProfileName: string) {
+    if (sourceProfileName === targetProfileName) return;
     try {
       const raw = window.localStorage.getItem(recordPrefsKey(sourceProfileName));
       if (raw) window.localStorage.setItem(recordPrefsKey(targetProfileName), raw);
-    } catch {
-      // Best-effort UI preference migration.
-    }
+    } catch {}
+    removeRecordViewPrefs(sourceProfileName);
   }
 
   function removeRecordViewPrefs(profileName: string) {
     if (!profileName) return;
     try {
       window.localStorage.removeItem(recordPrefsKey(profileName));
-    } catch {
-      // Best-effort cleanup only.
-    }
+    } catch {}
   }
 
   function applyRecordViewPrefs(profileName = deps.activeProfileName.value) {
@@ -516,7 +513,7 @@ export function createRecordState(deps: RecordStateDeps) {
       recordFilterKey,
       saveRecordViewPrefs,
       setActiveProfileName,
-      copyRecordViewPrefs,
+      moveRecordViewPrefs,
       removeRecordViewPrefs,
       applyRecordViewPrefs,
       normalizeRecordFilterSelection,

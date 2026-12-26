@@ -335,7 +335,8 @@ pub fn prepare_export_path(path: &Path) -> Result<(), GuiError> {
             .trim_end_matches([' ', '.'])
             .to_ascii_lowercase()
     };
-    let file = name(&absolute);
+    // An existing file may have been given by its short name, such as `RECORD~1.JSO`.
+    let file = name(&absolute.canonicalize().unwrap_or_else(|_| absolute.clone()));
     let dir = match parent.canonicalize() {
         Ok(dir) => dir,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => parent.to_owned(),

@@ -786,6 +786,7 @@ version = "1.3.0"
 dependencies = [
  "atomic-write-file",
  "chrono",
+ "icu_normalizer",
  "nte-core",
  "semver",
  "serde",

@@ -58,6 +58,9 @@ fn run_child(root: &Path) {
         "rename" => {
             store.rename_profile("default", "new").unwrap();
         }
+        "rename case" => {
+            store.rename_profile("default", "Default").unwrap();
+        }
         "restore" => {
             store
                 .restore_data_backup_report(root.join("restore.zip"))
@@ -97,6 +100,8 @@ fn interrupted_changes_recover_before_bootstrap() {
         ("rename", "profile.json"),
         ("rename", "settings.json"),
         ("rename", "applied"),
+        ("rename case", "settings.json"),
+        ("rename case", "applied"),
         ("delete", "settings.json"),
         ("delete", "applied"),
         ("restore", "profile.json"),
